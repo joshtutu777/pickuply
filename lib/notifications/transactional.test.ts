@@ -6,8 +6,10 @@ import {
   nextTransactionalStatus,
   planAckReminder,
   planAdminAck,
+  bulkChainIsActive,
   bulkGapMs,
   bulkSubmissionMs,
+  shouldContinueDrain,
   followupWindow,
   isBulkTransactional,
   maxNotificationWindowMs,
@@ -328,6 +330,58 @@ test("sixty new-job texts are submitted within five minutes, after critical text
   assert.equal(elapsed(), bulkSubmissionMs(60, 1));
   assert.ok(elapsed() <= targetNotificationWindowMs);
   assert.equal(isBulkTransactional("new_job"), true);
+});
+
+test("one slice submits a few new-job texts and leaves the rest queued", async () => {
+  const start = Date.parse("2026-11-26T18:00:00.000Z");
+  const { clock } = pacedClock(start);
+  const sent: string[] = [];
+  const claimed = new Set<string>();
+  const plans = Array.from({ length: 60 }, (_, index) => newJobPlan(index));
+  const io = fakeIo([], claimed, sent, async () => ({ ok: true, sid: "SM1", error: null }));
+  io.pending = async () => plans.filter((plan) => !claimed.has(plan.dedupeKey));
+  io.jobOpen = async () => true;
+  const result = await runTransactionalPass(io, new Date(start), clock);
+  assert.equal(result.remaining, true);
+  assert.equal(result.sent, 3);
+  assert.equal(claimed.size, 3);
+  assert.equal(shouldContinueDrain(result), true);
+  assert.equal(shouldContinueDrain({ sent: 0, skipped: 0, failed: 0, remaining: true }), false);
+  assert.equal(shouldContinueDrain({ sent: 0, skipped: 0, failed: 1, remaining: true }), true);
+  assert.equal(bulkChainIsActive(start, start + 14_000), true);
+  assert.equal(bulkChainIsActive(start, start + 15_000), false);
+  assert.equal(bulkChainIsActive(null, start), false);
+});
+
+test("a fresh slice still submits when the carrier gap is longer than the slice", async () => {
+  const start = Date.parse("2026-11-26T18:00:00.000Z");
+  const { clock, elapsed } = pacedClock(start);
+  const sent: string[] = [];
+  const claimed = new Set<string>();
+  const long = { ...newJobPlan(0), body: "a".repeat(320) };
+  const next = newJobPlan(1);
+  const io = fakeIo([], claimed, sent, async () => ({ ok: true, sid: "SM1", error: null }));
+  io.pending = async () => [long, next].filter((plan) => !claimed.has(plan.dedupeKey));
+  io.jobOpen = async () => true;
+  io.lastBulkSentAt = async () => start;
+  const result = await runTransactionalPass(io, new Date(start), clock);
+  assert.equal(result.sent, 1);
+  assert.equal(result.remaining, true);
+  assert.equal(elapsed(), bulkGapMs(3));
+  assert.deepEqual(sent, ["+15555551000"]);
+});
+
+test("a queued driver text is not sent after STOP", async () => {
+  const sent: string[] = [];
+  const claimed = new Set<string>();
+  const io = fakeIo([], claimed, sent, async () => ({ ok: true, sid: "SM1", error: null }));
+  io.pending = async () => [newJobPlan(0)];
+  io.jobOpen = async () => true;
+  io.optedOut = async () => true;
+  const result = await runTransactionalPass(io, new Date("2026-11-26T18:00:00.000Z"));
+  assert.equal(sent.length, 0);
+  assert.equal(result.skipped, 1);
+  assert.equal(result.sent, 0);
 });
 
 test("a request that is no longer open does not keep sending new-job texts", async () => {

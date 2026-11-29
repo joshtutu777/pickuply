@@ -17,6 +17,8 @@ import {
   planLifecycle,
   planNoOffer,
   runTransactionalPass,
+  shouldContinueDrain,
+  bulkChainIsActive,
   type AudienceMode,
   type BookingNotice,
   type PlannedSms,
@@ -212,6 +214,7 @@ function createIo(supabase: ServiceClient): TransactionalIo {
         .gte("created_at", enabledAt)
         .is("transactional_checked_at", null)
         .not("job_id", "is", null)
+        .neq("kind", "new_job")
         .order("created_at", { ascending: true })
         .limit(40);
       const rows = data ?? [];
@@ -342,58 +345,6 @@ function createIo(supabase: ServiceClient): TransactionalIo {
         const admin = planAdminAck(timer, current, now);
         if (reminder) plans.push(reminder);
         if (admin) plans.push(admin);
-      }
-      const { data: freshJobs } = await supabase
-        .from("jobs")
-        .select("id, service, pickup_area, preferred_date, pricing_method, offer_cents, driver_pay_cents, is_test, status, customer_id, assigned_driver_id, created_at")
-        .eq("status", "open")
-        .eq("is_test", false)
-        .gte("created_at", enabledAt)
-        .limit(20);
-      for (const row of (freshJobs ?? []) as JobRow[]) {
-        const { data: driverRows, error: driverError } = await supabase.rpc("transactional_job_drivers", { target_job: row.id });
-        if (driverError) continue;
-        const ids = ((driverRows ?? []) as { profile_id: string }[]).map((item) => item.profile_id);
-        const keys = ids.map((id: string) => `sms:new_job:${row.id}:${id}`);
-        const { data: existing } = keys.length
-          ? await supabase.from("transactional_sms").select("dedupe_key").in("dedupe_key", keys)
-          : { data: [] };
-        const done = new Set((existing ?? []).map((item) => item.dedupe_key as string));
-        const pending = ids.filter((id: string) => !done.has(`sms:new_job:${row.id}:${id}`));
-        const people = await loadPeople(supabase, pending);
-        for (const id of pending) {
-          const person = people.get(id);
-          if (!person) continue;
-          const notice: BookingNotice = {
-            id: `new-job:${row.id}:${id}`,
-            profileId: id,
-            jobId: row.id,
-            kind: "new_job",
-            role: "driver",
-            isTest: person.isTest,
-            jobIsTest: row.is_test,
-            online: person.online,
-            smsEnabled: person.smsEnabled,
-            optedOut: person.optedOut,
-            hasConsent: person.hasConsent,
-            phone: person.phone,
-            service: row.service,
-            city: cityFromArea(row.pickup_area),
-            urgency: row.preferred_date ?? "",
-            priceCents: row.offer_cents,
-            earningsCents: knownDriverEarnings({
-              pricingMethod: row.pricing_method,
-              offerCents: row.offer_cents,
-              driverPayCents: row.driver_pay_cents,
-              platformBps: current.platformBps,
-            }),
-            createdAt: row.created_at,
-            checkedAt: null,
-          };
-          for (const plan of planLifecycle(notice, current)) {
-            plans.push({ ...plan, sourceId: null });
-          }
-        }
       }
       return plans;
     },
@@ -528,45 +479,252 @@ function createIo(supabase: ServiceClient): TransactionalIo {
       return Boolean(data && data.status === "open" && data.assigned_driver_id == null && data.paused_at == null);
     },
     async lastBulkSentAt() {
+      return lastBulkSentAt(supabase);
+    },
+    async optedOut(profileId) {
       const { data } = await supabase
-        .from("transactional_sms")
-        .select("send_started_at")
-        .in("kind", ["new_job", "admin_followup"])
-        .not("send_started_at", "is", null)
-        .order("send_started_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      return data?.send_started_at ? Date.parse(String(data.send_started_at)) : null;
+        .from("sms_consents")
+        .select("opted_out_at, consented_at")
+        .eq("profile_id", profileId)
+        .order("consented_at", { ascending: false })
+        .limit(1);
+      return Boolean(data?.[0]?.opted_out_at);
     },
   };
 }
 
-function continueDrain(): void {
+async function lastBulkSentAt(supabase: ServiceClient): Promise<number | null> {
+  const { data } = await supabase
+    .from("transactional_sms")
+    .select("send_started_at")
+    .in("kind", ["new_job", "admin_followup"])
+    .not("send_started_at", "is", null)
+    .order("send_started_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data?.send_started_at ? Date.parse(String(data.send_started_at)) : null;
+}
+
+const queuedPhone = /^\+1[2-9][0-9]{2}[2-9][0-9]{6}$/;
+
+function drainLog(reason: string, code?: string): void {
+  console.error(JSON.stringify(code ? { scope: "sms_drain", reason, code } : { scope: "sms_drain", reason }));
+}
+
+function outboxRow(plan: PlannedSms) {
+  const phone = plan.phone && queuedPhone.test(plan.phone) ? plan.phone : null;
+  if (plan.status === "queued" && !phone) return null;
+  return {
+    dedupe_key: plan.dedupeKey,
+    profile_id: plan.profileId,
+    job_id: plan.jobId,
+    kind: plan.kind.slice(0, 80),
+    body: plan.body.slice(0, 640),
+    to_phone: phone,
+    status: plan.status === "skipped" ? "skipped" : "queued",
+    skip_reason: plan.status === "skipped" ? plan.reason : null,
+    claimed_at: plan.status === "skipped" ? new Date().toISOString() : null,
+    attempt_count: 0,
+    retryable: false,
+  };
+}
+
+async function existingDedupeKeys(supabase: ServiceClient, keys: string[]): Promise<Set<string> | null> {
+  const found = new Set<string>();
+  for (let index = 0; index < keys.length; index += 80) {
+    const slice = keys.slice(index, index + 80);
+    const { data, error } = await supabase.from("transactional_sms").select("dedupe_key").in("dedupe_key", slice);
+    if (error) return null;
+    for (const row of data ?? []) found.add(row.dedupe_key as string);
+  }
+  return found;
+}
+
+/** Writes every eligible driver for a new open request into the text outbox before any carrier wait. */
+export async function enqueueOpenDriverTexts(supabase: ServiceClient): Promise<void> {
+  const io = createIo(supabase);
+  let settings: TransactionalSettings;
+  try {
+    settings = await io.settings();
+  } catch {
+    drainLog("settings_unavailable");
+    return;
+  }
+  if (!settings.enabledAt) return;
+  const { data: freshJobs, error: jobsError } = await supabase
+    .from("jobs")
+    .select("id, service, pickup_area, preferred_date, pricing_method, offer_cents, driver_pay_cents, is_test, status, customer_id, assigned_driver_id, created_at")
+    .eq("status", "open")
+    .is("assigned_driver_id", null)
+    .is("paused_at", null)
+    .eq("is_test", false)
+    .gte("created_at", settings.enabledAt)
+    .order("created_at", { ascending: false })
+    .limit(20);
+  if (jobsError) {
+    drainLog("enqueue_failed", "jobs");
+    return;
+  }
+  for (const row of (freshJobs ?? []) as JobRow[]) {
+    const { data: driverRows, error: driverError } = await supabase.rpc("transactional_job_drivers", { target_job: row.id });
+    if (driverError) {
+      drainLog("enqueue_failed", "drivers");
+      continue;
+    }
+    const ids = ((driverRows ?? []) as { profile_id: string }[]).map((item) => item.profile_id);
+    const keys = ids.map((id) => `sms:new_job:${row.id}:${id}`);
+    const done = await existingDedupeKeys(supabase, keys);
+    if (!done) {
+      drainLog("enqueue_failed", "keys");
+      continue;
+    }
+    const missing = ids.filter((id) => !done.has(`sms:new_job:${row.id}:${id}`));
+    if (missing.length === 0) continue;
+    const people = await loadPeople(supabase, missing);
+    const rows = missing.flatMap((id) => {
+      const person = people.get(id);
+      if (!person) return [];
+      const notice: BookingNotice = {
+        id: `new-job:${row.id}:${id}`,
+        profileId: id,
+        jobId: row.id,
+        kind: "new_job",
+        role: "driver",
+        isTest: person.isTest,
+        jobIsTest: row.is_test,
+        online: person.online,
+        smsEnabled: person.smsEnabled,
+        optedOut: person.optedOut,
+        hasConsent: person.hasConsent,
+        phone: person.phone,
+        service: row.service,
+        city: cityFromArea(row.pickup_area),
+        urgency: row.preferred_date ?? "",
+        priceCents: row.offer_cents,
+        earningsCents: knownDriverEarnings({
+          pricingMethod: row.pricing_method,
+          offerCents: row.offer_cents,
+          driverPayCents: row.driver_pay_cents,
+          platformBps: settings.platformBps,
+        }),
+        createdAt: row.created_at,
+        checkedAt: null,
+      };
+      return planLifecycle(notice, settings).flatMap((plan) => {
+        const stored = outboxRow({ ...plan, sourceId: null });
+        return stored ? [stored] : [];
+      });
+    });
+    for (let index = 0; index < rows.length; index += 50) {
+      const { error } = await supabase.from("transactional_sms").upsert(rows.slice(index, index + 50), {
+        onConflict: "dedupe_key",
+        ignoreDuplicates: true,
+      });
+      if (error) {
+        const code = typeof error.code === "string" && /^[0-9A-Za-z]{4,8}$/.test(error.code) ? error.code : "unknown";
+        drainLog("enqueue_failed", code);
+      }
+    }
+  }
+}
+
+/** Asks the drain route for the next slice. The scheduled text job is only the fallback. */
+export async function postDrain(options?: { force?: boolean }): Promise<void> {
   const secret = process.env.CRON_SECRET;
   const site = publicSiteUrl();
-  if (!secret || !site) return;
+  if (!secret) {
+    drainLog("missing_secret");
+    return;
+  }
+  if (!site) {
+    drainLog("missing_site");
+    return;
+  }
+  const headers: Record<string, string> = { authorization: `Bearer ${secret}` };
+  if (options?.force) headers["x-pickuply-sms-continue"] = "1";
   try {
-    after(() => {
-      void fetch(`${site}/api/notifications/drain`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${secret}` },
-        cache: "no-store",
-      }).catch(() => undefined);
+    const response = await fetch(`${site}/api/notifications/drain`, {
+      method: "POST",
+      headers,
+      cache: "no-store",
+      redirect: "manual",
+    });
+    if (response.status >= 300 && response.status < 400) {
+      drainLog("http_redirect");
+      return;
+    }
+    if (!response.ok) drainLog(`http_${response.status}`);
+  } catch {
+    drainLog("request_failed");
+  }
+}
+
+async function continueDrain(): Promise<void> {
+  try {
+    after(() => postDrain({ force: true }));
+  } catch {
+    drainLog("continuation_unavailable");
+    await postDrain({ force: true });
+  }
+}
+
+async function sendSliceAndContinue(): Promise<{ sent: number; skipped: number; failed: number }> {
+  try {
+    const result = await runTransactionalPass(createIo(createServiceClient()), new Date());
+    if (shouldContinueDrain(result)) await continueDrain();
+    return { sent: result.sent, skipped: result.skipped, failed: result.failed };
+  } catch {
+    drainLog("pass_failed");
+    return { sent: 0, skipped: 0, failed: 0 };
+  }
+}
+
+/** Saves the driver outbox, then sends one paced slice after the response. The next slice is another request. */
+export async function beginSmsDrain(options?: { force?: boolean }): Promise<void> {
+  const supabase = createServiceClient();
+  try {
+    await enqueueOpenDriverTexts(supabase);
+  } catch {
+    drainLog("enqueue_failed", "unknown");
+  }
+  if (!options?.force) {
+    const last = await lastBulkSentAt(supabase).catch(() => null);
+    if (bulkChainIsActive(last, Date.now())) return;
+  }
+  try {
+    after(async () => {
+      await sendSliceAndContinue();
     });
   } catch {
-    // The five-minute text job starts another pass.
+    drainLog("continuation_unavailable");
+    await sendSliceAndContinue();
   }
+}
+
+/** Five-minute fallback. It does not start a second chain while one is already submitting. */
+export async function runScheduledSmsDrain(): Promise<{ sent: number; skipped: number; failed: number }> {
+  const supabase = createServiceClient();
+  try {
+    await enqueueOpenDriverTexts(supabase);
+  } catch {
+    drainLog("enqueue_failed", "unknown");
+  }
+  const last = await lastBulkSentAt(supabase).catch(() => null);
+  if (bulkChainIsActive(last, Date.now())) return { sent: 0, skipped: 0, failed: 0 };
+  return sendSliceAndContinue();
 }
 
 /** Sends booking texts that are waiting. A full driver list continues immediately instead of waiting for the next schedule. */
 export async function flushTransactionalSms(): Promise<{ sent: number; skipped: number; failed: number }> {
+  const supabase = createServiceClient();
   try {
-    const result = await runTransactionalPass(createIo(createServiceClient()), new Date());
-    if (result.remaining && result.sent + result.skipped > 0) continueDrain();
-    return { sent: result.sent, skipped: result.skipped, failed: result.failed };
+    await enqueueOpenDriverTexts(supabase);
   } catch {
-    return { sent: 0, skipped: 0, failed: 0 };
+    drainLog("enqueue_failed", "unknown");
   }
+  const last = await lastBulkSentAt(supabase).catch(() => null);
+  if (bulkChainIsActive(last, Date.now())) return { sent: 0, skipped: 0, failed: 0 };
+  return sendSliceAndContinue();
 }
 
 /** One extra text to each eligible driver on an open request. It does not reuse the first new-job key. */

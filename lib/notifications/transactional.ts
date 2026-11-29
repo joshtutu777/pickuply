@@ -112,6 +112,8 @@ export type TransactionalIo = {
   suspendUnsent?(): Promise<void>;
   /** False when the request is no longer open for offers. */
   jobOpen?(jobId: string): Promise<boolean>;
+  /** True when this person has replied STOP and has not replied START. */
+  optedOut?(profileId: string): Promise<boolean>;
   /** When the last new-job text was submitted. Used to keep the carrier pace across passes. */
   lastBulkSentAt?(): Promise<number | null>;
   noteBulkSent?(at: number): Promise<void>;
@@ -516,8 +518,11 @@ export function resolveSmsOutcome(result: SendResult): SmsOutcome {
 /** Registered AT&T throughput for this sole-proprietor campaign. Submission is paced to this rate; carrier delivery can finish later. */
 export const carrierMessagesPerSecond = 0.25;
 
-/** One pass stays inside a short serverless limit, then the next pass starts immediately. */
+/** One pass stays inside a short serverless limit, then the next request starts immediately. */
 export const sliceBudgetMs = 8_000;
+
+/** A bulk submission this recent means a chain is already running. The scheduled job should not start a second one. */
+export const chainActiveWindowMs = 15_000;
 
 export const maxNotificationWindowMs = 10 * 60 * 1000;
 
@@ -532,6 +537,15 @@ export function bulkGapMs(segments: number): number {
 export function bulkSubmissionMs(count: number, segments = 1): number {
   if (count <= 1) return 0;
   return (count - 1) * bulkGapMs(segments);
+}
+
+/** Continue only after this slice moved at least one text. A slice that made no progress must not call itself forever. */
+export function shouldContinueDrain(result: PassResult): boolean {
+  return result.remaining && result.sent + result.skipped + result.failed > 0;
+}
+
+export function bulkChainIsActive(lastSentAt: number | null, now: number): boolean {
+  return lastSentAt != null && now - lastSentAt >= 0 && now - lastSentAt < chainActiveWindowMs;
 }
 
 export const followupWindowMs = 15 * 60 * 1000;
@@ -672,9 +686,29 @@ export async function runTransactionalPass(
       }
       continue;
     }
+    if (bulk && plan.profileId && io.optedOut) {
+      let stopped = false;
+      try {
+        stopped = await io.optedOut(plan.profileId);
+      } catch {
+        console.error(JSON.stringify({ scope: "sms_drain", reason: "consent_check_failed" }));
+      }
+      if (stopped) {
+        if (plan.alreadyClaimed) {
+          await io.mark(plan.dedupeKey, "skipped", null, "opted_out").catch(() => undefined);
+          counts.skipped += 1;
+        } else {
+          await deliver(io, { ...plan, status: "skipped", reason: "opted_out" }, counts);
+        }
+        continue;
+      }
+    }
     if (bulk && !plan.alreadyClaimed) {
       const wait = lastBulk == null ? 0 : Math.max(0, bulkGapMs(smsSegments(plan.body)) - (clock.now() - lastBulk));
-      if (clock.now() + wait - sliceStart > sliceBudgetMs) {
+      const sliceHasProgress = counts.sent + counts.skipped + counts.failed > 0;
+      // The first text in a slice always waits out its carrier gap, even when that gap is longer than the slice.
+      // Later texts stay in the outbox for the next request instead of holding this one open.
+      if (sliceHasProgress && clock.now() + wait - sliceStart > sliceBudgetMs) {
         counts.remaining = true;
         if (item.noticeId) deferred.add(item.noticeId);
         continue;

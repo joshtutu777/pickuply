@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { NextResponse } from "next/server";
-import { flushTransactionalSms } from "@/lib/notifications/transactional-send";
+import { beginSmsDrain } from "@/lib/notifications/transactional-send";
 
 export const maxDuration = 60;
 
@@ -11,6 +11,6 @@ export async function POST(request: Request) {
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
-  const texts = await flushTransactionalSms();
-  return NextResponse.json({ ok: true, ...texts });
+  await beginSmsDrain({ force: request.headers.get("x-pickuply-sms-continue") === "1" });
+  return NextResponse.json({ ok: true });
 }

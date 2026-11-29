@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { NextResponse } from "next/server";
 import { runCron } from "@/lib/cron/record";
-import { flushTransactionalSms } from "@/lib/notifications/transactional-send";
+import { runScheduledSmsDrain } from "@/lib/notifications/transactional-send";
 import { dispatchDueSms } from "@/lib/sms/dispatch";
 
 export const maxDuration = 60;
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   }
   return runCron("sms", async () => {
     const result = await dispatchDueSms();
-    const texts = await flushTransactionalSms();
+    const texts = await runScheduledSmsDrain();
     return { ok: true, campaigns: result.campaigns, sent: result.sent, transactional: texts };
   });
 }
