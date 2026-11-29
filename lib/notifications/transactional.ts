@@ -23,6 +23,12 @@ export type BookingNotice = {
   jobId: string | null;
   kind: string;
   role: "customer" | "driver" | "admin" | "other";
+  /** The customer on the request. Used so a driver account that posted it is not treated as the assigned driver. */
+  customerId?: string | null;
+  /** The assigned driver, when a booking has one. */
+  assignedDriverId?: string | null;
+  /** An admin took an unassigned request off the marketplace. That is not a booking cancellation. */
+  marketplaceRemoval?: boolean;
   isTest: boolean;
   jobIsTest: boolean;
   online: boolean;
@@ -319,10 +325,22 @@ function driverBody(notice: BookingNotice, site: string): { kind: string; body: 
   return null;
 }
 
+/** Cancellation texts go to the customer and the assigned driver. A driver account that posted the request is the customer. */
+function cancellationParty(notice: BookingNotice): "customer" | "driver" | null {
+  if (notice.kind !== "cancelled" || notice.marketplaceRemoval) return null;
+  const assignedToThisPerson = Boolean(notice.assignedDriverId) && notice.profileId === notice.assignedDriverId;
+  if (assignedToThisPerson && notice.profileId !== notice.customerId) return "driver";
+  if (notice.customerId) return notice.profileId === notice.customerId ? "customer" : null;
+  if (assignedToThisPerson) return "driver";
+  return notice.role === "customer" ? "customer" : null;
+}
+
 export function planLifecycle(notice: BookingNotice, settings: TransactionalSettings): PlannedSms[] {
   if (!notice.jobId) return [];
+  if (notice.kind === "cancelled" && notice.marketplaceRemoval) return [];
+  const party = cancellationParty(notice);
   const plans: PlannedSms[] = [];
-  if (notice.role === "customer" && customerKinds.has(notice.kind)) {
+  if (party === "customer" || (notice.kind !== "cancelled" && notice.role === "customer" && customerKinds.has(notice.kind))) {
     const copy = customerBody(notice, settings.site);
     if (copy) {
       const base = {
@@ -336,7 +354,7 @@ export function planLifecycle(notice: BookingNotice, settings: TransactionalSett
       plans.push(copy.reason ? skipped({ ...base, phone: transactionalPhone(notice.phone) }, copy.reason) : personGate(notice, settings, base));
     }
   }
-  if (notice.role === "driver" && driverKinds.has(notice.kind)) {
+  if (party === "driver" || (notice.kind !== "cancelled" && notice.role === "driver" && driverKinds.has(notice.kind))) {
     const copy = driverBody(notice, settings.site);
     if (copy) {
       plans.push(
@@ -362,7 +380,7 @@ export function planLifecycle(notice: BookingNotice, settings: TransactionalSett
     });
     if (admin) plans.push(admin);
   }
-  if (notice.kind === "cancelled") {
+  if (notice.kind === "cancelled" && !notice.marketplaceRemoval) {
     const admin = adminGate(settings, notice.jobIsTest, {
       dedupeKey: `admin:cancel:${notice.jobId}`,
       sourceId: notice.id,

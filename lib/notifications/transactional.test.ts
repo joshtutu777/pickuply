@@ -413,3 +413,64 @@ function fakeIo(
     },
   };
 }
+
+test("marketplace cleanup does not send a cancellation text", () => {
+  const plans = planLifecycle(
+    notice({
+      kind: "cancelled",
+      role: "driver",
+      profileId: "customer-driver",
+      customerId: "customer-driver",
+      assignedDriverId: null,
+      marketplaceRemoval: true,
+    }),
+    settings,
+  );
+  assert.equal(plans.length, 0);
+});
+
+test("a real cancellation texts the customer, the assigned driver, and admin only", () => {
+  const customer = planLifecycle(
+    notice({
+      kind: "cancelled",
+      role: "driver",
+      profileId: "customer-driver",
+      customerId: "customer-driver",
+      assignedDriverId: "assigned-driver",
+      service: "delivery",
+      city: "Buford",
+    }),
+    settings,
+  );
+  assert.equal(customer.some((plan) => plan.body.includes("you were assigned")), false);
+  assert.equal(customer.some((plan) => plan.body.includes("Your pickup request in Buford was cancelled.")), true);
+  assert.equal(customer.filter((plan) => plan.kind === "admin_cancelled").length, 1);
+
+  const assigned = planLifecycle(
+    notice({
+      kind: "cancelled",
+      role: "driver",
+      profileId: "assigned-driver",
+      customerId: "customer-driver",
+      assignedDriverId: "assigned-driver",
+      service: "delivery",
+      city: "Buford",
+    }),
+    settings,
+  );
+  assert.equal(assigned.some((plan) => plan.body.includes("The pickup in Buford you were assigned was cancelled.")), true);
+  assert.equal(assigned.some((plan) => plan.kind === "admin_cancelled"), true);
+
+  const bystander = planLifecycle(
+    notice({
+      kind: "cancelled",
+      role: "driver",
+      profileId: "other-driver",
+      customerId: "customer-driver",
+      assignedDriverId: "assigned-driver",
+    }),
+    settings,
+  );
+  assert.equal(bystander.some((plan) => plan.profileId === "other-driver"), false);
+  assert.deepEqual(bystander.map((plan) => plan.kind), ["admin_cancelled"]);
+});

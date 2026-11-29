@@ -114,11 +114,24 @@ async function loadJobs(supabase: ServiceClient, ids: string[]): Promise<Map<str
   return jobs;
 }
 
+async function marketplaceRemovalIds(supabase: ServiceClient, ids: string[]): Promise<Set<string>> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Set();
+  const { data, error } = await supabase
+    .from("job_events")
+    .select("job_id")
+    .in("job_id", unique)
+    .eq("type", "removed_from_marketplace");
+  if (error) return new Set();
+  return new Set((data ?? []).map((row) => row.job_id as string));
+}
+
 function toNotice(
   row: { id: string; profile_id: string; job_id: string | null; kind: string; created_at: string },
   person: Person | undefined,
   job: JobRow | undefined,
   platformBps: number,
+  marketplaceRemoval: boolean,
 ): BookingNotice | null {
   if (!person || !job) return null;
   const earnings = knownDriverEarnings({
@@ -133,6 +146,9 @@ function toNotice(
     jobId: row.job_id,
     kind: row.kind,
     role: person.role,
+    customerId: job.customer_id,
+    assignedDriverId: job.assigned_driver_id,
+    marketplaceRemoval,
     isTest: person.isTest,
     jobIsTest: job.is_test,
     online: person.online,
@@ -189,17 +205,21 @@ function createIo(supabase: ServiceClient): TransactionalIo {
         .order("created_at", { ascending: true })
         .limit(40);
       const rows = data ?? [];
-      const [people, jobs] = await Promise.all([
+      const jobIds = rows.map((row) => row.job_id as string);
+      const [people, jobs, removed] = await Promise.all([
         loadPeople(supabase, rows.map((row) => row.profile_id as string)),
-        loadJobs(supabase, rows.map((row) => row.job_id as string)),
+        loadJobs(supabase, jobIds),
+        marketplaceRemovalIds(supabase, jobIds),
       ]);
       const current = await this.settings();
       return rows.flatMap((row) => {
+        const jobId = row.job_id as string;
         const notice = toNotice(
           row as { id: string; profile_id: string; job_id: string | null; kind: string; created_at: string },
           people.get(row.profile_id as string),
-          jobs.get(row.job_id as string),
+          jobs.get(jobId),
           current.platformBps,
+          removed.has(jobId),
         );
         return notice ? [notice] : [];
       });
