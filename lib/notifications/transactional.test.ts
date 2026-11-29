@@ -122,6 +122,8 @@ test("selecting a driver and securing payment stay two different driver texts", 
   assert.match(selected?.body ?? "", /Do not start/);
   assert.equal(selected?.body.includes("can start"), false);
   assert.match(cleared?.body ?? "", /You can start the trip/);
+  assert.match(selected?.body ?? "", /https:\/\/pickuplyapp\.com\/driver$/);
+  assert.equal(selected?.body.includes("/jobs/"), false);
   assert.notEqual(selected?.dedupeKey, cleared?.dedupeKey);
 });
 
@@ -130,6 +132,8 @@ test("the customer gets one selection text that includes the payment step", () =
   const payment = planLifecycle(notice({ kind: "payment_needed" }), settings)[0];
   const delivered = planLifecycle(notice({ kind: "delivered" }), settings)[0];
   assert.match(selected?.body ?? "", /Authorize payment/);
+  assert.match(selected?.body ?? "", /https:\/\/pickuplyapp\.com\/account$/);
+  assert.equal(selected?.body.includes("/jobs/"), false);
   assert.equal(payment?.status, "skipped");
   assert.equal(payment?.reason, "combined_with_driver_selected");
   assert.equal(delivered?.reason, "combined_with_completion");
@@ -159,6 +163,9 @@ test("an admin follow-up uses a different key from the first new-job text", () =
   const follow = planFollowup(notice({ role: "driver", kind: "new_job" }), settings, "click-1");
   assert.equal(first?.kind, "new_job");
   assert.equal(follow?.kind, "admin_followup");
+  assert.match(first?.body ?? "", /https:\/\/pickuplyapp\.com\/driver$/);
+  assert.match(follow?.body ?? "", /https:\/\/pickuplyapp\.com\/driver$/);
+  assert.equal(first?.body.includes("/jobs/"), false);
   assert.notEqual(first?.dedupeKey, follow?.dedupeKey);
 });
 
@@ -167,6 +174,7 @@ test("ASAP reminders wait 10 and 20 minutes and do not fire after acknowledgment
   const waiting = job({ authorizedAt: "2026-11-26T18:00:00.000Z" });
   assert.equal(planAckReminder(waiting, settings, new Date("2026-11-26T18:09:00.000Z")), null);
   assert.equal(planAckReminder(waiting, settings, now)?.kind, "ack_reminder");
+  assert.match(planAckReminder(waiting, settings, now)?.body ?? "", /https:\/\/pickuplyapp\.com\/driver$/);
   assert.equal(planAdminAck(waiting, settings, new Date("2026-11-26T18:19:00.000Z")), null);
   assert.equal(planAdminAck(waiting, settings, now)?.kind, "admin_no_ack");
   assert.equal(planAckReminder(job({ acknowledged: true }), settings, now), null);

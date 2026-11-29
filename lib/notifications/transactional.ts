@@ -286,7 +286,7 @@ function adminGate(
 function customerBody(notice: BookingNotice, site: string): { kind: string; body: string; reason: string | null } | null {
   const where = place(notice.city);
   const service = serviceLabel(notice.service);
-  const href = link(site, `/jobs/${notice.jobId}`);
+  const href = link(site, "/account");
   if (notice.kind === "request_received") {
     return { kind: "request_received", body: `Pickuply received your ${service} request in ${where}. We will text you when a driver offers. ${href}`, reason: null };
   }
@@ -323,7 +323,7 @@ function customerBody(notice: BookingNotice, site: string): { kind: string; body
 function driverBody(notice: BookingNotice, site: string): { kind: string; body: string } | null {
   const where = place(notice.city);
   const service = serviceLabel(notice.service);
-  const href = link(site, `/driver/jobs/${notice.jobId}`);
+  const href = link(site, "/driver");
   const earn = notice.earningsCents == null ? "" : ` You earn ${formatCents(notice.earningsCents)}.`;
   if (notice.kind === "new_job") {
     return {
@@ -436,7 +436,7 @@ export function planFollowup(notice: BookingNotice, settings: TransactionalSetti
     profileId: notice.profileId,
     jobId: notice.jobId,
     kind: "admin_followup",
-    body: `Follow-up: a ${serviceLabel(notice.service)} in ${place(notice.city)} is still open.${earn} ${link(settings.site, `/driver/jobs/${notice.jobId}`)}`,
+    body: `Follow-up: a ${serviceLabel(notice.service)} in ${place(notice.city)} is still open.${earn} ${link(settings.site, "/driver")}`,
   });
 }
 
@@ -489,7 +489,7 @@ export function planAckReminder(job: TimerJob, settings: TransactionalSettings, 
     profileId: job.driverId,
     jobId: job.id,
     kind: "ack_reminder",
-    body: `ASAP ${serviceLabel(job.service)} in ${place(job.city)} is waiting for you to tap I'm on it. ${link(settings.site, `/driver/jobs/${job.id}`)}`,
+    body: `ASAP ${serviceLabel(job.service)} in ${place(job.city)} is waiting for you to tap I'm on it. ${link(settings.site, "/driver")}`,
   });
 }
 
