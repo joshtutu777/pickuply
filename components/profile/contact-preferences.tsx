@@ -1,5 +1,5 @@
 import { saveAlertPreferences } from "@/app/account/notification-actions";
-import { bookingTextMessage } from "@/lib/notifications/text-choice";
+import { bookingTextMessage, optionalAlertLabel } from "@/lib/notifications/text-choice";
 import { formatUsPhone } from "@/lib/phone";
 
 export function ContactPreferences({
@@ -55,7 +55,7 @@ export function ContactPreferences({
         <p className="text-base text-muted">{bookingTextMessage({ available: textsAvailable, optedOut, optedIn: smsOptIn })}</p>
         <label className="flex min-h-12 items-start gap-3 text-base">
           <input type="checkbox" name="transactional" defaultChecked={smsOptIn} />
-          <span>Text me about my requests and jobs. Message and data rates may apply. This does not include promotional texts.</span>
+          <span>{optionalAlertLabel}</span>
         </label>
         <label className="flex min-h-12 items-start gap-3 text-base">
           <input type="checkbox" name="promotional" defaultChecked={promotional} />

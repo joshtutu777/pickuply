@@ -36,6 +36,10 @@ export type BookingNotice = {
   optedOut: boolean;
   hasConsent: boolean;
   phone: string | null;
+  /** Saved profile email. Used only when a customer booking text cannot be sent. */
+  email?: string | null;
+  /** Missing means email is allowed. False means the person turned email off. */
+  emailEnabled?: boolean;
   service: string;
   city: string | null;
   urgency: string;
@@ -76,6 +80,8 @@ export type PlannedSms = {
   kind: string;
   body: string;
   phone: string | null;
+  /** Set when a customer booking text is skipped and email is the fallback. */
+  email?: string | null;
   status: "queued" | "skipped";
   reason: string | null;
   attempt?: number;
@@ -92,6 +98,8 @@ export type TransactionalIo = {
   timers(enabledAt: string, now: Date): Promise<PlannedSms[]>;
   claim(plan: PlannedSms): Promise<boolean>;
   send(phone: string, body: string): Promise<SendResult>;
+  /** One email for a customer who has no valid text consent. Marketing mail does not use this. */
+  sendEmail?(plan: PlannedSms): Promise<boolean>;
   mark(dedupeKey: string, status: "accepted" | "failed" | "retry" | "skipped", sid: string | null, error: string | null): Promise<void>;
   /** Records that the provider request has started. A later crash is not retried. */
   started?(dedupeKey: string): Promise<void>;
@@ -231,11 +239,34 @@ function personGate(
   if (broadcast && settings.audience === "online" && !notice.online) {
     return skipped({ ...base, phone }, "audience_online_only");
   }
-  if (notice.optedOut) return skipped({ ...base, phone }, "opted_out");
-  if (!notice.smsEnabled) return skipped({ ...base, phone }, "preference_off");
-  if (!notice.hasConsent) return skipped({ ...base, phone }, "no_consent");
+  if (notice.optedOut) return skipped(withEmail(notice, base.kind, { ...base, phone }), "opted_out");
+  // Customer booking texts follow consent, not the optional job-alert checkbox.
+  // Driver new-job texts still require that checkbox. There is no quiet-hours window here.
+  if (customerBooking(notice, base.kind)) {
+    if (!notice.hasConsent) return skipped(withEmail(notice, base.kind, { ...base, phone }), "no_consent");
+  } else {
+    if (!notice.smsEnabled) return skipped({ ...base, phone }, "preference_off");
+    if (!notice.hasConsent) return skipped({ ...base, phone }, "no_consent");
+  }
   if (!phone) return skipped({ ...base, phone: null }, "invalid_phone");
   return queued({ ...base, phone });
+}
+
+function customerBooking(notice: BookingNotice, kind: string): boolean {
+  if (kind === "new_job" || kind === "admin_followup" || kind === "ack_reminder") return false;
+  if (notice.customerId) return notice.profileId === notice.customerId;
+  return notice.role === "customer";
+}
+
+function withEmail(
+  notice: BookingNotice,
+  kind: string,
+  plan: Omit<PlannedSms, "status" | "reason">,
+): Omit<PlannedSms, "status" | "reason"> {
+  if (!customerBooking(notice, kind) || notice.emailEnabled === false) return plan;
+  const email = notice.email?.trim() ?? "";
+  if (!email.includes("@")) return plan;
+  return { ...plan, email };
 }
 
 function adminGate(
@@ -559,6 +590,9 @@ async function deliver(io: TransactionalIo, plan: PlannedSms, counts: { sent: nu
     if (!claimed) return;
   }
   if (plan.status === "skipped") {
+    if (plan.email && (plan.reason === "no_consent" || plan.reason === "opted_out")) {
+      await io.sendEmail?.(plan).catch(() => false);
+    }
     counts.skipped += 1;
     return;
   }

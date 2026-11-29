@@ -3,6 +3,7 @@ import "server-only";
 import { after } from "next/server";
 import { publicSiteUrl } from "@/lib/blog/site";
 import { cityFromArea } from "@/lib/jobs/next-action";
+import { sendEmail } from "@/lib/email";
 import { sendTransactionalSms } from "@/lib/sms";
 import { createServiceClient } from "@/lib/supabase/service";
 import {
@@ -34,6 +35,8 @@ type Person = {
   optedOut: boolean;
   hasConsent: boolean;
   phone: string | null;
+  email: string | null;
+  emailEnabled: boolean;
 };
 
 type JobRow = {
@@ -63,13 +66,16 @@ async function loadPeople(supabase: ServiceClient, ids: string[]): Promise<Map<s
   const people = new Map<string, Person>();
   if (unique.length === 0) return people;
   const [{ data: profiles }, { data: drivers }, { data: prefs }, { data: consents }] = await Promise.all([
-    supabase.from("profiles").select("id, role, is_test").in("id", unique),
+    supabase.from("profiles").select("id, role, is_test, email").in("id", unique),
     supabase.from("drivers").select("profile_id, is_online").in("profile_id", unique),
-    supabase.from("notification_preferences").select("profile_id, sms_enabled").in("profile_id", unique),
+    supabase.from("notification_preferences").select("profile_id, sms_enabled, email_enabled").in("profile_id", unique),
     supabase.from("sms_consents").select("profile_id, opted_out_at, consented_at").in("profile_id", unique),
   ]);
   const online = new Map((drivers ?? []).map((row) => [row.profile_id as string, Boolean(row.is_online)]));
   const enabled = new Map((prefs ?? []).map((row) => [row.profile_id as string, Boolean(row.sms_enabled)]));
+  const emailEnabled = new Map(
+    (prefs ?? []).map((row) => [row.profile_id as string, row.email_enabled !== false]),
+  );
   const latestConsent = new Map<string, { opted_out_at: string | null; consented_at: string }>();
   for (const row of consents ?? []) {
     const current = latestConsent.get(row.profile_id as string);
@@ -97,6 +103,8 @@ async function loadPeople(supabase: ServiceClient, ids: string[]): Promise<Map<s
       optedOut: Boolean(consent?.opted_out_at),
       hasConsent: Boolean(consent) && !consent?.opted_out_at,
       phone: phones.get(profile.id as string) ?? null,
+      email: (profile.email as string | null) ?? null,
+      emailEnabled: emailEnabled.get(profile.id as string) ?? true,
     });
   }
   return people;
@@ -156,6 +164,8 @@ function toNotice(
     optedOut: person.optedOut,
     hasConsent: person.hasConsent,
     phone: person.phone,
+    email: person.email,
+    emailEnabled: person.emailEnabled,
     service: job.service,
     city: cityFromArea(job.pickup_area),
     urgency: job.preferred_date ?? "",
@@ -424,6 +434,23 @@ function createIo(supabase: ServiceClient): TransactionalIo {
     async send(phone, body) {
       const result = await sendTransactionalSms(phone, body);
       return { ok: result.ok, sid: result.sid, error: result.errorCode, outcome: result.outcome };
+    },
+    async sendEmail(plan) {
+      if (!plan.email || !plan.sourceId) return false;
+      const { data: existing } = await supabase
+        .from("notifications")
+        .select("email_sent_at")
+        .eq("id", plan.sourceId)
+        .maybeSingle();
+      if (existing?.email_sent_at) return false;
+      const sent = await sendEmail(plan.email, "Pickuply update", plan.body);
+      if (!sent) return false;
+      await supabase
+        .from("notifications")
+        .update({ email_sent_at: new Date().toISOString() })
+        .eq("id", plan.sourceId)
+        .is("email_sent_at", null);
+      return true;
     },
     async mark(dedupeKey, status, sid, error) {
       const { error: updateError } = await supabase.rpc("finish_transactional_sms", {

@@ -143,11 +143,12 @@ test("a new job text includes earnings only when they are known and reaches an o
   assert.equal(narrowed?.reason, "audience_online_only");
 });
 
-test("test requests, opt-outs, and a missing preference do not send", () => {
+test("test requests and opt-outs do not send, and a customer preference is not required", () => {
   assert.equal(planLifecycle(notice({ jobIsTest: true }), settings).find((plan) => plan.kind === "admin_new_request"), undefined);
   assert.equal(planLifecycle(notice({ isTest: true }), settings)[0]?.reason, "test_account");
   assert.equal(planLifecycle(notice({ optedOut: true }), settings)[0]?.reason, "opted_out");
-  assert.equal(planLifecycle(notice({ smsEnabled: false }), settings)[0]?.reason, "preference_off");
+  assert.equal(planLifecycle(notice({ smsEnabled: false }), settings)[0]?.status, "queued");
+  assert.equal(planLifecycle(notice({ role: "driver", kind: "new_job", smsEnabled: false }), settings)[0]?.reason, "preference_off");
   assert.equal(planLifecycle(notice({ hasConsent: false }), settings)[0]?.reason, "no_consent");
 });
 
@@ -413,6 +414,62 @@ function fakeIo(
     },
   };
 }
+
+test("a customer booking text ignores the optional alert setting and has no quiet hours", () => {
+  const overnight = planLifecycle(
+    notice({
+      kind: "offer",
+      smsEnabled: false,
+      hasConsent: true,
+      customerId: "profile-1",
+      createdAt: "2026-11-29T08:00:00.000Z",
+    }),
+    settings,
+  )[0];
+  assert.equal(overnight?.status, "queued");
+  assert.equal(overnight?.body.includes("A driver offered"), true);
+});
+
+test("a customer without text consent gets an email fallback and no text", () => {
+  const missing = planLifecycle(
+    notice({ kind: "offer", smsEnabled: false, hasConsent: false, email: "customer@example.com" }),
+    settings,
+  )[0];
+  assert.equal(missing?.status, "skipped");
+  assert.equal(missing?.reason, "no_consent");
+  assert.equal(missing?.email, "customer@example.com");
+
+  const stopped = planLifecycle(
+    notice({ kind: "cancelled", optedOut: true, email: "customer@example.com", emailEnabled: true }),
+    settings,
+  )[0];
+  assert.equal(stopped?.reason, "opted_out");
+  assert.equal(stopped?.email, "customer@example.com");
+
+  const emailOff = planLifecycle(
+    notice({ kind: "offer", hasConsent: false, email: "customer@example.com", emailEnabled: false }),
+    settings,
+  )[0];
+  assert.equal(emailOff?.email, undefined);
+});
+
+test("the email fallback is sent once and does not send a text", async () => {
+  const emails: string[] = [];
+  const claimed = new Set<string>();
+  const io = fakeIo(
+    [notice({ kind: "offer", hasConsent: false, smsEnabled: false, email: "customer@example.com" })],
+    claimed,
+    [],
+    async () => ({ ok: true, sid: "SM1", error: null }),
+  );
+  io.sendEmail = async (plan) => {
+    emails.push(plan.email ?? "");
+    return true;
+  };
+  await runTransactionalPass(io, new Date("2026-11-29T08:30:00.000Z"));
+  await runTransactionalPass(io, new Date("2026-11-29T08:31:00.000Z"));
+  assert.deepEqual(emails, ["customer@example.com"]);
+});
 
 test("marketplace cleanup does not send a cancellation text", () => {
   const plans = planLifecycle(

@@ -21,6 +21,7 @@ import { TripPreview } from "@/components/maps/area-map";
 import { AddressLookup } from "@/components/maps/place-field";
 import { createRequest, clearSubmissionId, RequestSubmitError } from "@/lib/data/requests";
 import { flushTexts } from "@/lib/notifications/flush-client";
+import { SmsConsent, recordOptionalSmsConsent } from "@/components/sms-consent";
 import { submitErrorText, trackSavedRequest } from "@/lib/data/request-save";
 import { addDays, localDateISO } from "@/lib/dates";
 import { clearStoredDraft, loadStoredDraft, saveStoredDraft } from "@/lib/draft";
@@ -173,6 +174,8 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
   const [photoProgress, setPhotoProgress] = useState<Record<string, string>>({});
   const [missingPhotos, setMissingPhotos] = useState<string[]>([]);
   const [sentId, setSentId] = useState<string | null>(null);
+  const [smsConsent, setSmsConsent] = useState(false);
+  const [textNote, setTextNote] = useState<string | null>(null);
 
   useEffect(() => {
     const ids = boot.photoIds;
@@ -492,6 +495,12 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
       setSubmitting(false);
       return;
     }
+    if (smsConsent) {
+      const consentError = await recordOptionalSmsConsent("request");
+      if (consentError) {
+        setTextNote("Your request was saved. We couldn't save your text-message choice, so booking texts stay off until you agree in your profile.");
+      }
+    }
     setSentId(job.id);
     setSubmitting(false);
     const savedService = draft.service;
@@ -534,6 +543,7 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
             ? "We're preparing your price. Drivers can't see this request until you accept it."
             : "Drivers can see this request. Nothing is booked until you choose an offer."}
         </p>
+        {textNote ? <p className="mt-4 text-base text-ink">{textNote}</p> : null}
         <Link href={`/jobs/${sentId}`} className={`${primaryButton} mt-8`}>
           View your request
         </Link>
@@ -992,6 +1002,8 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
             hideContact={signedIn === true && Boolean(draft.customerName.trim()) && Boolean(normalizeUsPhone(draft.customerPhone))}
             onEdit={goToStep}
             onAgree={(checked) => update("agreedToTerms", checked)}
+            smsConsent={smsConsent}
+            onSmsConsent={setSmsConsent}
             update={update}
           />
         ) : null}
@@ -1250,6 +1262,8 @@ function ReviewStep({
   hideContact,
   onEdit,
   onAgree,
+  smsConsent,
+  onSmsConsent,
   update,
 }: {
   draft: RequestDraft;
@@ -1258,6 +1272,8 @@ function ReviewStep({
   hideContact: boolean;
   onEdit: (id: RequestStepId) => void;
   onAgree: (checked: boolean) => void;
+  smsConsent: boolean;
+  onSmsConsent: (checked: boolean) => void;
   update: <K extends keyof RequestDraft>(key: K, value: RequestDraft[K]) => void;
 }) {
   const serviceName = draft.service ? serviceById(draft.service).name : "Not chosen";
@@ -1361,6 +1377,7 @@ function ReviewStep({
         onChange={onAgree}
         label="I agree to the terms, fees, and prohibited items."
       />
+      <SmsConsent audience="customer" checked={smsConsent} onChange={onSmsConsent} />
     </section>
   );
 }
