@@ -212,7 +212,11 @@ export const valueApprovalWarning =
 export const privacyAreaNote =
   "Drivers only see your general area until they're assigned.";
 
-export const maxPhotos = 8;
+export const maxPhotos = 20;
+/** Photos prepared before the browser is given a pause. One photo is decoded at a time. */
+export const photoPrepareBatchSize = 4;
+/** Photos the customer can add in one selection after the request already exists. */
+export const detailPhotoBatch = 10;
 /** Longest stored edge. Smaller photos stay their original size. */
 export const photoMaxEdgePx = 1920;
 /** Stored JPEG target. Documents may stay larger so text stays readable. */

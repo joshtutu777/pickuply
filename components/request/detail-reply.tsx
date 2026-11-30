@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { answerDetailRequest } from "@/app/jobs/actions";
 import { UploadPicker } from "@/components/upload-picker";
+import { detailPhotoBatch, photoPrepareBatchSize } from "@/lib/constants";
 import { compressImage, imageAccept } from "@/lib/photos";
 import { createClient } from "@/lib/supabase/client";
 
@@ -62,12 +63,13 @@ export function DetailReply({
   async function addPhotos(list: FileList | File[] | null) {
     const incoming = Array.from(list ?? []);
     if (incoming.length === 0 || uploading) return;
-    const files = incoming.slice(0, 4);
-    if (incoming.length > 4) setPhotoError("You can add up to 4 photos at a time.");
+    const files = incoming.slice(0, detailPhotoBatch);
+    const overLimit = incoming.length > detailPhotoBatch;
+    const limitMessage = overLimit ? `You can add up to ${detailPhotoBatch} photos at a time.` : "";
     const previews = files.map((file) => ({ file, url: URL.createObjectURL(file) }));
     setActivePreviews(previews.map((item) => item.url));
     setUploading(true);
-    if (incoming.length <= 4) setPhotoError("");
+    setPhotoError(limitMessage);
     const failed: FailedUpload[] = [];
     try {
       for (let index = 0; index < files.length; index += 1) {
@@ -76,6 +78,9 @@ export function DetailReply({
         try {
           await uploadOne(file);
           setPhotoCount((count) => count + 1);
+          if ((index + 1) % photoPrepareBatchSize === 0 && index + 1 < files.length) {
+            await new Promise((resolve) => window.setTimeout(resolve, 0));
+          }
         } catch (error) {
           const path = error && typeof error === "object" && "path" in error && typeof error.path === "string" ? error.path : undefined;
           failed.push({
@@ -97,19 +102,19 @@ export function DetailReply({
       setStatus("");
     }
     if (failed.length === 0) {
-      if (failedUploads.length > 0) {
-        setPhotoError(
-          `${failedUploads.length} ${failedUploads.length === 1 ? "photo" : "photos"} still need another try.`,
-        );
-      }
+      const stillWaiting =
+        failedUploads.length > 0
+          ? `${failedUploads.length} ${failedUploads.length === 1 ? "photo" : "photos"} still need another try.`
+          : "";
+      setPhotoError([limitMessage, stillWaiting].filter(Boolean).join(" "));
       return;
     }
     setFailedUploads((current) => [...current, ...failed]);
-    setPhotoError(
+    const failureMessage =
       failed.length === files.length
         ? failed[0]?.message || "A photo didn't upload. Try again."
-        : `${failed.length} ${failed.length === 1 ? "photo" : "photos"} didn't upload. The others were added. ${failed[0]?.message ?? ""}`.trim(),
-    );
+        : `${failed.length} ${failed.length === 1 ? "photo" : "photos"} didn't upload. The others were added. ${failed[0]?.message ?? ""}`.trim();
+    setPhotoError([limitMessage, failureMessage].filter(Boolean).join(" "));
   }
 
   async function retryUpload(item: FailedUpload) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { photoPrepareRequestBytes, photoSourceMaxBytes } from "./constants";
+import { detailPhotoBatch, maxPhotos, photoPrepareRequestBytes, photoSourceMaxBytes } from "./constants";
 import { browserResizeBeforeUpload, photoSelectionMessage, prepareStoredPhoto } from "./photos";
 
 test("a phone HEIC picture is resized before it is sent to the server", () => {
@@ -8,6 +8,15 @@ test("a phone HEIC picture is resized before it is sent to the server", () => {
   assert.equal(browserResizeBeforeUpload("jpeg", photoPrepareRequestBytes), false);
   assert.equal(browserResizeBeforeUpload("jpeg", photoPrepareRequestBytes + 1), true);
   assert.equal(browserResizeBeforeUpload("png", 200_000), false);
+});
+
+test("a new request accepts 20 photos and a later selection accepts 10", () => {
+  assert.equal(maxPhotos, 20);
+  assert.equal(detailPhotoBatch, 10);
+  assert.equal(
+    photoSelectionMessage({ prepared: 20, failures: [], overLimit: true, max: maxPhotos }),
+    "You can add up to 20 photos.",
+  );
 });
 
 test("one failed photo stays visible when another photo in the same selection is ready", () => {

@@ -1,5 +1,9 @@
 # Pickuply progress
 
+## Request photos allow 20 (2026-11-30)
+
+A new request accepts 20 item photos. The customer can choose them together or in more than one selection. Photos past 20 are not added, and the form says “You can add up to 20 photos.” After a request exists, one selection accepts 10 photos and says so when more were chosen. Photos are still prepared one at a time, with a pause after every four, so a phone does not decode the whole selection at once. Previews, removal, retry, progress, and the wait before Next or Save are unchanged. File size and storage access are unchanged. Existing requests, bookings, payments, messages, and texts were not changed.
+
 ## Request photos stay attached (2026-11-30)
 
 A customer can choose several phone photos, including JPEG, PNG, and HEIC. Each prepared photo shows a preview and can be removed on its own. Next and Save stay unavailable while a photo is still preparing. A photo that fails stays on screen with the reason and can be tried again without choosing the photos that already succeeded. HEIC pictures are reduced on the phone before the server converts them, while conversion is on. The private photo bucket and its access rules are unchanged. No customer request was created for the test, no text was sent, and no Stripe call was made. Unit tests, the type check, and the production build passed. The application is production commit `9309c698c6f3c2cd253bfe62368fcab16ae47d81`, deployment `dpl_Ei1XrHXvopTFTyiTzjhuPsZAU5zh`. Booking texts stayed on and pilot mode stayed off. Driver pictures, bookings, and messages were not changed.

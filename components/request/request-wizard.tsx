@@ -6,6 +6,7 @@ import {
   itemSizes,
   junkLoadSizes,
   maxPhotos,
+  photoPrepareBatchSize,
   driverPricingCopy,
   pricingMethods,
   privacyAreaNote,
@@ -318,6 +319,9 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
         setPhotoBusyLabel(`Preparing photo ${index + 1} of ${files.length}…`);
         try {
           added.push(await prepareOne(file));
+          if ((index + 1) % photoPrepareBatchSize === 0 && index + 1 < files.length) {
+            await new Promise((resolve) => window.setTimeout(resolve, 0));
+          }
         } catch (error) {
           failed.push({
             key: crypto.randomUUID(),
