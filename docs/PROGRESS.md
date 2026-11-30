@@ -2,7 +2,7 @@
 
 ## Request photos stay attached (2026-11-30)
 
-A customer can choose several phone photos, including JPEG, PNG, and HEIC. Each prepared photo shows a preview and can be removed on its own. Next and Save stay unavailable while a photo is still preparing. A photo that fails stays on screen with the reason and can be tried again without choosing the photos that already succeeded. HEIC pictures are reduced on the phone before the server converts them, while conversion is on. The private photo bucket and its access rules are unchanged. No customer request was created for the test, no text was sent, and no Stripe call was made. Unit tests, the type check, and the production build passed.
+A customer can choose several phone photos, including JPEG, PNG, and HEIC. Each prepared photo shows a preview and can be removed on its own. Next and Save stay unavailable while a photo is still preparing. A photo that fails stays on screen with the reason and can be tried again without choosing the photos that already succeeded. HEIC pictures are reduced on the phone before the server converts them, while conversion is on. The private photo bucket and its access rules are unchanged. No customer request was created for the test, no text was sent, and no Stripe call was made. Unit tests, the type check, and the production build passed. The application is production commit `9309c698c6f3c2cd253bfe62368fcab16ae47d81`, deployment `dpl_Ei1XrHXvopTFTyiTzjhuPsZAU5zh`. Booking texts stayed on and pilot mode stayed off. Driver pictures, bookings, and messages were not changed.
 
 ## Offer cards show the driver picture (2026-11-29)
 
