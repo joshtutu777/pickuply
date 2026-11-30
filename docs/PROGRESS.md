@@ -2,7 +2,7 @@
 
 ## Request photos allow 20 (2026-11-30)
 
-A new request accepts 20 item photos. The customer can choose them together or in more than one selection. Photos past 20 are not added, and the form says “You can add up to 20 photos.” After a request exists, one selection accepts 10 photos and says so when more were chosen. Photos are still prepared one at a time, with a pause after every four, so a phone does not decode the whole selection at once. Previews, removal, retry, progress, and the wait before Next or Save are unchanged. File size and storage access are unchanged. Existing requests, bookings, payments, messages, and texts were not changed.
+A new request accepts 20 item photos. The customer can choose them together or in more than one selection. Photos past 20 are not added, and the form says “You can add up to 20 photos.” After a request exists, one selection accepts 10 photos and says so when more were chosen. Photos are still prepared one at a time, with a pause after every four, so a phone does not decode the whole selection at once. Previews, removal, retry, progress, and the wait before Next or Save are unchanged. File size and storage access are unchanged. Existing requests, bookings, payments, messages, and texts were not changed. The application is production commit `056de6764a728e20f7a5760884d96774ea28a123`, deployment `dpl_FhBh5i3ghXMVkHVrcE5RU8tRJBYn`.
 
 ## Request photos stay attached (2026-11-30)
 
