@@ -1,5 +1,9 @@
 # Pickuply progress
 
+## Open quotes take offers (2026-11-29)
+
+An open quote stays on the driver list when no payout is saved. Drivers submit offers. A payout copied from an earlier choice does not turn the quote into a claim, and a driver cannot claim it before the customer chooses an offer. Fixed prices still use Accept posted price. The Stone Mountain request is still cancelled. It will be restored only after the customer confirms. No text was resent and no Stripe call was made.
+
 ## Booking texts open the dashboard (2026-11-29)
 
 Driver booking texts link to `/driver`. Customer booking texts link to `/account`. A signed-out person is sent to login and returned to that dashboard. Individual request links are no longer included in those texts. Admin texts still open the request. Payout texts still open earnings. Already sent texts are not replaced. The application is production commit `2eddf81987d3d2d8a9ca662f2c138cf7507bb2bf`, deployment `dpl_Ea3Yy9jLTDqYJYbJJ2QqeyAnwCfs`. Booking texts stayed on and pilot mode stayed off. No old text was resent and no Stripe call was made.

@@ -260,9 +260,10 @@ from (select public.price_breakdown('forward', 6000) as breakdown) fees
 where id = 'a4100000-0000-4000-8000-000000000013';
 
 select pg_temp.as_user('a4100000-0000-4000-8000-000000000002');
-select lives_ok(
+select throws_ok(
   $$select public.claim_job('a4100000-0000-4000-8000-000000000013')$$,
-  'a driver can accept an eligible priced job outside coverage'
+  'the customer chooses an offer before a driver is assigned',
+  'a payout does not let a driver claim a quote outside coverage'
 );
 
 select pg_temp.as_user('a4100000-0000-4000-8000-000000000003');

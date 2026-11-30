@@ -179,9 +179,10 @@ update public.drivers
 set is_online = true
 where profile_id = 'd3000000-0000-4000-8000-000000000001';
 select pg_temp.as_user('d3000000-0000-4000-8000-000000000001');
-select lives_ok(
+select throws_ok(
   $$select public.claim_job('d3000000-0000-4000-8000-000000000010')$$,
-  'an approved driver can claim when online'
+  'the customer chooses an offer before a driver is assigned',
+  'an approved online driver cannot claim a quote'
 );
 select set_config('request.jwt.claim.sub', '', true);
 select set_config('request.jwt.claim.role', '', true);
@@ -240,8 +241,8 @@ select lives_ok(
 );
 select throws_ok(
   $$select public.claim_job('d3000000-0000-4000-8000-000000000010')$$,
-  'job already taken',
-  'an eligible driver is told a taken job is already taken'
+  'the customer chooses an offer before a driver is assigned',
+  'a quote stays unassigned until the customer chooses an offer'
 );
 
 select set_config('request.jwt.claim.sub', '', true);
@@ -304,15 +305,16 @@ select is(
 );
 
 select pg_temp.as_user('d3000000-0000-4000-8000-000000000001');
-select lives_ok(
+select throws_ok(
   $$select public.claim_job('d3000000-0000-4000-8000-000000000011')$$,
-  'the first eligible driver claims the open job'
+  'the customer chooses an offer before a driver is assigned',
+  'the first eligible driver cannot claim an open quote'
 );
 select pg_temp.as_user('d3000000-0000-4000-8000-000000000004');
 select throws_ok(
   $$select public.claim_job('d3000000-0000-4000-8000-000000000011')$$,
-  'job already taken',
-  'the second eligible driver is told the job is already taken'
+  'the customer chooses an offer before a driver is assigned',
+  'the second eligible driver also cannot claim the quote'
 );
 select set_config('request.jwt.claim.sub', '', true);
 select set_config('request.jwt.claim.role', '', true);
@@ -320,8 +322,8 @@ select set_config('request.jwt.claims', '', true);
 select set_config('role', 'postgres', true);
 select is(
   (select assigned_driver_id from public.jobs where id = 'd3000000-0000-4000-8000-000000000011'),
-  'd3000000-0000-4000-8000-000000000001'::uuid,
-  'exactly one eligible driver wins the race'
+  null,
+  'a quote stays unassigned until the customer chooses an offer'
 );
 
 select * from finish();

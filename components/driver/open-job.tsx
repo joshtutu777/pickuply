@@ -251,7 +251,7 @@ export function OpenJob({
                 Budget {formatCents(job.budget_min_cents)}–{formatCents(job.budget_max_cents)}
               </p>
             ) : null}
-            {job.driver_pay_cents != null ? (
+            {job.pricing_method !== "quote" && job.driver_pay_cents != null ? (
               <p className="text-base font-semibold text-ink">Your Estimated Earnings: {formatCents(job.driver_pay_cents)}</p>
             ) : null}
           </section>

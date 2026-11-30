@@ -15,13 +15,16 @@ import {
   loadApprovedRelease,
   loadDotEnv,
   readLandingLoadApplied,
+  readQuoteOfferApplied,
   readTransactionalSmsApplied,
   loadProductionRecord,
   productionDeploymentsFromApi,
   loadReleasePolicy,
   readCommit,
   repositoryName,
+  quoteOfferMigrationApplied,
   reviewedLandingMigration,
+  reviewedQuoteOfferMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -36,6 +39,7 @@ const remote = "https://github.com/joshtutu777/pickuply.git";
 function assertReleaseBlock(result, baseline, release, options) {
   const landingLoadApplied = options?.landingLoadApplied === true;
   const transactionalSmsApplied = options?.transactionalSmsApplied === true;
+  const quoteOfferApplied = options?.quoteOfferApplied === true;
   const other = result.failures.filter((failure) => !failure.startsWith("new migration files block the release:"));
   assert.deepEqual(other, []);
   const base = new Set(baseline.map((entry) => entry.path));
@@ -43,7 +47,8 @@ function assertReleaseBlock(result, baseline, release, options) {
     .map((entry) => entry.path)
     .filter((path) => !base.has(path))
     .filter((path) => path !== reviewedLandingMigration || landingLoadApplied !== true)
-    .filter((path) => path !== reviewedTransactionalMigration || transactionalSmsApplied !== true);
+    .filter((path) => path !== reviewedTransactionalMigration || transactionalSmsApplied !== true)
+    .filter((path) => path !== reviewedQuoteOfferMigration || quoteOfferApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -267,6 +272,56 @@ test("E3 only the reviewed booking-text migration can pass, and only while texts
   assert.equal(transactionalMigrationApplied({ ...applied, enabledAt: "2026-11-27T00:00:00Z" }), false);
   assert.equal(transactionalMigrationApplied({ ...applied, pilotOnly: false }), false);
   assert.equal(transactionalMigrationApplied({ ...applied, anonStatus: 200 }), false);
+});
+
+test("E4 only the reviewed open-quote migration can pass, and only after it is applied", () => {
+  const commit = readCommit(root, "2eddf81987d3d2d8a9ca662f2c138cf7507bb2bf");
+  const reviewed = { path: reviewedQuoteOfferMigration, oid: "reviewed" };
+  const blocked = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      quoteOfferApplied: false,
+    }),
+  );
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.failures.some((failure) => failure.includes("0149_open_quotes_take_offers.sql")));
+
+  const allowed = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      quoteOfferApplied: true,
+    }),
+  );
+  assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
+
+  const extra = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed, { path: "supabase/migrations/0199_new.sql", oid: "abc" }],
+      quoteOfferApplied: true,
+    }),
+  );
+  assert.equal(extra.ok, false);
+  assert.ok(extra.failures.some((failure) => failure.includes("0199_new.sql")));
+  assert.equal(extra.failures.some((failure) => failure.includes("0149_open_quotes_take_offers.sql")), false);
+  assert.equal(
+    quoteOfferMigrationApplied({ openQuoteVisible: true, expiredQuoteHidden: true, fixedPriceVisible: true }),
+    true,
+  );
+  assert.equal(
+    quoteOfferMigrationApplied({ openQuoteVisible: false, expiredQuoteHidden: true, fixedPriceVisible: true }),
+    false,
+  );
+  assert.equal(
+    quoteOfferMigrationApplied({ openQuoteVisible: true, expiredQuoteHidden: false, fixedPriceVisible: true }),
+    false,
+  );
+  assert.equal(
+    quoteOfferMigrationApplied({ openQuoteVisible: true, expiredQuoteHidden: true, fixedPriceVisible: false }),
+    false,
+  );
 });
 
 test("F a missing required route is refused", () => {
@@ -565,7 +620,8 @@ test("the current production commit passes source and ancestry checks", { timeou
   const env = loadDotEnv(root);
   const landingLoadApplied = await readLandingLoadApplied(env);
   const transactionalSmsApplied = await readTransactionalSmsApplied(env);
-  const gates = { landingLoadApplied, transactionalSmsApplied };
+  const quoteOfferApplied = await readQuoteOfferApplied(env);
+  const gates = { landingLoadApplied, transactionalSmsApplied, quoteOfferApplied };
   const future = evaluateRelease(releaseOf(head.sha, { ...release, previousApproved: approved, ...gates }));
   assertReleaseBlock(future, commit.migrations, head.migrations, gates);
   const previousApproved = approvedReleaseAt(root, "HEAD^");

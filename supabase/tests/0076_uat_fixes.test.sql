@@ -341,14 +341,14 @@ select is(
   1,
   'a driver sees the quote after the customer accepts it'
 );
-select throws_ok(
-  $$select public.submit_offer('c1760000-0000-4000-8000-000000000021', 'offer', 5000, '')$$,
-  'a quote is claimed after the customer accepts it',
-  'a driver cannot price a quote'
-);
 select lives_ok(
+  $$select public.submit_offer('c1760000-0000-4000-8000-000000000021', 'offer', 5000, '')$$,
+  'a driver can offer on an open quote that already has a payout'
+);
+select throws_ok(
   $$select public.claim_job('c1760000-0000-4000-8000-000000000021')$$,
-  'the driver can claim the accepted quote'
+  'the customer chooses an offer before a driver is assigned',
+  'a saved payout does not let a driver claim the quote'
 );
 reset role;
 select pg_temp.clear_auth();

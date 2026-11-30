@@ -255,10 +255,9 @@ select throws_ok(
   null,
   'the feed has no description column'
 );
-select throws_ok(
+select lives_ok(
   $$select public.submit_offer('caaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1', 'offer', 6000, 'stairs')$$,
-  'a quote is claimed after the customer accepts it',
-  'a driver claims an accepted quote instead of sending an offer'
+  'a driver can offer on an open quote'
 );
 
 reset role;
@@ -276,14 +275,15 @@ select pg_temp.clear_auth();
 update public.drivers set is_online = true where profile_id = 'c4444444-4444-4444-8444-444444444444';
 select pg_temp.as_user('c4444444-4444-4444-8444-444444444444');
 set local role authenticated;
-select lives_ok(
+select throws_ok(
   $$select public.claim_job('caaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1')$$,
-  'the first online driver claims the quote job'
+  'the customer chooses an offer before a driver is assigned',
+  'an online driver cannot claim a quote before the customer chooses an offer'
 );
 select throws_ok(
   $$select public.claim_job('caaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1')$$,
-  'job already taken',
-  'a second claim is told the job is already taken'
+  'the customer chooses an offer before a driver is assigned',
+  'a second claim does not assign the quote'
 );
 reset role;
 select pg_temp.clear_auth();

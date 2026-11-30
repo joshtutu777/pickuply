@@ -2,6 +2,12 @@ import { itemSizes, services } from "@/lib/constants";
 import { cityFromArea } from "@/lib/jobs/next-action";
 import { formatCents } from "@/lib/money";
 
+/** A quote collects offers. A payout stored on the request does not turn it into a claim. */
+export function showsDirectClaim(pricingMethod: string, driverPayCents: number | null): boolean {
+  if (pricingMethod === "quote") return false;
+  return driverPayCents != null && pricingMethod === "claim";
+}
+
 export const detailsButtonLabel = "View Details & Send Offer";
 export const sentOfferButtonLabel = "View Request Details";
 export const unavailableJobTitle = "This request is no longer available";

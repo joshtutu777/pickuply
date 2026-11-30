@@ -14,6 +14,7 @@ import {
   offerAmountCents,
   offerButtonLabel,
   offerCardLine,
+  showsDirectClaim,
   offerDraftReady,
   offerFieldLabel,
   offerStatusLabel,
@@ -51,6 +52,12 @@ test("places, distance, vehicle, helper, and pickup time stay readable", () => {
   assert.equal(helperNeedLabel(true, 1, 0), "Helper needed · 1 at pickup, 0 at drop-off");
   assert.equal(helperNeedLabel(false, 0, 0), "No helper needed · No stairs reported");
   assert.equal(pickupTimeLabel("asap", "morning"), "As soon as possible · Morning");
+});
+
+test("a quote stays an offer even when a payout was copied onto it", () => {
+  assert.equal(showsDirectClaim("quote", null), false);
+  assert.equal(showsDirectClaim("quote", 6375), false);
+  assert.equal(showsDirectClaim("fixed", 5000), false);
 });
 
 test("the dashboard button and the offer form keep their labels, and private text stays off the card", () => {

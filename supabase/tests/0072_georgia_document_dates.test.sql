@@ -178,9 +178,10 @@ select lives_ok(
   $$select public.submit_offer('c1720000-0000-4000-8000-000000000011', 'accept', null, null)$$,
   'an eligible Online driver can submit an offer'
 );
-select lives_ok(
+select throws_ok(
   $$select public.claim_job('c1720000-0000-4000-8000-000000000012')$$,
-  'an eligible Online driver can claim an eligible job'
+  'the customer chooses an offer before a driver is assigned',
+  'an eligible Online driver cannot claim a quote'
 );
 select lives_ok(
   $$select public.set_driver_online(false)$$,

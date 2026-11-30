@@ -145,6 +145,7 @@ export function checkAncestry(containsBaseline) {
 
 export const reviewedLandingMigration = "supabase/migrations/0145_landing_load_counts.sql";
 export const reviewedTransactionalMigration = "supabase/migrations/0146_transactional_sms.sql";
+export const reviewedQuoteOfferMigration = "supabase/migrations/0149_open_quotes_take_offers.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -156,7 +157,10 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   const added = [...next.keys()].filter((path) => !base.has(path)).sort();
   const unexpected = added.filter(
-    (path) => path !== reviewedLandingMigration && path !== reviewedTransactionalMigration,
+    (path) =>
+      path !== reviewedLandingMigration &&
+      path !== reviewedTransactionalMigration &&
+      path !== reviewedQuoteOfferMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -164,6 +168,9 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   if (added.includes(reviewedTransactionalMigration) && options.transactionalSmsApplied !== true) {
     failures.push(`new migration files block the release: ${reviewedTransactionalMigration}`);
+  }
+  if (added.includes(reviewedQuoteOfferMigration) && options.quoteOfferApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedQuoteOfferMigration}`);
   }
   return failures;
 }
@@ -174,6 +181,10 @@ export function landingMigrationApplied(probe) {
     && probe?.specStatus === 200
     && probe?.functionExposed === true
     && probe?.minuteTableExposed === true;
+}
+
+export function quoteOfferMigrationApplied(probe) {
+  return probe?.openQuoteVisible === true && probe?.expiredQuoteHidden === true && probe?.fixedPriceVisible === true;
 }
 
 export function transactionalMigrationApplied(probe) {
@@ -210,6 +221,46 @@ export function loadDotEnv(cwd) {
     return values;
   }
   return {};
+}
+
+export async function readQuoteOfferApplied(env) {
+  const url = env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const key = env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  if (!url || !key) return false;
+  try {
+    const headers = {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    };
+    async function visible(body) {
+      const response = await fetch(`${url}/rest/v1/rpc/quote_visible_to_drivers`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      });
+      const text = await response.text();
+      if (response.status !== 200) return null;
+      if (text.trim() === "true") return true;
+      if (text.trim() === "false") return false;
+      return null;
+    }
+    const openQuote = await visible({ method: "quote", driver_pay: null, quote_expires: null });
+    const expiredQuote = await visible({
+      method: "quote",
+      driver_pay: null,
+      quote_expires: "2000-01-01T00:00:00.000Z",
+    });
+    const fixedPrice = await visible({ method: "fixed", driver_pay: null, quote_expires: null });
+    return quoteOfferMigrationApplied({
+      openQuoteVisible: openQuote === true,
+      expiredQuoteHidden: expiredQuote === false,
+      fixedPriceVisible: fixedPrice === true,
+    });
+  } catch {
+    return false;
+  }
 }
 
 export async function readLandingLoadApplied(env) {
@@ -322,6 +373,7 @@ export function evaluateRelease(input) {
       : compareMigrations(input.baselineMigrations, input.releaseMigrations ?? [], {
           landingLoadApplied: input.landingLoadApplied === true,
           transactionalSmsApplied: input.transactionalSmsApplied === true,
+          quoteOfferApplied: input.quoteOfferApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -664,6 +716,7 @@ async function main() {
   const env = loadDotEnv(cwd);
   const landingLoadApplied = await readLandingLoadApplied(env);
   const transactionalSmsApplied = await readTransactionalSmsApplied(env);
+  const quoteOfferApplied = await readQuoteOfferApplied(env);
   const result = evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -675,6 +728,7 @@ async function main() {
     migrationsApproved: process.env.RELEASE_MIGRATIONS === "approved",
     landingLoadApplied,
     transactionalSmsApplied,
+    quoteOfferApplied,
     record,
     approved,
     previousApproved,
