@@ -6,6 +6,15 @@ import { UploadPicker } from "@/components/upload-picker";
 import { compressImage, imageAccept } from "@/lib/photos";
 import { createClient } from "@/lib/supabase/client";
 
+type FailedUpload = {
+  key: string;
+  name: string;
+  file: File;
+  path?: string;
+  previewUrl: string;
+  message: string;
+};
+
 const labels: Record<string, string> = {
   stairs: "Stairs",
   size: "Item size",
@@ -28,37 +37,116 @@ export function DetailReply({
   const [photoCount, setPhotoCount] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [status, setStatus] = useState("");
+  const [failedUploads, setFailedUploads] = useState<FailedUpload[]>([]);
+  const [activePreviews, setActivePreviews] = useState<string[]>([]);
   const asked = items.filter((item) => labels[item]);
 
-  async function addPhotos(list: FileList | null) {
-    const files = Array.from(list ?? []).slice(0, 4);
-    if (files.length === 0) return;
+  async function uploadOne(file: File, existingPath?: string): Promise<void> {
+    const supabase = createClient();
+    const path = existingPath ?? `${jobId}/request/${crypto.randomUUID()}.jpg`;
+    if (!existingPath) {
+      const blob = await compressImage(file);
+      const uploaded = await supabase.storage.from("job-photos").upload(path, blob, {
+        contentType: "image/jpeg",
+        upsert: false,
+      });
+      if (uploaded.error) throw new Error("A photo didn't upload. Try again.");
+    }
+    const attached = await supabase.rpc("attach_request_photo", {
+      target_job_id: jobId,
+      target_path: path,
+    });
+    if (attached.error) throw Object.assign(new Error("A photo didn't upload. Try again."), { path });
+  }
+
+  async function addPhotos(list: FileList | File[] | null) {
+    const incoming = Array.from(list ?? []);
+    if (incoming.length === 0 || uploading) return;
+    const files = incoming.slice(0, 4);
+    if (incoming.length > 4) setPhotoError("You can add up to 4 photos at a time.");
+    const previews = files.map((file) => ({ file, url: URL.createObjectURL(file) }));
+    setActivePreviews(previews.map((item) => item.url));
     setUploading(true);
-    setPhotoError("");
-    setStatus("Preparing your photo…");
+    if (incoming.length <= 4) setPhotoError("");
+    const failed: FailedUpload[] = [];
     try {
-      const supabase = createClient();
-      for (const file of files) {
-        const blob = await compressImage(file);
-        const path = `${jobId}/request/${crypto.randomUUID()}.jpg`;
-        const uploaded = await supabase.storage.from("job-photos").upload(path, blob, {
-          contentType: "image/jpeg",
-          upsert: false,
-        });
-        if (uploaded.error) throw new Error("A photo didn't upload. Try again.");
-        const attached = await supabase.rpc("attach_request_photo", {
-          target_job_id: jobId,
-          target_path: path,
-        });
-        if (attached.error) throw new Error("A photo didn't upload. Try again.");
-        setPhotoCount((count) => count + 1);
+      for (let index = 0; index < files.length; index += 1) {
+        const file = files[index];
+        setStatus(`Uploading photo ${index + 1} of ${files.length}…`);
+        try {
+          await uploadOne(file);
+          setPhotoCount((count) => count + 1);
+        } catch (error) {
+          const path = error && typeof error === "object" && "path" in error && typeof error.path === "string" ? error.path : undefined;
+          failed.push({
+            key: crypto.randomUUID(),
+            name: file.name || "Photo",
+            file,
+            path,
+            previewUrl: previews[index]?.url ?? "",
+            message: error instanceof Error ? error.message : "A photo didn't upload. Try again.",
+          });
+        }
       }
+    } finally {
+      for (const item of previews) {
+        if (!failed.some((entry) => entry.previewUrl === item.url)) URL.revokeObjectURL(item.url);
+      }
+      setActivePreviews([]);
+      setUploading(false);
+      setStatus("");
+    }
+    if (failed.length === 0) {
+      if (failedUploads.length > 0) {
+        setPhotoError(
+          `${failedUploads.length} ${failedUploads.length === 1 ? "photo" : "photos"} still need another try.`,
+        );
+      }
+      return;
+    }
+    setFailedUploads((current) => [...current, ...failed]);
+    setPhotoError(
+      failed.length === files.length
+        ? failed[0]?.message || "A photo didn't upload. Try again."
+        : `${failed.length} ${failed.length === 1 ? "photo" : "photos"} didn't upload. The others were added. ${failed[0]?.message ?? ""}`.trim(),
+    );
+  }
+
+  async function retryUpload(item: FailedUpload) {
+    if (uploading) return;
+    setUploading(true);
+    setStatus("Uploading your photo…");
+    try {
+      await uploadOne(item.file, item.path);
+      setPhotoCount((count) => count + 1);
+      const remaining = failedUploads.filter((entry) => entry.key !== item.key);
+      setFailedUploads(remaining);
+      URL.revokeObjectURL(item.previewUrl);
+      setPhotoError(
+        remaining.length
+          ? `${remaining.length} ${remaining.length === 1 ? "photo" : "photos"} still need another try.`
+          : "",
+      );
     } catch (error) {
-      setPhotoError(error instanceof Error ? error.message : "A photo didn't upload. Try again.");
+      const path = error && typeof error === "object" && "path" in error && typeof error.path === "string" ? error.path : item.path;
+      const message = error instanceof Error ? error.message : "A photo didn't upload. Try again.";
+      setFailedUploads((current) => current.map((entry) => (entry.key === item.key ? { ...entry, path, message } : entry)));
+      setPhotoError(message);
     } finally {
       setUploading(false);
       setStatus("");
     }
+  }
+
+  function removeFailedUpload(item: FailedUpload) {
+    const remaining = failedUploads.filter((entry) => entry.key !== item.key);
+    setFailedUploads(remaining);
+    URL.revokeObjectURL(item.previewUrl);
+    setPhotoError(
+      remaining.length
+        ? `${remaining.length} ${remaining.length === 1 ? "photo" : "photos"} still need another try.`
+        : "",
+    );
   }
 
   return (
@@ -133,12 +221,51 @@ export function DetailReply({
           clearAfter
           disabled={uploading}
           busy={uploading}
-          busyLabel="Preparing your photo…"
+          busyLabel={status || "Preparing your photo…"}
           error={photoError || null}
           label="Add photos"
           kinds="Camera or photo library"
           onChange={(files) => void addPhotos(files)}
         />
+      ) : null}
+      {activePreviews.length > 0 ? (
+        <ul className="grid grid-cols-3 gap-2">
+          {activePreviews.map((url) => (
+            <li key={url}>
+              {/* Local preview while this photo uploads. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={url} alt="" className="aspect-square w-full rounded-2xl object-cover" />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {failedUploads.length > 0 ? (
+        <ul className="grid gap-2">
+          {failedUploads.map((item) => (
+            <li key={item.key} className="rounded-2xl bg-paper-raised p-3 ring-1 ring-line">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={item.previewUrl} alt="" className="aspect-square w-24 rounded-2xl object-cover" />
+              <p className="mt-2 text-sm font-semibold text-ink">{item.name}</p>
+              <p className="mt-1 text-sm text-danger">{item.message}</p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  className="inline-flex min-h-12 items-center justify-center rounded-full bg-brand px-4 text-sm font-semibold text-white"
+                  onClick={() => void retryUpload(item)}
+                >
+                  Try this photo again
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex min-h-12 items-center justify-center rounded-full px-4 text-sm font-semibold text-ink underline"
+                  onClick={() => removeFailedUpload(item)}
+                >
+                  Remove
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
       ) : null}
       {status ? (
         <p role="status" className="text-base text-ink">
@@ -152,7 +279,7 @@ export function DetailReply({
       </label>
       <button
         type="submit"
-        disabled={uploading}
+        disabled={uploading || failedUploads.length > 0}
         className="inline-flex min-h-12 items-center justify-center rounded-full bg-brand px-6 font-semibold text-white"
       >
         Send answers

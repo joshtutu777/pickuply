@@ -35,7 +35,7 @@ import { formatCents, parseDollarsToCents } from "@/lib/money";
 import { mapOtpError, otpErrorCopy } from "@/lib/auth/otp-errors";
 import { codeSentMessage, normalizeUsPhone } from "@/lib/phone";
 import { deletePhoto, loadPhoto, savePhoto } from "@/lib/photo-store";
-import { compressImage, imageAccept } from "@/lib/photos";
+import { compressImage, imageAccept, photoSelectionMessage } from "@/lib/photos";
 import { UploadPicker } from "@/components/upload-picker";
 import { createClient } from "@/lib/supabase/client";
 import { emptyDraft, type RequestDraft } from "@/lib/types";
@@ -44,6 +44,7 @@ import { validateStep, valueWarning, type FieldErrors } from "@/lib/validation/r
 import { CheckField, RadioCards, TextAreaField, TextField, YesNo } from "./fields";
 
 type Preview = { id: string; url: string };
+type FailedPhoto = { key: string; name: string; file: File; message: string };
 
 const primaryButton =
   "inline-flex min-h-14 flex-1 items-center justify-center rounded-full bg-brand px-6 text-lg font-semibold text-white hover:bg-brand-dark disabled:opacity-60";
@@ -165,6 +166,8 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
   const [errors, setErrors] = useState<FieldErrors>({});
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoBusyLabel, setPhotoBusyLabel] = useState("Preparing your photo…");
+  const [failedPhotos, setFailedPhotos] = useState<FailedPhoto[]>([]);
   const [formError, setFormError] = useState<string | null>(boot.formError);
   const [submitting, setSubmitting] = useState(false);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
@@ -271,48 +274,126 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
     clearStoredDraft();
     clearSubmissionId();
     setDraft(emptyDraft(initialService ?? ""));
+    photoIdsRef.current = [];
     setPhotoIds([]);
     setPreviews([]);
     setStepIndex(0);
     setErrors({});
     setShowResume(false);
     setPhotoError(null);
+    setFailedPhotos([]);
+  }
+
+  function rememberPhotos(added: Preview[]) {
+    if (added.length === 0) return;
+    const nextIds = [...photoIdsRef.current, ...added.map((item) => item.id)];
+    photoIdsRef.current = nextIds;
+    setPhotoIds(nextIds);
+    setPreviews((items) => [...items, ...added]);
+    persist(draft, nextIds);
+  }
+
+  async function prepareOne(file: File): Promise<Preview> {
+    const blob = await compressImage(file);
+    const id = crypto.randomUUID();
+    await savePhoto(id, blob);
+    return { id, url: URL.createObjectURL(blob) };
   }
 
   async function addPhotos(list: FileList | null) {
-    if (!list?.length) return;
-    const room = maxPhotos - photoIds.length;
-    if (room <= 0 || list.length > room) {
-      setPhotoError(`You can add up to ${maxPhotos} photos.`);
+    if (!list?.length || photoBusy) return;
+    const room = maxPhotos - photoIds.length - failedPhotos.length;
+    const overLimit = room <= 0 || list.length > room;
+    if (room <= 0) {
+      setPhotoError(photoSelectionMessage({ prepared: 0, failures: failedPhotos.map((item) => item.message), overLimit: true, max: maxPhotos }));
+      return;
     }
-    const files = [...list].slice(0, Math.max(room, 0));
+    const files = [...list].slice(0, room);
     const added: Preview[] = [];
+    const failed: FailedPhoto[] = [];
     setPhotoBusy(true);
     try {
-      for (const file of files) {
+      for (let index = 0; index < files.length; index += 1) {
+        const file = files[index];
+        setPhotoBusyLabel(`Preparing photo ${index + 1} of ${files.length}…`);
         try {
-          const blob = await compressImage(file);
-          const id = crypto.randomUUID();
-          await savePhoto(id, blob);
-          added.push({ id, url: URL.createObjectURL(blob) });
+          added.push(await prepareOne(file));
         } catch (error) {
-          setPhotoError(error instanceof Error ? error.message : "This photo couldn't be prepared. Try again.");
+          failed.push({
+            key: crypto.randomUUID(),
+            name: file.name || "Photo",
+            file,
+            message: error instanceof Error ? error.message : "This photo couldn't be prepared. Try again.",
+          });
         }
       }
     } finally {
       setPhotoBusy(false);
+      setPhotoBusyLabel("Preparing your photo…");
     }
-    if (added.length) {
-      setPhotoError(null);
-      const nextIds = [...photoIds, ...added.map((item) => item.id)];
-      setPhotoIds(nextIds);
-      setPreviews((items) => [...items, ...added]);
-      persist(draft, nextIds);
+    rememberPhotos(added);
+    const remaining = [...failedPhotos, ...failed];
+    setFailedPhotos(remaining);
+    setPhotoError(
+      photoSelectionMessage({
+        prepared: added.length,
+        failures: remaining.map((item) => item.message),
+        overLimit,
+        max: maxPhotos,
+      }),
+    );
+  }
+
+  async function retryFailedPhoto(item: FailedPhoto) {
+    if (photoBusy) return;
+    setPhotoBusy(true);
+    setPhotoBusyLabel("Preparing your photo…");
+    try {
+      const preview = await prepareOne(item.file);
+      rememberPhotos([preview]);
+      const remaining = failedPhotos.filter((entry) => entry.key !== item.key);
+      setFailedPhotos(remaining);
+      setPhotoError(
+        photoSelectionMessage({
+          prepared: 1,
+          failures: remaining.map((entry) => entry.message),
+          overLimit: false,
+          max: maxPhotos,
+        }),
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "This photo couldn't be prepared. Try again.";
+      const remaining = failedPhotos.map((entry) => (entry.key === item.key ? { ...entry, message } : entry));
+      setFailedPhotos(remaining);
+      setPhotoError(
+        photoSelectionMessage({
+          prepared: 0,
+          failures: remaining.map((entry) => entry.message),
+          overLimit: false,
+          max: maxPhotos,
+        }),
+      );
+    } finally {
+      setPhotoBusy(false);
     }
   }
 
+  function removeFailedPhoto(key: string) {
+    const remaining = failedPhotos.filter((item) => item.key !== key);
+    setFailedPhotos(remaining);
+    setPhotoError(
+      photoSelectionMessage({
+        prepared: 0,
+        failures: remaining.map((item) => item.message),
+        overLimit: false,
+        max: maxPhotos,
+      }),
+    );
+  }
+
   function removePhoto(id: string) {
-    const nextIds = photoIds.filter((item) => item !== id);
+    const nextIds = photoIdsRef.current.filter((item) => item !== id);
+    photoIdsRef.current = nextIds;
     setPhotoIds(nextIds);
     setPreviews((items) => {
       const match = items.find((item) => item.id === id);
@@ -325,6 +406,16 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (photoBusy || failedPhotos.length > 0) {
+      setPhotoError(
+        photoBusy
+          ? "Wait until your photos finish preparing."
+          : "Retry or remove the photos that didn't prepare before continuing.",
+      );
+      const what = requestSteps.findIndex((item) => item.id === "what");
+      if (what >= 0) setStepIndex(what);
+      return;
+    }
     if (stepIndex >= requestSteps.length) {
       if (signedIn) void saveRequest();
       else if (codeSent) void verifyCode();
@@ -699,8 +790,12 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
               previews={previews}
               photoError={photoError}
               photoBusy={photoBusy}
+              photoBusyLabel={photoBusyLabel}
+              failedPhotos={failedPhotos}
               onPhotos={addPhotos}
               onRemove={removePhoto}
+              onRetryFailed={retryFailedPhoto}
+              onRemoveFailed={removeFailedPhoto}
             />
           </>
         ) : null}
@@ -1027,9 +1122,11 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
               Back
             </button>
           ) : null}
-          <button type="submit" className={primaryButton} disabled={submitting || (verifying && signedIn === null)}>
+          <button type="submit" className={primaryButton} disabled={submitting || photoBusy || (verifying && signedIn === null)}>
             {submitting
               ? "Saving…"
+              : photoBusy
+                ? "Preparing photos…"
               : verifying
                 ? signedIn
                   ? "Save request"
@@ -1067,8 +1164,12 @@ function ItemStep({
   previews,
   photoError,
   photoBusy,
+  photoBusyLabel,
+  failedPhotos,
   onPhotos,
   onRemove,
+  onRetryFailed,
+  onRemoveFailed,
 }: {
   draft: RequestDraft;
   errors: FieldErrors;
@@ -1077,8 +1178,12 @@ function ItemStep({
   previews: Preview[];
   photoError: string | null;
   photoBusy: boolean;
+  photoBusyLabel: string;
+  failedPhotos: FailedPhoto[];
   onPhotos: (list: FileList | null) => void;
   onRemove: (id: string) => void;
+  onRetryFailed: (item: FailedPhoto) => void;
+  onRemoveFailed: (key: string) => void;
 }) {
   return (
     <section className="mt-6 grid gap-5">
@@ -1108,13 +1213,40 @@ function ItemStep({
           accept={imageAccept}
           multiple
           clearAfter
+          disabled={photoBusy}
           label={`Add item photos, up to ${maxPhotos}`}
           kinds="Camera or photo library"
           busy={photoBusy}
-          busyLabel="Preparing your photo…"
+          busyLabel={photoBusyLabel}
           error={photoError}
           onChange={(files) => void onPhotos(files)}
         />
+        {failedPhotos.length > 0 ? (
+          <ul className="mt-3 grid gap-2">
+            {failedPhotos.map((item) => (
+              <li key={item.key} className="rounded-2xl bg-paper-raised p-3 ring-1 ring-line">
+                <p className="text-sm font-semibold text-ink">{item.name}</p>
+                <p className="mt-1 text-sm text-danger">{item.message}</p>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    className="inline-flex min-h-12 items-center justify-center rounded-full bg-brand px-4 text-sm font-semibold text-white"
+                    onClick={() => onRetryFailed(item)}
+                  >
+                    Try this photo again
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex min-h-12 items-center justify-center rounded-full px-4 text-sm font-semibold text-ink underline"
+                    onClick={() => onRemoveFailed(item.key)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {previews.length > 0 ? (
           <ul className="mt-3 grid grid-cols-3 gap-2">
             {previews.map((preview) => (

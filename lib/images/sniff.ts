@@ -2,7 +2,7 @@ import { photoMaxPixels } from "@/lib/constants";
 
 export type RasterKind = "jpeg" | "png" | "gif" | "webp" | "bmp" | "tiff" | "heif" | "avif";
 
-const heifBrands = new Set(["heic", "heix", "hevc", "hevx", "mif1", "msf1"]);
+const heifBrands = new Set(["heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1"]);
 const avifBrands = new Set(["avif", "avis"]);
 
 /** Identifies a picture from its bytes. A file name is not evidence. */

@@ -19,6 +19,31 @@ const legacyTooLarge = "Each photo must be 5 MB or smaller.";
 const legacyMaxBytes = 5 * 1024 * 1024;
 const legacyMaxEdgePx = 1600;
 
+/** Phone HEIC files are resized in the browser so the server receives a small JPEG. */
+export function browserResizeBeforeUpload(kind: RasterKind, bytes: number): boolean {
+  return kind === "heif" || bytes > photoPrepareRequestBytes;
+}
+
+/** A later success must not hide a photo that failed in the same selection. */
+export function photoSelectionMessage(input: {
+  prepared: number;
+  failures: string[];
+  overLimit: boolean;
+  max: number;
+}): string | null {
+  const parts: string[] = [];
+  if (input.overLimit) parts.push(`You can add up to ${input.max} photos.`);
+  if (input.failures.length > 0) {
+    const first = input.failures[0] ?? "This photo couldn't be prepared. Try again.";
+    parts.push(
+      input.prepared > 0
+        ? `${input.failures.length} ${input.failures.length === 1 ? "photo" : "photos"} couldn't be prepared. The others are ready. ${first}`
+        : first,
+    );
+  }
+  return parts.length > 0 ? parts.join(" ") : null;
+}
+
 export const imageAccept = "image/*,.heic,.heif,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff,.avif";
 
 /** Re-encodes a photo to JPEG so stored files do not keep GPS or other camera data. */
@@ -45,8 +70,13 @@ export async function prepareStoredPhoto(
   if (exceedsPixelLimit(header, kind)) throw new Error(tooLarge);
 
   let payload: Blob = file;
-  if (file.size > photoPrepareRequestBytes) {
-    payload = await shrinkForTransport(file, kind);
+  if (browserResizeBeforeUpload(kind, file.size)) {
+    try {
+      payload = await shrinkForTransport(file, kind);
+    } catch (error) {
+      if (kind !== "heif" || file.size > photoPrepareRequestBytes) throw error;
+      payload = file;
+    }
   }
 
   const body = new FormData();
@@ -60,7 +90,8 @@ export async function prepareStoredPhoto(
   }
   if (!response.ok) {
     const message = (await response.text()).trim();
-    throw new Error(message || prepareFailed);
+    const readable = message && !message.startsWith("<") && message.length < 240 ? message : "";
+    throw new Error(readable || prepareFailed);
   }
   const blob = await response.blob();
   await assertPreparedJpeg(blob);
@@ -200,7 +231,7 @@ async function rasterFrom(
   bytes: Uint8Array,
   kind: RasterKind,
 ): Promise<{ width: number; height: number; image?: ImageBitmap; data?: Uint8Array }> {
-  if (typeof createImageBitmap === "function" && kind !== "heif" && kind !== "tiff") {
+  if (typeof createImageBitmap === "function" && kind !== "tiff") {
     try {
       const image = await createImageBitmap(file, { imageOrientation: "from-image" });
       return { width: image.width, height: image.height, image };

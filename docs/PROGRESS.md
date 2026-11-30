@@ -1,5 +1,9 @@
 # Pickuply progress
 
+## Request photos stay attached (2026-11-30)
+
+A customer can choose several phone photos, including JPEG, PNG, and HEIC. Each prepared photo shows a preview and can be removed on its own. Next and Save stay unavailable while a photo is still preparing. A photo that fails stays on screen with the reason and can be tried again without choosing the photos that already succeeded. HEIC pictures are reduced on the phone before the server converts them, while conversion is on. The private photo bucket and its access rules are unchanged. No customer request was created for the test, no text was sent, and no Stripe call was made. Unit tests, the type check, and the production build passed.
+
 ## Offer cards show the driver picture (2026-11-29)
 
 Each offer a customer reviews now shows the same circular profile picture used after a driver is booked, beside the driver's first name. A driver without a picture shows the first letter of their first name. The offer list returns only that profile-picture path. Name, phone, email, and other driver documents stay out of the list. The customer can open the picture only for a driver who sent an active offer on their request, or who is already booked. Choosing an offer, payment, and texts are unchanged. Migration `0150_offer_driver_photo.sql` is applied. The application is production commit `6692bd9673ac9e626be6203d95f2f2f90411bd98`, deployment `dpl_DNzvRDSQ9EDsnHgqdAKR9MmHDUqd`. The Stone Mountain request's four active offers each return a profile picture, and a customer who is not part of those offers cannot see the pictures or the other driver documents. No open offer was missing a picture, so the letter fallback was not shown on a live card. The Canton booking stayed assigned with payment authorized, and its conversation stayed in place. Booking texts stayed on and pilot mode stayed off. No old text was resent and no Stripe call was made.
