@@ -1,5 +1,9 @@
 # Pickuply progress
 
+## Offer cards show the driver picture (2026-11-29)
+
+Each offer a customer reviews now shows the same circular profile picture used after a driver is booked, beside the driver's first name. A driver without a picture shows the first letter of their first name. The offer list returns only that profile-picture path. Name, phone, email, and other driver documents stay out of the list. The customer can open the picture only for a driver who sent an active offer on their request, or who is already booked. Choosing an offer, payment, and texts are unchanged. Migration `0150_offer_driver_photo.sql` is written and has not been applied. Nothing was deployed.
+
 ## Open quotes take offers (2026-11-29)
 
 An open quote stays on the driver list when no payout is saved. Drivers submit offers. A payout copied from an earlier choice does not turn the quote into a claim, and a driver cannot claim it before the customer chooses an offer. Fixed prices still use Accept posted price. Migration `0149` is applied. The application is production commit `bf2957c2285a657833f8fa89462355781edaef1e`, deployment `dpl_2SiK8JRCX5sxTnnjYaiWRvoi3iah`. The two existing open quotes without a payout are on an eligible driver's list. The Stone Mountain request is still cancelled. It will be restored only after the customer confirms. Booking texts stayed on and pilot mode stayed off. No old text was resent and no Stripe call was made.

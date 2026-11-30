@@ -392,9 +392,12 @@ select lives_ok(
 );
 
 select ok(
-  position('phone' in pg_get_function_result('public.offer_summaries(uuid)'::regprocedure)) = 0
-    and position('address' in pg_get_function_result('public.offer_summaries(uuid)'::regprocedure)) = 0,
-  'offer summaries do not return a phone or address'
+  position('driver_photo_path' in pg_get_function_result('public.offer_summaries(uuid)'::regprocedure)) > 0
+    and position('phone' in pg_get_function_result('public.offer_summaries(uuid)'::regprocedure)) = 0
+    and position('address' in pg_get_function_result('public.offer_summaries(uuid)'::regprocedure)) = 0
+    and position('full_name' in pg_get_function_result('public.offer_summaries(uuid)'::regprocedure)) = 0
+    and position('email' in pg_get_function_result('public.offer_summaries(uuid)'::regprocedure)) = 0,
+  'offer summaries return the profile picture path and no private driver fields'
 );
 select ok(
   position('assert_driver_can_take_job' in pg_get_functiondef('public.claim_job(uuid)'::regprocedure)) > 0

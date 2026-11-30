@@ -18,7 +18,7 @@ import { ReportForm } from "@/components/request/report-form";
 import { JobSignals } from "@/components/analytics/job-signals";
 import { ScrollOnValue } from "@/components/scroll-restore";
 import { getOptionalSession } from "@/lib/auth/session";
-import { getAssignedDriverCard } from "@/lib/data/driver-card";
+import { getAssignedDriverCard, signDriverPhoto } from "@/lib/data/driver-card";
 import { readJobDetail } from "@/lib/data/job-queries";
 import { measureTrip } from "@/lib/maps/route";
 import { getQuoteNotice } from "@/lib/data/quote";
@@ -87,7 +87,15 @@ async function JobEntry({
       checkoutAttempt = payment.data?.checkout_attempt ?? 0;
       const { data, error } = await supabase.rpc("offer_summaries", { target_job: id });
       if (error) offerError = true;
-      else offers = (data ?? []) as OfferSummary[];
+      else {
+        const rows = (data ?? []) as (OfferSummary & { driver_photo_path?: string | null })[];
+        offers = await Promise.all(
+          rows.map(async ({ driver_photo_path, ...offer }) => ({
+            ...offer,
+            photoUrl: await signDriverPhoto(supabase, driver_photo_path ?? null),
+          })),
+        );
+      }
       const details = await supabase.rpc("open_detail_request", { target_job: id });
       if (details.data && typeof details.data === "object") {
         const body = details.data as { items?: unknown; note?: unknown };

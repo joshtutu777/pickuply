@@ -146,6 +146,7 @@ export function checkAncestry(containsBaseline) {
 export const reviewedLandingMigration = "supabase/migrations/0145_landing_load_counts.sql";
 export const reviewedTransactionalMigration = "supabase/migrations/0146_transactional_sms.sql";
 export const reviewedQuoteOfferMigration = "supabase/migrations/0149_open_quotes_take_offers.sql";
+export const reviewedOfferPhotoMigration = "supabase/migrations/0150_offer_driver_photo.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -160,7 +161,8 @@ export function compareMigrations(baseline, release, options = {}) {
     (path) =>
       path !== reviewedLandingMigration &&
       path !== reviewedTransactionalMigration &&
-      path !== reviewedQuoteOfferMigration,
+      path !== reviewedQuoteOfferMigration &&
+      path !== reviewedOfferPhotoMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -171,6 +173,9 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   if (added.includes(reviewedQuoteOfferMigration) && options.quoteOfferApplied !== true) {
     failures.push(`new migration files block the release: ${reviewedQuoteOfferMigration}`);
+  }
+  if (added.includes(reviewedOfferPhotoMigration) && options.offerPhotoApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedOfferPhotoMigration}`);
   }
   return failures;
 }
@@ -221,6 +226,32 @@ export function loadDotEnv(cwd) {
     return values;
   }
   return {};
+}
+
+export function offerPhotoMigrationApplied(probe) {
+  return probe?.photoReady === true;
+}
+
+export async function readOfferPhotoApplied(env) {
+  const url = env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const key = env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  if (!url || !key) return false;
+  try {
+    const response = await fetch(`${url}/rest/v1/rpc/offer_card_has_photo`, {
+      method: "POST",
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    const text = await response.text();
+    return offerPhotoMigrationApplied({ photoReady: response.status === 200 && text.trim() === "true" });
+  } catch {
+    return false;
+  }
 }
 
 export async function readQuoteOfferApplied(env) {
@@ -374,6 +405,7 @@ export function evaluateRelease(input) {
           landingLoadApplied: input.landingLoadApplied === true,
           transactionalSmsApplied: input.transactionalSmsApplied === true,
           quoteOfferApplied: input.quoteOfferApplied === true,
+          offerPhotoApplied: input.offerPhotoApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -717,6 +749,7 @@ async function main() {
   const landingLoadApplied = await readLandingLoadApplied(env);
   const transactionalSmsApplied = await readTransactionalSmsApplied(env);
   const quoteOfferApplied = await readQuoteOfferApplied(env);
+  const offerPhotoApplied = await readOfferPhotoApplied(env);
   const result = evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -729,6 +762,7 @@ async function main() {
     landingLoadApplied,
     transactionalSmsApplied,
     quoteOfferApplied,
+    offerPhotoApplied,
     record,
     approved,
     previousApproved,

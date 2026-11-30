@@ -16,6 +16,7 @@ import {
   loadDotEnv,
   readLandingLoadApplied,
   readQuoteOfferApplied,
+  readOfferPhotoApplied,
   readTransactionalSmsApplied,
   loadProductionRecord,
   productionDeploymentsFromApi,
@@ -25,6 +26,7 @@ import {
   quoteOfferMigrationApplied,
   reviewedLandingMigration,
   reviewedQuoteOfferMigration,
+  reviewedOfferPhotoMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -40,6 +42,7 @@ function assertReleaseBlock(result, baseline, release, options) {
   const landingLoadApplied = options?.landingLoadApplied === true;
   const transactionalSmsApplied = options?.transactionalSmsApplied === true;
   const quoteOfferApplied = options?.quoteOfferApplied === true;
+  const offerPhotoApplied = options?.offerPhotoApplied === true;
   const other = result.failures.filter((failure) => !failure.startsWith("new migration files block the release:"));
   assert.deepEqual(other, []);
   const base = new Set(baseline.map((entry) => entry.path));
@@ -48,7 +51,8 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => !base.has(path))
     .filter((path) => path !== reviewedLandingMigration || landingLoadApplied !== true)
     .filter((path) => path !== reviewedTransactionalMigration || transactionalSmsApplied !== true)
-    .filter((path) => path !== reviewedQuoteOfferMigration || quoteOfferApplied !== true);
+    .filter((path) => path !== reviewedQuoteOfferMigration || quoteOfferApplied !== true)
+    .filter((path) => path !== reviewedOfferPhotoMigration || offerPhotoApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -322,6 +326,29 @@ test("E4 only the reviewed open-quote migration can pass, and only after it is a
     quoteOfferMigrationApplied({ openQuoteVisible: true, expiredQuoteHidden: true, fixedPriceVisible: false }),
     false,
   );
+});
+
+test("E4 only the reviewed offer-photo migration can pass, and only after it is applied", () => {
+  const commit = readCommit(root, "2eddf81987d3d2d8a9ca662f2c138cf7507bb2bf");
+  const reviewed = { path: reviewedOfferPhotoMigration, oid: "reviewed" };
+  const blocked = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      offerPhotoApplied: false,
+    }),
+  );
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.failures.some((failure) => failure.includes("0150_offer_driver_photo.sql")));
+
+  const allowed = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      offerPhotoApplied: true,
+    }),
+  );
+  assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
 });
 
 test("F a missing required route is refused", () => {
@@ -621,7 +648,8 @@ test("the current production commit passes source and ancestry checks", { timeou
   const landingLoadApplied = await readLandingLoadApplied(env);
   const transactionalSmsApplied = await readTransactionalSmsApplied(env);
   const quoteOfferApplied = await readQuoteOfferApplied(env);
-  const gates = { landingLoadApplied, transactionalSmsApplied, quoteOfferApplied };
+  const offerPhotoApplied = await readOfferPhotoApplied(env);
+  const gates = { landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied };
   const future = evaluateRelease(releaseOf(head.sha, { ...release, previousApproved: approved, ...gates }));
   assertReleaseBlock(future, commit.migrations, head.migrations, gates);
   const previousApproved = approvedReleaseAt(root, "HEAD^");

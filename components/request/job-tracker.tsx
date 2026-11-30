@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { DottedStepper } from "@/components/mobile/dotted-stepper";
+import { DriverPortrait } from "@/components/request/driver-portrait";
 import { LastUpdate } from "@/components/request/last-update";
 import type { CustomerProgress, JobTracker } from "@/lib/jobs/tracker";
 
@@ -26,15 +27,7 @@ export function JobTrackerView({
       ) : null}
       {driver ? (
         <div className="mb-3 flex items-center gap-3 rounded-2xl bg-paper-raised p-3 ring-1 ring-line">
-          {driver.photoUrl ? (
-            // Signed URL for the assigned driver's profile photo.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={driver.photoUrl} alt="" className="h-14 w-14 rounded-full object-cover" />
-          ) : (
-            <span className="grid h-14 w-14 place-items-center rounded-full bg-brand-soft font-semibold text-brand">
-              {driver.firstName.slice(0, 1)}
-            </span>
-          )}
+          <DriverPortrait name={driver.firstName} photoUrl={driver.photoUrl} />
           <div className="min-w-0 flex-1">
             <p className="text-lg font-semibold text-ink">{driver.firstName}</p>
             {driver.vehicle ? <p className="text-sm text-muted">{driver.vehicle}</p> : null}
