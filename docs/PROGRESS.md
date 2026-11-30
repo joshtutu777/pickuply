@@ -2,7 +2,7 @@
 
 ## Open quotes take offers (2026-11-29)
 
-An open quote stays on the driver list when no payout is saved. Drivers submit offers. A payout copied from an earlier choice does not turn the quote into a claim, and a driver cannot claim it before the customer chooses an offer. Fixed prices still use Accept posted price. The Stone Mountain request is still cancelled. It will be restored only after the customer confirms. No text was resent and no Stripe call was made.
+An open quote stays on the driver list when no payout is saved. Drivers submit offers. A payout copied from an earlier choice does not turn the quote into a claim, and a driver cannot claim it before the customer chooses an offer. Fixed prices still use Accept posted price. Migration `0149` is applied. The application is production commit `bf2957c2285a657833f8fa89462355781edaef1e`, deployment `dpl_2SiK8JRCX5sxTnnjYaiWRvoi3iah`. The two existing open quotes without a payout are on an eligible driver's list. The Stone Mountain request is still cancelled. It will be restored only after the customer confirms. Booking texts stayed on and pilot mode stayed off. No old text was resent and no Stripe call was made.
 
 ## Booking texts open the dashboard (2026-11-29)
 
