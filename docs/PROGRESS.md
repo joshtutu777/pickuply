@@ -1,5 +1,15 @@
 # Pickuply progress
 
+## Admin texts, driver replacement, and booking edits (2026-12-01)
+
+An incoming text is stored on the existing admin text inbox, including a reply that is not tied to a booking. A normal reply is not answered automatically. STOP, START, and HELP still record consent and send the same consent replies. A duplicate provider id is stored once. A failed save returns an error so the carrier can try again. Fourteen inbound texts from December 1 were copied into the inbox with their original time, sender, and wording. None of those texts were sent again. Yvonne's booking was not changed.
+
+An admin can replace the assigned driver when the booking is still assigned. The same customer total keeps the existing card authorization. A lower total is refused until capture can charge that lower total. A higher total asks the customer for a new authorization and assigns the replacement only after that authorization is ready to capture. The old authorization stays in place until the new one is attached. Nothing is captured by this step. The old driver conversation is archived for that driver, and the customer and admin still see it. A new conversation is used with the replacement driver.
+
+An admin can edit the booking details. Exact street addresses stay out of an emergency driver text. The text uses the city and ZIP only, and it is sent only when an admin submits it and booking texts are on. Late pickups and driver no-shows appear on Late pickups. A driver cannot move an assigned booking to on the way while it is flagged for a new driver.
+
+Migrations `0151_inbound_sms_save.sql`, `0152_admin_replacement_and_edits.sql`, and `0153_higher_price_replacement.sql` are applied. They do not depend on the unfinished live capture or payout change, and that change was not applied. Stripe environment variables were not changed. No capture, transfer, or new payment authorization was started. The production deployment id is recorded after this release.
+
 ## Request photos allow 20 (2026-11-30)
 
 A new request accepts 20 item photos. The customer can choose them together or in more than one selection. Photos past 20 are not added, and the form says “You can add up to 20 photos.” After a request exists, one selection accepts 10 photos and says so when more were chosen. Photos are still prepared one at a time, with a pause after every four, so a phone does not decode the whole selection at once. Previews, removal, retry, progress, and the wait before Next or Save are unchanged. File size and storage access are unchanged. Existing requests, bookings, payments, messages, and texts were not changed. The application is production commit `056de6764a728e20f7a5760884d96774ea28a123`, deployment `dpl_FhBh5i3ghXMVkHVrcE5RU8tRJBYn`.

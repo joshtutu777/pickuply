@@ -11,6 +11,7 @@ import { CopyMessage } from "@/components/admin/copy-message";
 import { ReviewRequestForm } from "@/components/admin/review-request-form";
 import { LoadingMain } from "@/components/loading-main";
 import { AdminOverride } from "@/components/admin/admin-override";
+import { BookingOperations } from "@/components/admin/booking-operations";
 import { RemoveFromMarketplace } from "@/components/admin/remove-from-marketplace";
 import { RequestOffers } from "@/components/admin/request-offers";
 import { marketplaceRemovalMessage } from "@/lib/admin/marketplace-removal";
@@ -372,6 +373,7 @@ async function RequestDetail({
           <AccountControls profileId={extra.customer_id} returnTo={`/admin/requests/${id}`} label="Customer account" />
         </>
       ) : null}
+      <BookingOperations jobId={id} status={extra?.status ?? job.status} />
       <RemoveFromMarketplace
         jobId={id}
         label={`${service.name} in ${job.pickup_area}`}

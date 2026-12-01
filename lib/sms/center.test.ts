@@ -8,6 +8,7 @@ import {
   formatEstimate,
   inboundKeyword,
   inboundReply,
+  inboundSaveResponse,
   mapTwilioStatus,
   messagePreview,
   needsSendConfirm,
@@ -208,6 +209,11 @@ test("inbound keywords and delivery status stay idempotent", () => {
   assert.equal(mapTwilioStatus("undelivered"), "failed");
   assert.equal(nextDeliveryStatus("delivered", "sent"), "delivered");
   assert.equal(nextDeliveryStatus("accepted", "delivered"), "delivered");
+  assert.deepEqual(inboundSaveResponse({ keyword: "message", saveFailed: false, duplicate: false }), { status: 200, message: null });
+  assert.deepEqual(inboundSaveResponse({ keyword: "message", saveFailed: true, duplicate: false }), { status: 500, message: null });
+  assert.deepEqual(inboundSaveResponse({ keyword: "stop", saveFailed: false, duplicate: false }).status, 200);
+  assert.match(inboundSaveResponse({ keyword: "stop", saveFailed: false, duplicate: false }).message ?? "", /unsubscribed/i);
+  assert.equal(inboundSaveResponse({ keyword: "help", saveFailed: false, duplicate: true }).message, null);
 });
 
 test("webhook signatures reject a changed body", () => {

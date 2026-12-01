@@ -61,6 +61,17 @@ export function inboundReply(keyword: ReturnType<typeof inboundKeyword>): string
   return "Pickuply received your message. Reply HELP for help or STOP to opt out.";
 }
 
+/** A normal reply is stored and not answered. Consent words keep their existing replies. */
+export function inboundSaveResponse(input: {
+  keyword: ReturnType<typeof inboundKeyword>;
+  saveFailed: boolean;
+  duplicate: boolean;
+}): { status: number; message: string | null } {
+  if (input.saveFailed) return { status: 500, message: null };
+  if (input.duplicate || input.keyword === "message") return { status: 200, message: null };
+  return { status: 200, message: inboundReply(input.keyword) };
+}
+
 export function mapTwilioStatus(value: string | null): SmsDeliveryStatus {
   const status = (value ?? "").trim().toLowerCase();
   if (status === "queued" || status === "accepted") return "accepted";

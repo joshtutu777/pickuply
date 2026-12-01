@@ -35,6 +35,12 @@ export const cronJobs = [
     schedule: "Every 5 minutes",
     route: "/api/cron/sms",
   },
+  {
+    name: "replacement-authorization",
+    label: "Replacement authorization",
+    schedule: "Every 5 minutes",
+    route: "/api/cron/replacement-authorization",
+  },
 ] as const;
 
 export type CronJobName = (typeof cronJobs)[number]["name"];

@@ -17,6 +17,9 @@ import {
   readLandingLoadApplied,
   readQuoteOfferApplied,
   readOfferPhotoApplied,
+  readInboundSmsApplied,
+  readReplacementEditsApplied,
+  readHigherPriceApplied,
   readTransactionalSmsApplied,
   loadProductionRecord,
   productionDeploymentsFromApi,
@@ -27,6 +30,9 @@ import {
   reviewedLandingMigration,
   reviewedQuoteOfferMigration,
   reviewedOfferPhotoMigration,
+  reviewedInboundSmsMigration,
+  reviewedReplacementEditsMigration,
+  reviewedHigherPriceMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -43,6 +49,9 @@ function assertReleaseBlock(result, baseline, release, options) {
   const transactionalSmsApplied = options?.transactionalSmsApplied === true;
   const quoteOfferApplied = options?.quoteOfferApplied === true;
   const offerPhotoApplied = options?.offerPhotoApplied === true;
+  const inboundSmsApplied = options?.inboundSmsApplied === true;
+  const replacementEditsApplied = options?.replacementEditsApplied === true;
+  const higherPriceApplied = options?.higherPriceApplied === true;
   const other = result.failures.filter((failure) => !failure.startsWith("new migration files block the release:"));
   assert.deepEqual(other, []);
   const base = new Set(baseline.map((entry) => entry.path));
@@ -52,7 +61,10 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedLandingMigration || landingLoadApplied !== true)
     .filter((path) => path !== reviewedTransactionalMigration || transactionalSmsApplied !== true)
     .filter((path) => path !== reviewedQuoteOfferMigration || quoteOfferApplied !== true)
-    .filter((path) => path !== reviewedOfferPhotoMigration || offerPhotoApplied !== true);
+    .filter((path) => path !== reviewedOfferPhotoMigration || offerPhotoApplied !== true)
+    .filter((path) => path !== reviewedInboundSmsMigration || inboundSmsApplied !== true)
+    .filter((path) => path !== reviewedReplacementEditsMigration || replacementEditsApplied !== true)
+    .filter((path) => path !== reviewedHigherPriceMigration || higherPriceApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -649,7 +661,18 @@ test("the current production commit passes source and ancestry checks", { timeou
   const transactionalSmsApplied = await readTransactionalSmsApplied(env);
   const quoteOfferApplied = await readQuoteOfferApplied(env);
   const offerPhotoApplied = await readOfferPhotoApplied(env);
-  const gates = { landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied };
+  const inboundSmsApplied = await readInboundSmsApplied(env);
+  const replacementEditsApplied = await readReplacementEditsApplied(env);
+  const higherPriceApplied = await readHigherPriceApplied(env);
+  const gates = {
+    landingLoadApplied,
+    transactionalSmsApplied,
+    quoteOfferApplied,
+    offerPhotoApplied,
+    inboundSmsApplied,
+    replacementEditsApplied,
+    higherPriceApplied,
+  };
   const future = evaluateRelease(releaseOf(head.sha, { ...release, previousApproved: approved, ...gates }));
   assertReleaseBlock(future, commit.migrations, head.migrations, gates);
   const previousApproved = approvedReleaseAt(root, "HEAD^");

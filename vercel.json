@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/sms",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/replacement-authorization",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

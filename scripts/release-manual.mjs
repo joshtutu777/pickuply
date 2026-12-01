@@ -17,6 +17,9 @@ import {
   loadDotEnv,
   readLandingLoadApplied,
   readOfferPhotoApplied,
+  readInboundSmsApplied,
+  readReplacementEditsApplied,
+  readHigherPriceApplied,
   readQuoteOfferApplied,
   readTransactionalSmsApplied,
   git,
@@ -215,7 +218,7 @@ function fetchMainTip(cwd) {
   return git(cwd, ["rev-parse", "origin/main"]).trim();
 }
 
-function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied) {
+function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied) {
   if (!approved?.sha) return ["production migration history could not be read"];
   const baseline = readCommit(cwd, approved.sha);
   const head = readCommit(cwd, "HEAD");
@@ -225,10 +228,13 @@ function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsAp
     transactionalSmsApplied,
     quoteOfferApplied,
     offerPhotoApplied,
+    inboundSmsApplied,
+    replacementEditsApplied,
+    higherPriceApplied,
   });
 }
 
-function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied) {
+function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied) {
   const head = git(cwd, ["rev-parse", "HEAD"]).trim();
   const branch = git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
   const status = git(cwd, ["status", "--porcelain"]);
@@ -253,6 +259,9 @@ function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadAppl
       transactionalSmsApplied,
       quoteOfferApplied,
       offerPhotoApplied,
+      inboundSmsApplied,
+      replacementEditsApplied,
+      higherPriceApplied,
     ),
     migrationsApproved: process.env.RELEASE_MIGRATIONS === "approved",
     checksPassed: true,
@@ -413,7 +422,10 @@ async function main() {
   const transactionalSmsApplied = await readTransactionalSmsApplied(env);
   const quoteOfferApplied = await readQuoteOfferApplied(env);
   const offerPhotoApplied = await readOfferPhotoApplied(env);
-  let input = releaseInput(cwd, policy, mainTip, mainTip, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied);
+  const inboundSmsApplied = await readInboundSmsApplied(env);
+  const replacementEditsApplied = await readReplacementEditsApplied(env);
+  const higherPriceApplied = await readHigherPriceApplied(env);
+  let input = releaseInput(cwd, policy, mainTip, mainTip, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied);
   const early = manualSourceFailures(input);
   if (early.length > 0) refuse(early, identityLine(input));
   const guard = runGuard(cwd);
@@ -433,6 +445,9 @@ async function main() {
     transactionalSmsApplied,
     quoteOfferApplied,
     offerPhotoApplied,
+    inboundSmsApplied,
+    replacementEditsApplied,
+    higherPriceApplied,
   );
   const decision = evaluateManualRelease({ ...input, checksPassed: true });
   if (!decision.ok) refuse(decision.failures, identityLine(input));

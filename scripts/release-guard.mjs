@@ -147,6 +147,9 @@ export const reviewedLandingMigration = "supabase/migrations/0145_landing_load_c
 export const reviewedTransactionalMigration = "supabase/migrations/0146_transactional_sms.sql";
 export const reviewedQuoteOfferMigration = "supabase/migrations/0149_open_quotes_take_offers.sql";
 export const reviewedOfferPhotoMigration = "supabase/migrations/0150_offer_driver_photo.sql";
+export const reviewedInboundSmsMigration = "supabase/migrations/0151_inbound_sms_save.sql";
+export const reviewedReplacementEditsMigration = "supabase/migrations/0152_admin_replacement_and_edits.sql";
+export const reviewedHigherPriceMigration = "supabase/migrations/0153_higher_price_replacement.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -162,7 +165,10 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedLandingMigration &&
       path !== reviewedTransactionalMigration &&
       path !== reviewedQuoteOfferMigration &&
-      path !== reviewedOfferPhotoMigration,
+      path !== reviewedOfferPhotoMigration &&
+      path !== reviewedInboundSmsMigration &&
+      path !== reviewedReplacementEditsMigration &&
+      path !== reviewedHigherPriceMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -176,6 +182,15 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   if (added.includes(reviewedOfferPhotoMigration) && options.offerPhotoApplied !== true) {
     failures.push(`new migration files block the release: ${reviewedOfferPhotoMigration}`);
+  }
+  if (added.includes(reviewedInboundSmsMigration) && options.inboundSmsApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedInboundSmsMigration}`);
+  }
+  if (added.includes(reviewedReplacementEditsMigration) && options.replacementEditsApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedReplacementEditsMigration}`);
+  }
+  if (added.includes(reviewedHigherPriceMigration) && options.higherPriceApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedHigherPriceMigration}`);
   }
   return failures;
 }
@@ -252,6 +267,40 @@ export async function readOfferPhotoApplied(env) {
   } catch {
     return false;
   }
+}
+
+async function readReadyFunction(env, name) {
+  const url = env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const key = env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  if (!url || !key) return false;
+  try {
+    const response = await fetch(`${url}/rest/v1/rpc/${name}`, {
+      method: "POST",
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    const text = await response.text();
+    return response.status === 200 && text.trim() === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function readInboundSmsApplied(env) {
+  return readReadyFunction(env, "inbound_sms_save_ready");
+}
+
+export function readReplacementEditsApplied(env) {
+  return readReadyFunction(env, "replacement_edits_ready");
+}
+
+export function readHigherPriceApplied(env) {
+  return readReadyFunction(env, "higher_price_replacement_ready");
 }
 
 export async function readQuoteOfferApplied(env) {
@@ -406,6 +455,9 @@ export function evaluateRelease(input) {
           transactionalSmsApplied: input.transactionalSmsApplied === true,
           quoteOfferApplied: input.quoteOfferApplied === true,
           offerPhotoApplied: input.offerPhotoApplied === true,
+          inboundSmsApplied: input.inboundSmsApplied === true,
+          replacementEditsApplied: input.replacementEditsApplied === true,
+          higherPriceApplied: input.higherPriceApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -750,6 +802,9 @@ async function main() {
   const transactionalSmsApplied = await readTransactionalSmsApplied(env);
   const quoteOfferApplied = await readQuoteOfferApplied(env);
   const offerPhotoApplied = await readOfferPhotoApplied(env);
+  const inboundSmsApplied = await readInboundSmsApplied(env);
+  const replacementEditsApplied = await readReplacementEditsApplied(env);
+  const higherPriceApplied = await readHigherPriceApplied(env);
   const result = evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -763,6 +818,9 @@ async function main() {
     transactionalSmsApplied,
     quoteOfferApplied,
     offerPhotoApplied,
+    inboundSmsApplied,
+    replacementEditsApplied,
+    higherPriceApplied,
     record,
     approved,
     previousApproved,

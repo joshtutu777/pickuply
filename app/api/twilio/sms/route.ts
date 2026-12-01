@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { inboundKeyword, inboundReply } from "@/lib/sms/center";
+import { inboundKeyword, inboundSaveResponse } from "@/lib/sms/center";
 import { twilioSignatureValid } from "@/lib/sms/signature";
 import { createServiceClient } from "@/lib/supabase/service";
 
@@ -42,10 +42,15 @@ export async function POST(request: Request) {
       provider_sid: sid,
       keyword,
     });
-    if (error) return reply("We could not save that message. Email info@pickuplyapp.com.");
-    if (data === true) return emptyReply();
+    const decision = inboundSaveResponse({
+      keyword,
+      saveFailed: Boolean(error),
+      duplicate: data === true,
+    });
+    if (decision.message) return reply(decision.message);
+    if (decision.status === 500) return new Response(null, { status: 500 });
+    return emptyReply();
   } catch {
-    return reply("We could not save that message. Email info@pickuplyapp.com.");
+    return new Response(null, { status: 500 });
   }
-  return reply(inboundReply(keyword));
 }
