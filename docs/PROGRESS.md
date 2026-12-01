@@ -8,7 +8,7 @@ An admin can replace the assigned driver when the booking is still assigned. The
 
 An admin can edit the booking details. Exact street addresses stay out of an emergency driver text. The text uses the city and ZIP only, and it is sent only when an admin submits it and booking texts are on. Late pickups and driver no-shows appear on Late pickups. A driver cannot move an assigned booking to on the way while it is flagged for a new driver.
 
-Migrations `0151_inbound_sms_save.sql`, `0152_admin_replacement_and_edits.sql`, and `0153_higher_price_replacement.sql` are applied. They do not depend on the unfinished live capture or payout change, and that change was not applied. Stripe environment variables were not changed. No capture, transfer, or new payment authorization was started. The production deployment id is recorded after this release.
+Migrations `0151_inbound_sms_save.sql`, `0152_admin_replacement_and_edits.sql`, and `0153_higher_price_replacement.sql` are applied. They do not depend on the unfinished live capture or payout change, and that change was not applied. Stripe environment variables were not changed. No capture, transfer, or new payment authorization was started. The application is production commit `18cc874fd0c95e3f41fe4dd7dc058f3666e12b91`, deployment `dpl_B28mJob4N1tZLX16mAH1q2U8qRgG`.
 
 ## Request photos allow 20 (2026-11-30)
 
