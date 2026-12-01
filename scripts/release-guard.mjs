@@ -150,6 +150,7 @@ export const reviewedOfferPhotoMigration = "supabase/migrations/0150_offer_drive
 export const reviewedInboundSmsMigration = "supabase/migrations/0151_inbound_sms_save.sql";
 export const reviewedReplacementEditsMigration = "supabase/migrations/0152_admin_replacement_and_edits.sql";
 export const reviewedHigherPriceMigration = "supabase/migrations/0153_higher_price_replacement.sql";
+export const reviewedReplacementCaptureMigration = "supabase/migrations/0154_replacement_capture_and_approval.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -168,7 +169,8 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedOfferPhotoMigration &&
       path !== reviewedInboundSmsMigration &&
       path !== reviewedReplacementEditsMigration &&
-      path !== reviewedHigherPriceMigration,
+      path !== reviewedHigherPriceMigration &&
+      path !== reviewedReplacementCaptureMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -191,6 +193,9 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   if (added.includes(reviewedHigherPriceMigration) && options.higherPriceApplied !== true) {
     failures.push(`new migration files block the release: ${reviewedHigherPriceMigration}`);
+  }
+  if (added.includes(reviewedReplacementCaptureMigration) && options.replacementCaptureApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedReplacementCaptureMigration}`);
   }
   return failures;
 }
@@ -301,6 +306,10 @@ export function readReplacementEditsApplied(env) {
 
 export function readHigherPriceApplied(env) {
   return readReadyFunction(env, "higher_price_replacement_ready");
+}
+
+export function readReplacementCaptureApplied(env) {
+  return readReadyFunction(env, "replacement_capture_approval_ready");
 }
 
 export async function readQuoteOfferApplied(env) {
@@ -458,6 +467,7 @@ export function evaluateRelease(input) {
           inboundSmsApplied: input.inboundSmsApplied === true,
           replacementEditsApplied: input.replacementEditsApplied === true,
           higherPriceApplied: input.higherPriceApplied === true,
+          replacementCaptureApplied: input.replacementCaptureApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -805,6 +815,7 @@ async function main() {
   const inboundSmsApplied = await readInboundSmsApplied(env);
   const replacementEditsApplied = await readReplacementEditsApplied(env);
   const higherPriceApplied = await readHigherPriceApplied(env);
+  const replacementCaptureApplied = await readReplacementCaptureApplied(env);
   const result = evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -821,6 +832,7 @@ async function main() {
     inboundSmsApplied,
     replacementEditsApplied,
     higherPriceApplied,
+    replacementCaptureApplied,
     record,
     approved,
     previousApproved,

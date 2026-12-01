@@ -1,10 +1,19 @@
-import { editAdminBooking, replaceAssignedDriver, sendEmergencyDispatch } from "@/app/admin/requests/operations-actions";
+import { editAdminBooking, sendEmergencyDispatch } from "@/app/admin/requests/operations-actions";
+import { ReplaceDriverForm, type ConfirmationChoice } from "@/components/admin/replace-driver-form";
 import { displayFullName } from "@/lib/auth/name";
 import { createClient } from "@/lib/supabase/server";
 
 const field = "mt-2 min-h-12 w-full rounded-2xl border border-line bg-paper px-4";
 
-export async function BookingOperations({ jobId, status }: { jobId: string; status: string }) {
+export async function BookingOperations({
+  jobId,
+  status,
+  checkoutUrl = null,
+}: {
+  jobId: string;
+  status: string;
+  checkoutUrl?: string | null;
+}) {
   const supabase = await createClient();
   const drivers = await supabase.from("drivers").select("profile_id").in("status", ["active", "approved_new"]).limit(40);
   const ids = (drivers.data ?? []).map((row) => row.profile_id);
@@ -15,38 +24,48 @@ export async function BookingOperations({ jobId, status }: { jobId: string; stat
     id: row.id,
     name: displayFullName({ firstName: row.first_name, lastName: row.last_name, fullName: row.full_name }) || "Driver",
   }));
+  const booking = await supabase.from("jobs").select("customer_id").eq("id", jobId).maybeSingle();
+  const paymentState = await supabase.from("replacement_payment_states").select("status, detail").eq("job_id", jobId).maybeSingle();
+  const choices: ConfirmationChoice[] = [];
+  if (booking.data?.customer_id) {
+    const threads = await supabase.from("message_threads").select("id").eq("job_id", jobId);
+    const threadIds = (threads.data ?? []).map((row) => row.id);
+    if (threadIds.length > 0) {
+      const messages = await supabase
+        .from("messages")
+        .select("id, body")
+        .in("thread_id", threadIds)
+        .eq("sender_id", booking.data.customer_id)
+        .order("created_at", { ascending: false })
+        .limit(10);
+      for (const row of messages.data ?? []) {
+        choices.push({ id: `job:${row.id}`, label: `Booking message: ${row.body.slice(0, 80)}` });
+      }
+    }
+    const texts = await supabase
+      .from("sms_messages")
+      .select("id, body")
+      .eq("profile_id", booking.data.customer_id)
+      .eq("direction", "in")
+      .order("created_at", { ascending: false })
+      .limit(10);
+    for (const row of texts.data ?? []) {
+      choices.push({ id: `sms:${row.id}`, label: `Text: ${row.body.slice(0, 80)}` });
+    }
+  }
 
   return (
     <section className="mt-8 grid gap-6">
       <h2 className="font-display text-2xl font-semibold text-ink">Booking operations</h2>
       {status === "assigned" ? (
-        <form action={replaceAssignedDriver} className="grid gap-3 rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-          <h3 className="font-semibold text-ink">Replace driver</h3>
-          <p className="text-sm text-muted">The same customer total keeps the current card hold. A lower total is not changed yet. A higher total starts a new card checkout and keeps the old hold until the new one is authorized.</p>
-          <input type="hidden" name="jobId" value={jobId} />
-          <label className="font-semibold text-ink">Driver
-            <select name="driverId" required className={field}>
-              <option value="">Choose a driver</option>
-              {options.map((driver) => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
-            </select>
-          </label>
-          <label className="font-semibold text-ink">Bid in dollars
-            <input name="bid" inputMode="decimal" required className={field} />
-          </label>
-          <label className="font-semibold text-ink">Reason
-            <input name="reason" required minLength={3} className={field} />
-          </label>
-          <label className="font-semibold text-ink">Pickup date
-            <input name="date" className={field} />
-          </label>
-          <label className="flex min-h-12 items-center gap-3 font-semibold text-ink">
-            <input name="asap" type="checkbox" /> ASAP
-          </label>
-          <label className="font-semibold text-ink">Delivery notes
-            <textarea name="instructions" className={`${field} min-h-24 py-3`} />
-          </label>
-          <button type="submit" className="inline-flex min-h-12 items-center justify-center rounded-full bg-brand px-6 font-semibold text-white">Replace driver</button>
-        </form>
+        <ReplaceDriverForm
+          jobId={jobId}
+          drivers={options}
+          choices={choices}
+          paymentStatus={paymentState.data?.status ?? null}
+          paymentDetail={paymentState.data?.detail ?? null}
+          checkoutUrl={checkoutUrl}
+        />
       ) : null}
       <form action={editAdminBooking} className="grid gap-3 rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
         <h3 className="font-semibold text-ink">Edit booking</h3>

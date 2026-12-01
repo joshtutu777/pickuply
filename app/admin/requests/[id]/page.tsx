@@ -373,7 +373,11 @@ async function RequestDetail({
           <AccountControls profileId={extra.customer_id} returnTo={`/admin/requests/${id}`} label="Customer account" />
         </>
       ) : null}
-      <BookingOperations jobId={id} status={extra?.status ?? job.status} />
+      <BookingOperations
+        jobId={id}
+        status={extra?.status ?? job.status}
+        checkoutUrl={typeof query.replacement === "string" && query.replacement.startsWith("https://") ? query.replacement : null}
+      />
       <RemoveFromMarketplace
         jobId={id}
         label={`${service.name} in ${job.pickup_area}`}

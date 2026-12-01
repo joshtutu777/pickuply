@@ -20,6 +20,7 @@ import {
   readInboundSmsApplied,
   readReplacementEditsApplied,
   readHigherPriceApplied,
+  readReplacementCaptureApplied,
   readTransactionalSmsApplied,
   loadProductionRecord,
   productionDeploymentsFromApi,
@@ -33,6 +34,7 @@ import {
   reviewedInboundSmsMigration,
   reviewedReplacementEditsMigration,
   reviewedHigherPriceMigration,
+  reviewedReplacementCaptureMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -52,6 +54,7 @@ function assertReleaseBlock(result, baseline, release, options) {
   const inboundSmsApplied = options?.inboundSmsApplied === true;
   const replacementEditsApplied = options?.replacementEditsApplied === true;
   const higherPriceApplied = options?.higherPriceApplied === true;
+  const replacementCaptureApplied = options?.replacementCaptureApplied === true;
   const other = result.failures.filter((failure) => !failure.startsWith("new migration files block the release:"));
   assert.deepEqual(other, []);
   const base = new Set(baseline.map((entry) => entry.path));
@@ -64,7 +67,8 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedOfferPhotoMigration || offerPhotoApplied !== true)
     .filter((path) => path !== reviewedInboundSmsMigration || inboundSmsApplied !== true)
     .filter((path) => path !== reviewedReplacementEditsMigration || replacementEditsApplied !== true)
-    .filter((path) => path !== reviewedHigherPriceMigration || higherPriceApplied !== true);
+    .filter((path) => path !== reviewedHigherPriceMigration || higherPriceApplied !== true)
+    .filter((path) => path !== reviewedReplacementCaptureMigration || replacementCaptureApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -363,6 +367,40 @@ test("E4 only the reviewed offer-photo migration can pass, and only after it is 
   assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
 });
 
+test("E5 only the reviewed replacement-capture migration can pass, and only after it is applied", () => {
+  const commit = readCommit(root, "18cc874fd0c95e3f41fe4dd7dc058f3666e12b91");
+  const reviewed = { path: reviewedReplacementCaptureMigration, oid: "reviewed" };
+  const blocked = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      replacementCaptureApplied: false,
+    }),
+  );
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.failures.some((failure) => failure.includes("0154_replacement_capture_and_approval.sql")));
+
+  const allowed = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      replacementCaptureApplied: true,
+    }),
+  );
+  assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
+
+  const extra = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed, { path: "supabase/migrations/0199_new.sql", oid: "abc" }],
+      replacementCaptureApplied: true,
+    }),
+  );
+  assert.equal(extra.ok, false);
+  assert.ok(extra.failures.some((failure) => failure.includes("0199_new.sql")));
+  assert.equal(extra.failures.some((failure) => failure.includes("0154_replacement_capture_and_approval.sql")), false);
+});
+
 test("F a missing required route is refused", () => {
   const commit = readCommit(root, "HEAD");
   const result = evaluateRelease(
@@ -639,8 +677,8 @@ test("the current production commit passes source and ancestry checks", { timeou
   const approved = loadApprovedRelease();
   const record = loadProductionRecord(policy);
   assert.ok(record, "production deployment could not be verified");
-  assert.equal(approved.sha, "056de6764a728e20f7a5760884d96774ea28a123");
-  assert.equal(approved.deploymentId, "dpl_FhBh5i3ghXMVkHVrcE5RU8tRJBYn");
+  assert.equal(approved.sha, "18cc874fd0c95e3f41fe4dd7dc058f3666e12b91");
+  assert.equal(approved.deploymentId, "dpl_B28mJob4N1tZLX16mAH1q2U8qRgG");
   assert.equal(record.sha, approved.sha);
   assert.equal(record.deploymentId, approved.deploymentId);
   const commit = readCommit(root, record.sha);
@@ -664,6 +702,7 @@ test("the current production commit passes source and ancestry checks", { timeou
   const inboundSmsApplied = await readInboundSmsApplied(env);
   const replacementEditsApplied = await readReplacementEditsApplied(env);
   const higherPriceApplied = await readHigherPriceApplied(env);
+  const replacementCaptureApplied = await readReplacementCaptureApplied(env);
   const gates = {
     landingLoadApplied,
     transactionalSmsApplied,
@@ -672,6 +711,7 @@ test("the current production commit passes source and ancestry checks", { timeou
     inboundSmsApplied,
     replacementEditsApplied,
     higherPriceApplied,
+    replacementCaptureApplied,
   };
   const future = evaluateRelease(releaseOf(head.sha, { ...release, previousApproved: approved, ...gates }));
   assertReleaseBlock(future, commit.migrations, head.migrations, gates);

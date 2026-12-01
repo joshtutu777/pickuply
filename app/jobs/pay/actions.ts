@@ -79,6 +79,9 @@ export async function startCheckout(formData: FormData) {
         excluded_payment_method_types: [...checkoutExcludedPaymentMethods],
         wallet_options: { link: { display: "never" } },
         line_items: checkoutLines(row.amount_cents, offerCents, processingCents),
+        payment_method_options: {
+          card: { request_incremental_authorization: "if_available" },
+        },
         payment_intent_data: {
           capture_method: "manual",
           metadata: { job_id: jobId, driver_id: row.driver_id },

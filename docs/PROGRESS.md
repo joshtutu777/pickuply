@@ -1,5 +1,9 @@
 # Pickuply progress
 
+## Replacement prices and written approval (2026-12-01)
+
+An admin can replace an assigned driver at the same total or a lower total without a new checkout. The same total keeps the current card hold. A lower total updates the customer total, driver earnings, commission, and processing fee, and delivery capture charges only that new total. Stripe releases the unused part of the hold. A higher total requires written customer approval for that booking and that total. The approval is a customer message or a written confirmation with a screenshot, plus the admin's confirmation. Pickuply then tries to increase the existing hold. The driver is assigned only after Stripe authorizes the full revised amount. If the card cannot be increased, the original hold stays and the existing checkout link is used. Nothing is captured during replacement. The old driver conversation is archived and a new one opens for the replacement driver. Migration `0154_replacement_capture_and_approval.sql` is applied. No Stripe environment variable was added. Yvonne's booking was not changed, and no live authorization, capture, transfer, or text was sent.
+
 ## Admin texts, driver replacement, and booking edits (2026-12-01)
 
 An incoming text is stored on the existing admin text inbox, including a reply that is not tied to a booking. A normal reply is not answered automatically. STOP, START, and HELP still record consent and send the same consent replies. A duplicate provider id is stored once. A failed save returns an error so the carrier can try again. Fourteen inbound texts from December 1 were copied into the inbox with their original time, sender, and wording. None of those texts were sent again. Yvonne's booking was not changed.

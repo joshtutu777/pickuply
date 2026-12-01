@@ -3,6 +3,7 @@ import "server-only";
 import type Stripe from "stripe";
 import { sendEmail } from "@/lib/email";
 import { buildReceiptText } from "@/lib/payments/receipt";
+import { captureAmountToCollect } from "@/lib/payments/replacement-flow";
 import { stripeForJob } from "@/lib/payments/recorded-client";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -57,14 +58,21 @@ export async function captureReadyPayment(jobId: string): Promise<CaptureOutcome
 
   const stripe = await stripeForJob(jobId);
   const existing = await stripe.paymentIntents.retrieve(row.payment_intent_id);
+  const amountToCapture = captureAmountToCollect(row.amount_cents, existing.amount);
   const intent =
-    existing.status === "requires_capture"
-      ? await stripe.paymentIntents.capture(
-          row.payment_intent_id,
-          {},
-          { idempotencyKey: `capture:${row.payment_intent_id}:full` },
-        )
-      : existing;
+    existing.status !== "requires_capture"
+      ? existing
+      : amountToCapture == null
+        ? await stripe.paymentIntents.capture(
+            row.payment_intent_id,
+            {},
+            { idempotencyKey: `capture:${row.payment_intent_id}:full` },
+          )
+        : await stripe.paymentIntents.capture(
+            row.payment_intent_id,
+            { amount_to_capture: amountToCapture },
+            { idempotencyKey: `capture:${row.payment_intent_id}:${amountToCapture}` },
+          );
   if (intent.status !== "succeeded") return skipped;
 
   const chargeId = (await chargeIdFromIntent(intent)) ?? row.charge_id;

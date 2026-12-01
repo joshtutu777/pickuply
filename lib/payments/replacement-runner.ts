@@ -138,6 +138,9 @@ export async function createReplacementCheckout(input: {
       excluded_payment_method_types: [...checkoutExcludedPaymentMethods],
       wallet_options: { link: { display: "never" } },
       line_items: checkoutLines(input.amountCents, input.offerCents, input.processingCents),
+      payment_method_options: {
+        card: { request_incremental_authorization: "if_available" },
+      },
       payment_intent_data: {
         capture_method: "manual",
         metadata: { purpose: "replacement_authorization", replacement_request_id: input.requestId },
