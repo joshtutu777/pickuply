@@ -1,49 +1,29 @@
-/** Pickup review rules. The database functions in migration 0156 enforce the same decisions. */
+/** Pickup continuation. Migration 0157 enforces the same decisions. */
 
-export const pickupReviewMinutes = 10;
-
-export type ReviewResult = "accepted" | "timeout" | "problem" | null;
-
-export type PickupReview = {
+export type PickupStep = {
   status: string;
-  pickupEventAt: string | null;
-  reviewUntil: string | null;
-  reviewResult: ReviewResult;
+  service: string;
+  hasPickupPhoto: boolean;
   openDispute: boolean;
 };
 
-export type ReviewDecision =
-  | { action: "unchanged" }
-  | { action: "restore"; pickupAt: string; expiresAt: string }
-  | { action: "approve"; at: string }
-  | { action: "expire"; at: string }
+export type PickupDecision =
+  | { action: "continue"; status: "in_transit" }
+  | { action: "stay" }
   | { action: "admin"; reason: string };
 
-export function reviewExpiresAt(pickupAt: string): string {
-  return new Date(new Date(pickupAt).getTime() + pickupReviewMinutes * 60_000).toISOString();
+/** A saved pickup photo lets the driver continue. The customer does not have to approve it first. */
+export function continueAfterPickup(step: PickupStep): PickupDecision {
+  if (step.status !== "arrived" && step.status !== "item_check") return { action: "stay" };
+  if (step.openDispute) {
+    return { action: "admin", reason: "An open problem stops the trip." };
+  }
+  if (!step.hasPickupPhoto) return { action: "admin", reason: "The pickup photo is missing." };
+  if (step.service === "junk") return { action: "stay" };
+  return { action: "continue", status: "in_transit" };
 }
 
-/** A second pickup confirmation must not move a deadline that was already stored. */
-export function sameReviewDeadline(current: string | null, pickupAt: string): string {
-  return current ?? reviewExpiresAt(pickupAt);
-}
-
-export function decidePickupReview(review: PickupReview, now: string, choice: "wait" | "approve" | "report"): ReviewDecision {
-  if (review.openDispute || review.status === "disputed" || choice === "report") {
-    return { action: "admin", reason: "An open pickup problem stops automatic progress." };
-  }
-  if (review.status !== "item_check") return { action: "unchanged" };
-  if (choice === "approve") {
-    if (!review.reviewUntil) return { action: "admin", reason: "The pickup review has no expiration time." };
-    return { action: "approve", at: now };
-  }
-  if (!review.reviewUntil) {
-    if (!review.pickupEventAt) return { action: "admin", reason: "The pickup time was not recorded." };
-    return { action: "restore", pickupAt: review.pickupEventAt, expiresAt: reviewExpiresAt(review.pickupEventAt) };
-  }
-  if (review.reviewUntil <= now) return { action: "expire", at: review.reviewUntil };
-  return { action: "unchanged" };
-}
+export const pickupNotice = "Your item is picked up. Something wrong? Tell us in the app.";
 
 /** Capture still waits for delivery, then customer confirmation or the existing 24-hour window. */
 export function captureEligible(input: {

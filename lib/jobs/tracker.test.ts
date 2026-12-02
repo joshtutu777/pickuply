@@ -195,7 +195,7 @@ test("customer tracking uses four milestones", () => {
   assert.equal(completed.next, "This request is finished.");
 });
 
-test("the next driver button waits for payment and for the item check", () => {
+test("the next driver button waits for payment and continues after pickup", () => {
   assert.equal(
     nextDriverAction({ status: "assigned", paymentStatus: "awaiting_payment", service: "delivery" }).waiting,
     "Waiting for customer to add card",
@@ -205,7 +205,11 @@ test("the next driver button waits for payment and for the item check", () => {
     "en_route",
   );
   assert.equal(
-    nextDriverAction({ status: "item_check", paymentStatus: "authorized", service: "junk" }).waiting,
-    "Waiting for customer pickup review.",
+    nextDriverAction({ status: "item_check", paymentStatus: "authorized", service: "delivery" }).nextStatus,
+    "at_dropoff",
+  );
+  assert.equal(
+    nextDriverAction({ status: "item_check", paymentStatus: "authorized", service: "junk" }).nextStatus,
+    "delivered",
   );
 });

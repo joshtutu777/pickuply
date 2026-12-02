@@ -1,5 +1,9 @@
 # Pickuply progress
 
+## Pickup continues after the photo (2026-12-01)
+
+A driver who saves the pickup photo continues to the drop-off. The customer does not have to approve the pickup, and there is no 10-minute wait. The pickup notice remains, without a deadline. The pickup photo stays visible. A problem report still pauses the booking and blocks capture and payout. Payment rules are unchanged. Migration `0157_pickup_continues.sql` is the change. Yvonne Dixon's completed booking was not changed.
+
 ## Pickup review deadlines (2026-12-01)
 
 A driver marking an item picked up now stores the pickup time and a 10-minute review deadline in the same update. The customer can approve immediately. If the customer does not respond, the existing review close moves the booking on after 10 minutes. An open problem report stops that close and alerts an admin. A review that is missing its deadline is restored from the recorded pickup time, then uses the same close. The card is not captured and no delivery is invented. Migrations `0155_reminder_schedules.sql` and `0156_pickup_review_deadlines.sql` are applied. Reminder texts stay off. Yvonne Dixon's booking `588c21d4-47e1-4ce9-9897-7a1ee9bf6dcf` was restored from its recorded pickup. The driver then recorded the drop-off and delivery. The customer confirmed, the existing capture collected $123.89, and the $102 earning is pending the existing 48-hour new-driver hold. No transfer was sent. The application is production commit `c8ac4b35675fa85f2ede6e625b8dc70fb76ff418`, deployment `dpl_7982gjZcj4ZPhPidZKy2ZJSSdVx3`.

@@ -238,7 +238,7 @@ function customerAction(input: {
   if (input.status === "quoted") return "Accept quote";
   if (input.status === "open" && input.pricingMethod !== "quote") return "Choose driver";
   if (input.status === "assigned" && !paid.has(input.paymentStatus ?? "")) return "Add card";
-  if (input.status === "item_check") return "Looks good";
+  if (input.status === "item_check") return null;
   if (input.status === "delivered") return "Confirm Delivery";
   return null;
 }
@@ -259,7 +259,7 @@ function nextForCustomer(input: {
       ? "The driver has arrived. Please meet them."
       : "Your item is on the way.";
   }
-  if (input.status === "item_check") return "Your item is picked up. Something wrong? Tell us within 10 minutes.";
+  if (input.status === "item_check") return "Your item is picked up. Something wrong? Tell us in the app.";
   if (input.status === "arrived") return "The driver has arrived at pickup.";
   if (input.status === "en_route") return "The driver is on the way to pickup.";
   if (input.status === "assigned" && !paid.has(input.paymentStatus ?? "")) {
@@ -328,15 +328,11 @@ export function nextDriverAction(input: {
   if (input.status === "arrived") {
     return { label: "Item loaded — head to drop-off", nextStatus: "item_check", waiting: null };
   }
-  if (input.status === "item_check" && input.reviewExpired) {
-    return { label: "Arrived at drop-off", nextStatus: "at_dropoff", waiting: null };
+  if (input.status === "item_check" && input.service === "junk") {
+    return { label: "Delivered", nextStatus: "delivered", waiting: null };
   }
   if (input.status === "item_check") {
-    return {
-      label: "Waiting for customer pickup review.",
-      nextStatus: null,
-      waiting: "Waiting for customer pickup review.",
-    };
+    return { label: "Arrived at drop-off", nextStatus: "at_dropoff", waiting: null };
   }
   if (input.status === "in_transit" && !input.dropoffArrived) {
     return { label: "Arrived at drop-off", nextStatus: "at_dropoff", waiting: null };

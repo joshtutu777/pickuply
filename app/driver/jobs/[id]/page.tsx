@@ -12,7 +12,6 @@ import { StatusPill } from "@/components/mobile/status-pill";
 import { JobTrackerView } from "@/components/request/job-tracker";
 import { ProofForm } from "@/components/driver/proof-form";
 import { NoShowWait } from "@/components/delivery/no-show-wait";
-import { ReviewCountdown } from "@/components/delivery/review-countdown";
 import { ProofGallery } from "@/components/request/proof-gallery";
 import { ReviewPanel } from "@/components/reviews/review-panel";
 import { JobStatusWatch } from "@/components/request/job-status-watch";
@@ -99,16 +98,11 @@ async function DriverJob({
     .select("proof_location_enabled")
     .eq("id", 1)
     .maybeSingle();
-  const reviewExpired =
-    job.status === "item_check" &&
-    job.pickup_review_until != null &&
-    new Date(job.pickup_review_until).getTime() <= Date.now();
   const next = nextDriverAction({
     status: job.status,
     paymentStatus: job.payment_status,
     service: job.service,
     dropoffArrived: job.dropoff_arrived_at != null,
-    reviewExpired,
   });
   const disposalReceipt =
     job.service === "junk" && ((job.dump_fee_cents ?? 0) > 0 || job.require_disposal_receipt);
@@ -171,11 +165,6 @@ async function DriverJob({
         >
           {next.label}
         </button>
-      ) : null}
-      {!retired && job.status === "item_check" && job.pickup_review_until && !reviewExpired ? (
-        <div className="mt-3">
-          <ReviewCountdown until={job.pickup_review_until} />
-        </div>
       ) : null}
       {!retired && job.status === "in_transit" && job.dropoff_arrived_at && !job.no_show_pending ? (
         <NoShowWait jobId={job.id} arrivedAt={job.dropoff_arrived_at} />

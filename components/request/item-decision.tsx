@@ -1,13 +1,11 @@
 import Link from "next/link";
 import { confirmDelivery, decidePickup } from "@/app/jobs/actions";
 import { PendingButton } from "@/components/pending-button";
-import { ReviewCountdown } from "@/components/delivery/review-countdown";
 import { DropoffProof } from "@/components/request/proof-gallery";
 import { ReportToggle } from "@/components/request/report-toggle";
 
 export function ItemDecision({
   jobId,
-  reviewUntil,
   embedded = false,
 }: {
   jobId: string;
@@ -16,18 +14,8 @@ export function ItemDecision({
 }) {
   const card = (
       <div className="grid gap-3 rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-        <h2 className="text-lg font-semibold text-ink">Pickup review</h2>
-        <p>Look at the pickup photo. Tell us within 10 minutes if something is wrong.</p>
-        {reviewUntil ? <ReviewCountdown until={reviewUntil} /> : null}
-        <form action={decidePickup}>
-          <input type="hidden" name="jobId" value={jobId} />
-          <input type="hidden" name="decision" value="approve" />
-          <PendingButton
-            idle="Looks good"
-            pendingLabel="Saving"
-            className="inline-flex min-h-12 items-center justify-center rounded-full bg-brand px-6 font-semibold text-white"
-          />
-        </form>
+        <h2 className="text-lg font-semibold text-ink">Pickup</h2>
+        <p>Your item is picked up. Something wrong? Tell us in the app.</p>
         <form action={decidePickup} className="grid gap-2">
           <input type="hidden" name="jobId" value={jobId} />
           <input type="hidden" name="decision" value="reject" />

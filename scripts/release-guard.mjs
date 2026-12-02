@@ -153,6 +153,7 @@ export const reviewedHigherPriceMigration = "supabase/migrations/0153_higher_pri
 export const reviewedReplacementCaptureMigration = "supabase/migrations/0154_replacement_capture_and_approval.sql";
 export const reviewedReminderSchedulesMigration = "supabase/migrations/0155_reminder_schedules.sql";
 export const reviewedPickupReviewMigration = "supabase/migrations/0156_pickup_review_deadlines.sql";
+export const reviewedPickupContinueMigration = "supabase/migrations/0157_pickup_continues.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -174,7 +175,8 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedHigherPriceMigration &&
       path !== reviewedReplacementCaptureMigration &&
       path !== reviewedReminderSchedulesMigration &&
-      path !== reviewedPickupReviewMigration,
+      path !== reviewedPickupReviewMigration &&
+      path !== reviewedPickupContinueMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -206,6 +208,9 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   if (added.includes(reviewedPickupReviewMigration) && options.pickupReviewApplied !== true) {
     failures.push(`new migration files block the release: ${reviewedPickupReviewMigration}`);
+  }
+  if (added.includes(reviewedPickupContinueMigration) && options.pickupContinueApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedPickupContinueMigration}`);
   }
   return failures;
 }
@@ -328,6 +333,10 @@ export function readReminderSchedulesApplied(env) {
 
 export function readPickupReviewApplied(env) {
   return readReadyFunction(env, "pickup_review_deadlines_ready");
+}
+
+export function readPickupContinueApplied(env) {
+  return readReadyFunction(env, "pickup_continue_ready");
 }
 
 export async function readQuoteOfferApplied(env) {
@@ -488,6 +497,7 @@ export function evaluateRelease(input) {
           replacementCaptureApplied: input.replacementCaptureApplied === true,
           reminderSchedulesApplied: input.reminderSchedulesApplied === true,
           pickupReviewApplied: input.pickupReviewApplied === true,
+          pickupContinueApplied: input.pickupContinueApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -838,6 +848,7 @@ async function main() {
   const replacementCaptureApplied = await readReplacementCaptureApplied(env);
   const reminderSchedulesApplied = await readReminderSchedulesApplied(env);
   const pickupReviewApplied = await readPickupReviewApplied(env);
+  const pickupContinueApplied = await readPickupContinueApplied(env);
   const result = evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -857,6 +868,7 @@ async function main() {
     replacementCaptureApplied,
     reminderSchedulesApplied,
     pickupReviewApplied,
+    pickupContinueApplied,
     record,
     approved,
     previousApproved,

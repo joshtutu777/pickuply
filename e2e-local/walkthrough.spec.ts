@@ -265,12 +265,6 @@ test("three people walk a pickup from signup through delivery", async ({ browser
       await expect(driver.getByText(/Proof saved/)).toBeVisible();
       await waitForButton(driver, "Item loaded — head to drop-off");
       await driver.getByRole("button", { name: "Item loaded — head to drop-off" }).click();
-      await expect.poll(() => localSql(`select status from public.jobs where id = '${jobId}'`).trim(), { timeout: 30_000 }).toBe("item_check");
-      await expect.poll(async () => {
-        await customer.reload();
-        return customer.getByRole("button", { name: "Looks good" }).isVisible().catch(() => false);
-      }, { timeout: 45_000, intervals: [1_000, 2_000, 3_000] }).toBe(true);
-      await customer.getByRole("button", { name: "Looks good" }).click();
       await expect.poll(() => localSql(`select status from public.jobs where id = '${jobId}'`).trim(), { timeout: 30_000 }).toBe("in_transit");
       await waitForButton(driver, "Arrived at drop-off");
       await driver.getByRole("button", { name: "Arrived at drop-off" }).click();

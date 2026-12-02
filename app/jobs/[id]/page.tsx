@@ -223,10 +223,12 @@ async function JobEntry({
         review={
           session?.role === "customer" && job.status === "delivered" ? (
             <DropoffReview jobId={id} confirmed={job.customer_confirmed_at != null} />
+          ) : session?.role === "customer" && job.status === "in_transit" ? (
+            <ReportForm jobId={id} />
           ) : session?.role === "customer" && job.status === "item_check" ? (
             <>
               <PickupProof jobId={id} />
-              <ItemDecision jobId={id} reviewUntil={job.pickup_review_until} embedded />
+              <ItemDecision jobId={id} embedded />
               <ReportForm jobId={id} />
             </>
           ) : null
