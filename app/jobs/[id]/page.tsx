@@ -6,7 +6,8 @@ import { connection } from "next/server";
 import { BackLink } from "@/components/back-link";
 import { OfferChoices, type OfferSummary } from "@/components/request/offer-choices";
 import { PayPanel } from "@/components/request/pay-panel";
-import { DropoffReview, ItemDecision } from "@/components/request/item-decision";
+import { DeliveryArrivedCard } from "@/components/account/delivery-arrived";
+import { ItemDecision } from "@/components/request/item-decision";
 import { JobStatusWatch } from "@/components/request/job-status-watch";
 import { JobReceipt } from "@/components/request/job-receipt";
 import { JobMissing, JobStatus, JobUnavailable } from "@/components/request/job-status";
@@ -19,6 +20,7 @@ import { JobSignals } from "@/components/analytics/job-signals";
 import { ScrollOnValue } from "@/components/scroll-restore";
 import { getOptionalSession } from "@/lib/auth/session";
 import { getAssignedDriverCard, signDriverPhoto } from "@/lib/data/driver-card";
+import { awaitingDeliveryFor } from "@/lib/data/awaiting-confirmation";
 import { readJobDetail } from "@/lib/data/job-queries";
 import { measureTrip } from "@/lib/maps/route";
 import { getQuoteNotice } from "@/lib/data/quote";
@@ -118,6 +120,7 @@ async function JobEntry({
       ? { lat: job.private.dropoff_lat, lng: job.private.dropoff_lng }
       : null;
   const route = await measureTrip(pickup, dropoff);
+  const arrival = session?.role === "customer" ? await awaitingDeliveryFor(id) : null;
   const payReady =
     session?.role === "customer" &&
     job.status === "assigned" &&
@@ -132,6 +135,11 @@ async function JobEntry({
       <div className="mx-auto w-full max-w-xl px-4 pt-4">
         <BackLink href="/account/jobs" label="Jobs" />
       </div>
+      {arrival ? (
+        <div className="mx-auto w-full max-w-xl px-4 pt-4">
+          <DeliveryArrivedCard {...arrival} />
+        </div>
+      ) : null}
       <JobStatus
         job={job}
         routeLine={route.line}
@@ -221,9 +229,7 @@ async function JobEntry({
           </>
         }
         review={
-          session?.role === "customer" && job.status === "delivered" ? (
-            <DropoffReview jobId={id} confirmed={job.customer_confirmed_at != null} />
-          ) : session?.role === "customer" && job.status === "in_transit" ? (
+          session?.role === "customer" && job.status === "in_transit" ? (
             <ReportForm jobId={id} />
           ) : session?.role === "customer" && job.status === "item_check" ? (
             <>

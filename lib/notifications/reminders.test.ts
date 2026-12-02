@@ -3,6 +3,7 @@ import test from "node:test";
 import type { BookingNotice, TimerJob, TransactionalSettings } from "./transactional";
 import {
   nextOfferReminder,
+  planDeliveryReminders,
   planOfferReminders,
   planPickupReminders,
   planScheduledAck,
@@ -139,7 +140,7 @@ test("a scheduled booking reminds the driver at 10 minutes and an admin at 20", 
   assert.equal(admin.some((plan) => plan.kind === "admin_no_ack"), true);
 });
 
-test("pickup reminders follow the scheduled time and stop after the driver starts", () => {
+test("pickup reminders follow the scheduled time until the pickup is confirmed", () => {
   const pickup = {
     jobId: "job-1",
     status: "assigned",
@@ -158,7 +159,9 @@ test("pickup reminders follow the scheduled time and stop after the driver start
   assert.equal(late.filter((plan) => plan.status === "queued" && plan.kind !== "admin_pickup_late").length, 1);
   assert.equal(late.find((plan) => plan.status === "queued" && plan.profileId)?.kind, "pickup_urgent");
   assert.equal(late.some((plan) => plan.kind === "admin_pickup_late"), true);
-  assert.equal(planPickupReminders({ ...pickup, status: "en_route" }, new Date("2026-11-26T20:20:00.000Z")).length, 0);
+  assert.equal(planPickupReminders({ ...pickup, status: "en_route" }, new Date("2026-11-26T20:20:00.000Z")).some((plan) => plan.kind === "pickup_urgent"), true);
+  assert.equal(planPickupReminders({ ...pickup, status: "arrived" }, new Date("2026-11-26T20:20:00.000Z")).some((plan) => plan.kind === "pickup_urgent"), true);
+  assert.equal(planPickupReminders({ ...pickup, status: "item_check" }, new Date("2026-11-26T20:20:00.000Z")).length, 0);
   assert.equal(planPickupReminders({ ...pickup, pickupAt: "2026-11-26T11:00:00.000Z" }, new Date("2026-11-26T20:20:00.000Z")).length, 0);
 });
 
@@ -236,4 +239,37 @@ test("support alerts the admin immediately and escalates until an admin replies"
   );
   assert.equal(reopened.some((plan) => plan.kind === "support_reply"), true);
   assert.equal(planSupportCase(support, new Date("2026-11-26T18:00:00.000Z"))[0]?.dedupeKey, opened[0]?.dedupeKey);
+});
+
+test("delivery confirmation reminders stop when the customer confirms, reports an issue, or the capture window ends", () => {
+  const job = {
+    jobId: "588c21d4-47e1-4ce9-9897-7a1ee9bf6dcf",
+    status: "delivered",
+    deliveredAt: "2026-12-02T15:00:00.000Z",
+    confirmedAt: null,
+    paymentStatus: "authorized",
+    disputed: false,
+    enabledAt: "2026-12-01T12:00:00.000Z",
+    sentStages: [] as string[],
+    customer: customer(),
+    settings,
+  };
+  assert.equal(planDeliveryReminders(job, new Date("2026-12-02T15:20:00.000Z")).length, 0);
+  const first = planDeliveryReminders(job, new Date("2026-12-02T15:40:00.000Z"));
+  assert.equal(first.filter((plan) => plan.status === "queued").length, 1);
+  assert.match(first[0]?.body ?? "", /awaiting confirmation/);
+  assert.match(first[0]?.body ?? "", /\/jobs\/588c21d4-47e1-4ce9-9897-7a1ee9bf6dcf$/);
+  const overlapped = planDeliveryReminders(job, new Date("2026-12-02T17:30:00.000Z"));
+  assert.equal(overlapped.filter((plan) => plan.status === "queued").length, 1);
+  assert.equal(overlapped.some((plan) => plan.reason === "consolidated"), true);
+  assert.equal(planDeliveryReminders({ ...job, sentStages: ["30m", "2h"] }, new Date("2026-12-03T13:00:00.000Z")).some((plan) => plan.body.includes("report any issue")), true);
+  assert.equal(planDeliveryReminders({ ...job, confirmedAt: "2026-12-02T16:00:00.000Z" }, new Date("2026-12-02T17:30:00.000Z")).length, 0);
+  assert.equal(planDeliveryReminders({ ...job, disputed: true }, new Date("2026-12-02T17:30:00.000Z")).length, 0);
+  assert.equal(planDeliveryReminders({ ...job, paymentStatus: "captured" }, new Date("2026-12-02T17:30:00.000Z")).length, 0);
+  assert.equal(planDeliveryReminders({ ...job, customer: customer({ optedOut: true }) }, new Date("2026-12-02T17:30:00.000Z")).length, 0);
+  assert.equal(planDeliveryReminders({ ...job, customer: customer({ hasConsent: false }) }, new Date("2026-12-02T17:30:00.000Z")).length, 0);
+  assert.equal(planDeliveryReminders({ ...job, deliveredAt: "2026-12-02T01:00:00.000Z" }, new Date("2026-12-02T02:00:00.000Z")).length, 0);
+  assert.equal(planDeliveryReminders(job, new Date("2026-12-03T15:00:00.000Z")).length, 0);
+  const again = planDeliveryReminders({ ...job, sentStages: ["30m"] }, new Date("2026-12-02T15:40:00.000Z"));
+  assert.equal(again.length, 0);
 });

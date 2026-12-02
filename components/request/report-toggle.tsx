@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ReportForm } from "@/components/request/report-form";
 
-export function ReportToggle({ jobId }: { jobId: string }) {
+export function ReportToggle({ jobId, label = "Report a Problem" }: { jobId: string; label?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="grid gap-3">
@@ -13,7 +13,7 @@ export function ReportToggle({ jobId }: { jobId: string }) {
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
-        Report a Problem
+        {label}
       </button>
       {open ? <ReportForm jobId={jobId} embedded /> : null}
     </div>

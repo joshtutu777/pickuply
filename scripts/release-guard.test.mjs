@@ -24,6 +24,7 @@ import {
   readReminderSchedulesApplied,
   readPickupReviewApplied,
   readPickupContinueApplied,
+  readConfirmationPayoutApplied,
   readTransactionalSmsApplied,
   loadProductionRecord,
   productionDeploymentsFromApi,
@@ -41,6 +42,7 @@ import {
   reviewedReminderSchedulesMigration,
   reviewedPickupReviewMigration,
   reviewedPickupContinueMigration,
+  reviewedConfirmationPayoutMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -64,6 +66,7 @@ function assertReleaseBlock(result, baseline, release, options) {
   const reminderSchedulesApplied = options?.reminderSchedulesApplied === true;
   const pickupReviewApplied = options?.pickupReviewApplied === true;
   const pickupContinueApplied = options?.pickupContinueApplied === true;
+  const confirmationPayoutApplied = options?.confirmationPayoutApplied === true;
   const other = result.failures.filter((failure) => !failure.startsWith("new migration files block the release:"));
   assert.deepEqual(other, []);
   const base = new Set(baseline.map((entry) => entry.path));
@@ -80,7 +83,8 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedReplacementCaptureMigration || replacementCaptureApplied !== true)
     .filter((path) => path !== reviewedReminderSchedulesMigration || reminderSchedulesApplied !== true)
     .filter((path) => path !== reviewedPickupReviewMigration || pickupReviewApplied !== true)
-    .filter((path) => path !== reviewedPickupContinueMigration || pickupContinueApplied !== true);
+    .filter((path) => path !== reviewedPickupContinueMigration || pickupContinueApplied !== true)
+    .filter((path) => path !== reviewedConfirmationPayoutMigration || confirmationPayoutApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -493,6 +497,29 @@ test("E8 only the reviewed pickup-continue migration can pass, and only after it
   assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
 });
 
+test("E9 only the reviewed confirmation payout migration can pass, and only after it is applied", () => {
+  const commit = readCommit(root, "30e2510602ea94e768f7ab0ea4b3817c1ed9f59f");
+  const reviewed = { path: reviewedConfirmationPayoutMigration, oid: "reviewed" };
+  const blocked = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      confirmationPayoutApplied: false,
+    }),
+  );
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.failures.some((failure) => failure.includes("0158_confirmation_and_payout_hold.sql")));
+
+  const allowed = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      confirmationPayoutApplied: true,
+    }),
+  );
+  assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
+});
+
 test("F a missing required route is refused", () => {
   const commit = readCommit(root, "HEAD");
   const result = evaluateRelease(
@@ -798,6 +825,7 @@ test("the current production commit passes source and ancestry checks", { timeou
   const reminderSchedulesApplied = await readReminderSchedulesApplied(env);
   const pickupReviewApplied = await readPickupReviewApplied(env);
   const pickupContinueApplied = await readPickupContinueApplied(env);
+  const confirmationPayoutApplied = await readConfirmationPayoutApplied(env);
   const gates = {
     landingLoadApplied,
     transactionalSmsApplied,
@@ -810,6 +838,7 @@ test("the current production commit passes source and ancestry checks", { timeou
     reminderSchedulesApplied,
     pickupReviewApplied,
     pickupContinueApplied,
+    confirmationPayoutApplied,
   };
   const future = evaluateRelease(releaseOf(head.sha, { ...release, previousApproved: approved, ...gates }));
   assertReleaseBlock(future, commit.migrations, head.migrations, gates);

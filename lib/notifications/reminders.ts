@@ -1,4 +1,10 @@
 import { quietWindow } from "@/lib/communications/sms";
+import {
+  awaitingConfirmation,
+  confirmationAutoCompleteHours,
+  confirmationReminderSms,
+  confirmationReminderStages,
+} from "@/lib/jobs/delivery-confirmation";
 import { transactionalPhone } from "@/lib/phone";
 import {
   planAdminAck,
@@ -170,9 +176,11 @@ export function planScheduledAck(job: TimerJob, settings: TransactionalSettings,
   return plans;
 }
 
+const beforePickup = new Set(["assigned", "en_route", "arrived"]);
+
 export function planPickupReminders(job: PickupReminderJob, now: Date): PlannedSms[] {
   if (!job.pickupAt || !startedAfter(job.pickupAt, job.enabledAt)) return [];
-  if (job.isTest || job.status !== "assigned" || !job.driverId || !job.driver) return [];
+  if (job.isTest || !beforePickup.has(job.status) || !job.driverId || !job.driver) return [];
   const pickup = new Date(job.pickupAt).getTime();
   const sent = new Set(job.sent);
   const stages = [
@@ -220,6 +228,68 @@ export function planPickupReminders(job: PickupReminderJob, now: Date): PlannedS
     );
   }
   return plans;
+}
+
+export type DeliveryReminderJob = {
+  jobId: string;
+  status: string;
+  deliveredAt: string | null;
+  confirmedAt: string | null;
+  paymentStatus: string | null;
+  disputed: boolean;
+  enabledAt: string | null;
+  sentStages: string[];
+  customer: BookingNotice;
+  settings: TransactionalSettings;
+};
+
+/** Follow-ups only. The delivery text itself is immediate and is not held for quiet hours. */
+export function planDeliveryReminders(job: DeliveryReminderJob, now: Date): PlannedSms[] {
+  if (!startedAfter(job.deliveredAt, job.enabledAt) || job.customer.isTest || job.customer.jobIsTest) return [];
+  const open = awaitingConfirmation({
+    status: job.status,
+    confirmedAt: job.confirmedAt,
+    paymentStatus: job.paymentStatus,
+    disputed: job.disputed,
+    deliveredAt: job.deliveredAt,
+  });
+  if (!open || !job.deliveredAt) return [];
+  const delivered = new Date(job.deliveredAt).getTime();
+  if (now.getTime() >= delivered + confirmationAutoCompleteHours * 60 * 60_000) return [];
+  const sent = new Set(job.sentStages);
+  const due = confirmationReminderStages.filter((stage) => {
+    if (sent.has(stage.id)) return false;
+    return delivered + stage.minutes * 60_000 <= now.getTime();
+  });
+  if (due.length === 0 || !quietWindow(now).allowed) return [];
+  const latest = due[due.length - 1];
+  const plans = due.slice(0, -1).map((stage) =>
+    skipped(
+      {
+        dedupeKey: `delivery-confirm:${job.jobId}:${stage.id}`,
+        sourceId: null,
+        profileId: job.customer.profileId,
+        jobId: job.jobId,
+        kind: "delivery_confirm_reminder",
+        body: confirmationReminderSms(job.settings.site, job.jobId, stage.id) ?? "",
+      },
+      "consolidated",
+    ),
+  );
+  const gated = gateCustomer(
+    { ...job.customer, kind: "delivery_confirm_reminder", role: "customer", customerId: job.customer.profileId },
+    job.settings,
+    {
+      dedupeKey: `delivery-confirm:${job.jobId}:${latest.id}`,
+      sourceId: null,
+      profileId: job.customer.profileId,
+      jobId: job.jobId,
+      kind: "delivery_confirm_reminder",
+      body: confirmationReminderSms(job.settings.site, job.jobId, latest.id) ?? "",
+    },
+  );
+  if (!gated) return [];
+  return [...plans, gated];
 }
 
 export function planUnreadReminder(input: UnreadReminder, now: Date): PlannedSms | null {

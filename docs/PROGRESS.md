@@ -1,5 +1,15 @@
 # Pickuply progress
 
+## Delivery confirmation and the 24-hour payout hold (2026-12-01)
+
+A delivery waiting for the customer now appears at the top of the customer home and at the top of that booking. The customer sees the driver, the request, the delivery time, the drop-off photo, Confirm Delivery, and Report an Issue. Confirming still uses the existing confirmation and capture path. A second click does not confirm again or capture again. Opening the text link does not confirm or capture.
+
+The delivery text links to that booking on pickuplyapp.com. A signed-out customer returns to the same booking after login. Follow-up texts go out at 30 minutes, 2 hours, and 12 hours, only while confirmation is still pending, and they wait for the 9 PM to 8 AM Eastern quiet hours. They stop when the customer confirms, reports an issue, payment is captured, or the 24-hour automatic capture time arrives. The first delivery text does not wait for quiet hours.
+
+A driver with fewer than five completed deliveries waits 24 hours from the later of customer confirmation and payment capture. Stripe's funds date stays separate. One pending 48-hour hold was moved to that 24-hour clock. Its amount, booking, and transfer reference were not changed. No transfer was sent. The completed booking was not reopened.
+
+Reminder schedules stay off until the production activation time is saved. Migration `0158_confirmation_and_payout_hold.sql` is applied. Pickup still continues immediately after the pickup photo.
+
 ## Pickup continues after the photo (2026-12-01)
 
 A driver who saves the pickup photo continues to the drop-off. The customer does not have to approve the pickup, and there is no 10-minute wait. The pickup notice remains, without a deadline. The pickup photo stays visible. A problem report still pauses the booking and blocks capture and payout. Payment rules are unchanged. Migration `0157_pickup_continues.sql` is applied. Yvonne Dixon's completed booking was not changed. The application is production commit `06539e263c964ab54047451dc9ef03cbe876f1d7`, deployment `dpl_AXnVBkvjds7mi3CNuHVoiAYRCL4H`.

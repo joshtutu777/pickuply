@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getOptionalSession } from "@/lib/auth/session";
 import { sendEmail } from "@/lib/email";
 import { parseSupportRequest } from "@/lib/support/ticket";
+import { scheduleBookingTexts } from "@/lib/notifications/schedule-flush";
 import { createClient } from "@/lib/supabase/server";
 
 function text(form: FormData, key: string): string {
@@ -34,6 +35,7 @@ export async function submitSupportRequest(form: FormData) {
     job_reference: parsed.value.jobReference,
     requested_job: jobId,
   });
+  if (!saved.error && saved.data) scheduleBookingTexts();
   if (saved.error || !saved.data) {
     const message = saved.error?.message?.includes("already sent")
       ? "This message was already sent."
@@ -54,5 +56,6 @@ export async function replyToSupportTicket(form: FormData) {
   const supabase = await createClient();
   const saved = await supabase.rpc("customer_support_reply", { ticket: id, message });
   if (saved.error) redirect(`/contact/tickets/${id}?error=reply`);
+  scheduleBookingTexts();
   redirect(`/contact/tickets/${id}?sent=1`);
 }

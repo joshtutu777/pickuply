@@ -312,7 +312,7 @@ function customerBody(notice: BookingNotice, site: string): { kind: string; body
   if (notice.kind === "picked_up") return { kind: "picked_up", body: `Your item was picked up in ${where}. ${href}`, reason: null };
   if (notice.kind === "delivered") return { kind: "delivered", body: "", reason: "combined_with_completion" };
   if (notice.kind === "completed") {
-    return { kind: "completed", body: `Your ${service} request in ${where} is complete. Confirm it here: ${href}`, reason: null };
+    return { kind: "completed", body: `Your ${service} request in ${where} is complete. Your receipt is ready: ${link(site, `/jobs/${notice.jobId}`)}`, reason: null };
   }
   if (notice.kind === "cancelled") {
     return { kind: "cancelled", body: `Your ${service} request in ${where} was cancelled. ${href}`, reason: null };

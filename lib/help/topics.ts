@@ -125,6 +125,10 @@ export const driverTopics: HelpTopic[] = [
         a: "No. Payout setup does not block going Online or accepting a job. Earnings stay held until payouts are set up.",
       },
       {
+        q: "When can a new driver be paid?",
+        a: "A driver with fewer than five completed deliveries waits 24 hours after the booking is completed. That is an internal hold. Stripe still has to make the card funds available, and the bank deposit takes its own time. A transfer to Stripe is not a deposit in the bank. Drivers with five or more completed deliveries keep the existing payout wait.",
+      },
+      {
         q: "What do I earn from an offer?",
         a: "The amount you enter is the price the customer sees. Pickuply keeps 15% of that offer. You see that fee and your estimated earnings before you confirm. The customer also pays a separate card processing fee.",
       },

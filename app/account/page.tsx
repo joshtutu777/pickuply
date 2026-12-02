@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { RestrictionNotice } from "@/components/account/restriction-notice";
 import { InstallPrompt } from "@/components/pwa/install-prompt";
+import { DeliveryArrivedCard } from "@/components/account/delivery-arrived";
 import { CustomerJobCard } from "@/components/account/job-card";
 import { BetaNotice } from "@/components/beta-notice";
 import { ServiceTiles } from "@/components/mobile/service-tiles";
@@ -10,6 +11,7 @@ import { LoadingMain } from "@/components/loading-main";
 import { singleQuery } from "@/lib/auth/query";
 import { firstName } from "@/lib/auth/name";
 import { requireSignedIn } from "@/lib/auth/session";
+import { listAwaitingDeliveries } from "@/lib/data/awaiting-confirmation";
 import { listOwnJobs } from "@/lib/data/job-queries";
 import { pickCurrentJob } from "@/lib/jobs/next-action";
 
@@ -32,12 +34,19 @@ async function AccountContent({
 }) {
   const session = await requireSignedIn("/account");
   const params = await searchParams;
-  const { jobs, error } = await listOwnJobs();
+  const [{ jobs, error }, arrivals] = await Promise.all([listOwnJobs(), listAwaitingDeliveries()]);
   const current = pickCurrentJob(jobs);
   const recent = jobs.filter((job) => job.id !== current?.id).slice(0, 3);
 
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-8">
+      {arrivals.length > 0 ? (
+        <section className="mb-6 grid gap-4" aria-label="Deliveries awaiting confirmation">
+          {arrivals.map((arrival) => (
+            <DeliveryArrivedCard key={arrival.jobId} {...arrival} />
+          ))}
+        </section>
+      ) : null}
       <p className="text-sm font-semibold tracking-wide text-brand uppercase">Home</p>
       <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-ink">
         Hi, {firstName(session.fullName) ?? "there"}

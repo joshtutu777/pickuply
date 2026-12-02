@@ -8,6 +8,7 @@ import { inTestLane, includeTestParam } from "@/lib/admin/test-lane";
 import { resolveTestLane } from "@/lib/admin/test-lane-server";
 import { requireAdmin } from "@/lib/auth/session";
 import { currentStripeLivemode } from "@/lib/payments/payments-mode";
+import { formatEastern } from "@/lib/payments/payout-hold";
 import { formatCents } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,7 +28,7 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
   const [{ data: entries }, { data: recoveries }, { data: drivers }, { data: accounts }] = await Promise.all([
     supabase
       .from("ledger_entries")
-      .select("id, job_id, driver_id, amount_cents, status, hold_reason, transfer_status, stripe_transfer_id, external_method")
+      .select("id, job_id, driver_id, amount_cents, status, hold_reason, transfer_status, stripe_transfer_id, external_method, available_on, hold_until")
       .order("created_at", { ascending: false })
       .limit(50),
     supabase
@@ -93,7 +94,9 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
         {laneEntries.map((entry) => (
           <li key={entry.id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
             <p className="font-semibold">{formatCents(entry.amount_cents)} · {entry.status === "externally_paid" ? "Paid outside Stripe" : entry.status.replaceAll("_", " ")}</p>
-            <p>Transfer {entry.transfer_status ?? "not sent"}</p>
+            <p>Transfer {entry.transfer_status ?? "not sent"}{entry.stripe_transfer_id ? " · sent to Stripe, not a bank deposit" : ""}</p>
+            <p>{entry.hold_until ? `Hold ends ${formatEastern(entry.hold_until)}` : "No separate hold time"}</p>
+            <p>{entry.available_on ? `Stripe funds available ${formatEastern(entry.available_on)}` : "Stripe funds are not available yet"}</p>
             {entry.external_method ? <p>Paid outside Stripe by {entry.external_method}</p> : null}
             {entry.hold_reason ? <p>{entry.hold_reason}</p> : null}
             {entry.status !== "transferred" && entry.status !== "externally_paid" && entry.status !== "recovered" ? (

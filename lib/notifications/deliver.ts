@@ -110,7 +110,8 @@ async function deliverOne(row: AlertRow, platformSms: boolean): Promise<boolean>
     if (sent) patch.email_sent_at = now;
   }
   if (plan.sms === "send" && platformSms) {
-    const sent = await sendSms(phone, `${row.title}. ${row.body}`);
+    const text = row.body.trim().toLowerCase().startsWith("pickuply:") ? row.body.trim() : `${row.title}. ${row.body}`;
+    const sent = await sendSms(phone, text);
     if (sent) patch.sms_sent_at = now;
   }
 

@@ -322,7 +322,7 @@ test("three people walk a pickup from signup through delivery", async ({ browser
       await expect(driver.getByText("You gave 5 stars.")).toBeVisible();
       await driver.goto("/driver/earnings");
       await expect(driver.getByText("Held — finish payout setup to get paid")).toBeVisible();
-      await expect(driver.getByText(/Then sends 48 hours after completion/)).toBeVisible();
+      await expect(driver.getByText(/New drivers wait 24 hours after the booking is completed/)).toBeVisible();
       const money = localSql(
         `select price_cents || '|' || driver_pay_cents || '|' || platform_fee_cents || '|' || service_fee_cents from public.jobs where id = '${jobId}';`,
       ).trim();

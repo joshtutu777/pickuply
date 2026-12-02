@@ -8,6 +8,7 @@ import { requireSignedIn } from "@/lib/auth/session";
 import { payoutSetupLabel, requirementLabels } from "@/lib/payments/requirements";
 import { refreshConnectAccount } from "@/lib/payments/connect";
 import { currentStripeLivemode } from "@/lib/payments/payments-mode";
+import { formatEastern } from "@/lib/payments/payout-hold";
 import { formatCents } from "@/lib/money";
 import { ledgerBuckets } from "@/lib/payments/ledger-summary";
 import { createClient } from "@/lib/supabase/server";
@@ -60,7 +61,7 @@ async function Earnings({ searchParams }: { searchParams: PageProps<"/driver/ear
   const [{ data: entries }, { data: bankPayout }, { count: completedJobs }] = await Promise.all([
     supabase
       .from("ledger_entries")
-      .select("id, job_id, amount_cents, status, hold_reason, transfer_status, external_method, created_at, available_on")
+      .select("id, job_id, amount_cents, status, hold_reason, transfer_status, external_method, created_at, available_on, hold_until")
       .eq("driver_id", session.userId)
       .order("created_at", { ascending: false }),
     supabase
@@ -152,19 +153,16 @@ async function Earnings({ searchParams }: { searchParams: PageProps<"/driver/ear
               <p className="font-semibold">{formatCents(entry.amount_cents)} · {entry.status === "externally_paid" ? "Paid outside Stripe" : entry.status.replaceAll("_", " ")}</p>
               <p className="text-sm text-muted">Transfer {entry.transfer_status ?? "not sent"}</p>
               {entry.external_method ? <p>Paid outside Stripe by {entry.external_method}</p> : null}
-              {ready ? <p>Scheduled — sends {sendWhen(entry)}</p> : null}
+              {entry.hold_until ? <p>Hold ends {formatEastern(entry.hold_until)}.</p> : null}
+              <p>{entry.available_on ? `Stripe funds available ${formatEastern(entry.available_on)}.` : "Stripe funds are not available yet."}</p>
+              <p>A transfer is not a bank deposit.</p>
+              {newDriver && entry.status === "pending" ? (
+                <p>New drivers wait 24 hours after the booking is completed. Bank deposit timing is separate.</p>
+              ) : null}
               {!ready && (entry.status === "held" || entry.status === "held_until_onboarding") ? (
-                <>
-                  <p>Held — finish payout setup to get paid</p>
-                  {newDriver ? <p>Then sends 48 hours after completion ({sendWhen(entry)})</p> : null}
-                </>
+                <p>Held — finish payout setup to get paid</p>
               ) : null}
-              {!ready && entry.status !== "held" && entry.status !== "held_until_onboarding" && entry.hold_reason ? (
-                <p>{entry.hold_reason}</p>
-              ) : null}
-              {entry.status === "pending" && entry.hold_reason?.includes("48 hours") ? (
-                <p>Eligible 48 hours after this job was completed. A transfer is not a bank deposit.</p>
-              ) : null}
+              {entry.hold_reason ? <p>{entry.hold_reason}</p> : null}
             </li>
           ))}
         </ul>
@@ -176,20 +174,6 @@ async function Earnings({ searchParams }: { searchParams: PageProps<"/driver/ear
       </p>
     </main>
   );
-}
-
-function sendWhen(entry: { available_on: string | null; created_at: string }) {
-  const when = entry.available_on
-    ? new Date(entry.available_on)
-    : new Date(new Date(entry.created_at).getTime() + 48 * 60 * 60 * 1000);
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  }).format(when);
 }
 
 function sumStatus(entries: { status: string; amount_cents: number }[], statuses: string[]) {

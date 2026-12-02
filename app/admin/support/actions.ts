@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth/session";
 import { sendEmail } from "@/lib/email";
+import { scheduleBookingTexts } from "@/lib/notifications/schedule-flush";
 import { createClient } from "@/lib/supabase/server";
 
 function text(form: FormData, key: string): string {
@@ -20,6 +21,7 @@ export async function replyToTicket(form: FormData) {
   const ticket = await supabase.from("support_tickets").select("email, profile_id, reference, is_test").eq("id", id).maybeSingle();
   const saved = await supabase.rpc("admin_support_message", { ticket: id, message, note });
   if (saved.error || !ticket.data) redirect(`/admin/support/${id}?error=reply`);
+  if (!note) scheduleBookingTexts();
   if (note || ticket.data.profile_id) redirect(`/admin/support/${id}?saved=1`);
   let sent = false;
   if (!ticket.data.is_test) {

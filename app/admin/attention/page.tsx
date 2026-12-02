@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { LoadingMain } from "@/components/loading-main";
+import { ConfirmationQueue } from "@/components/admin/confirmation-queue";
 import { DriverActionPanel } from "@/components/admin/reminder-panels";
 import { requireAdmin } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -35,6 +36,9 @@ async function Attention() {
           </li>
         ))}
       </ul>
+      <h2 className="mt-8 text-2xl font-semibold text-ink">Awaiting confirmation</h2>
+      <p className="mt-2 text-base text-ink">Deliveries the driver finished that the customer has not confirmed.</p>
+      <ConfirmationQueue />
       <DriverActionPanel />
     </main>
   );

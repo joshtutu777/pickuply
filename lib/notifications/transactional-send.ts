@@ -7,6 +7,7 @@ import { sendEmail } from "@/lib/email";
 import { sendTransactionalSms } from "@/lib/sms";
 import { createServiceClient } from "@/lib/supabase/service";
 import {
+  planDeliveryReminders,
   planOfferReminders,
   planPickupReminders,
   planScheduledAck,
@@ -294,9 +295,10 @@ async function loadReminderPlans(supabase: ServiceClient, settings: Transactiona
   const pickupHorizon = new Date(now.getTime() + 40 * 60_000).toISOString();
   const pickups = await supabase
     .from("jobs")
-    .select("id, service, pickup_area, assigned_driver_id, scheduled_pickup_start")
-    .eq("status", "assigned")
+    .select("id, service, pickup_area, status, assigned_driver_id, scheduled_pickup_start")
+    .in("status", ["assigned", "en_route", "arrived"])
     .eq("is_test", false)
+    .is("pickup_confirmed_at", null)
     .in("payment_status", ["authorized", "paid"])
     .gte("scheduled_pickup_start", enabledAt)
     .lte("scheduled_pickup_start", pickupHorizon)
@@ -320,7 +322,7 @@ async function loadReminderPlans(supabase: ServiceClient, settings: Transactiona
         ...planPickupReminders(
           {
             jobId: row.id as string,
-            status: "assigned",
+            status: row.status as string,
             isTest: person.isTest,
             pickupAt: row.scheduled_pickup_start as string,
             enabledAt,
@@ -389,6 +391,54 @@ async function loadReminderPlans(supabase: ServiceClient, settings: Transactiona
         );
         if (planned) plans.push(planned);
       }
+    }
+  }
+
+  const waiting = await supabase
+    .from("jobs")
+    .select("id, status, delivered_at, customer_confirmed_at, payment_status, customer_id, service, pickup_area")
+    .eq("status", "delivered")
+    .is("customer_confirmed_at", null)
+    .eq("is_test", false)
+    .gte("delivered_at", enabledAt)
+    .limit(20);
+  if (!waiting.error && (waiting.data ?? []).length > 0) {
+    const rows = waiting.data ?? [];
+    const ids = rows.map((row) => row.id as string);
+    const [sentRows, disputes, reports, people] = await Promise.all([
+      supabase.from("transactional_sms").select("job_id, dedupe_key").in("job_id", ids).eq("kind", "delivery_confirm_reminder"),
+      supabase.from("job_disputes").select("job_id, resolved_at").in("job_id", ids),
+      supabase.from("job_reports").select("job_id").in("job_id", ids),
+      loadPeople(supabase, rows.map((row) => row.customer_id as string)),
+    ]);
+    const resolved = new Set((disputes.data ?? []).filter((row) => row.resolved_at).map((row) => row.job_id as string));
+    const disputed = new Set((disputes.data ?? []).filter((row) => !row.resolved_at).map((row) => row.job_id as string));
+    for (const report of reports.data ?? []) {
+      if (!resolved.has(report.job_id as string)) disputed.add(report.job_id as string);
+    }
+    for (const row of rows) {
+      const person = people.get(row.customer_id as string);
+      if (!person) continue;
+      const stages = (sentRows.data ?? [])
+        .filter((item) => item.job_id === row.id)
+        .map((item) => String(item.dedupe_key).split(":").pop() ?? "");
+      plans.push(
+        ...planDeliveryReminders(
+          {
+            jobId: row.id as string,
+            status: row.status as string,
+            deliveredAt: row.delivered_at as string | null,
+            confirmedAt: row.customer_confirmed_at as string | null,
+            paymentStatus: row.payment_status as string | null,
+            disputed: disputed.has(row.id as string),
+            enabledAt,
+            sentStages: stages,
+            customer: asNotice(person, row.customer_id as string, row.id as string, row.service as string, cityFromArea(row.pickup_area as string | null)),
+            settings,
+          },
+          now,
+        ),
+      );
     }
   }
 

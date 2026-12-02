@@ -206,7 +206,7 @@ async function DriverContent({
         {approved && session.role === "driver" ? (
           <section className="mt-4 rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
             <h2 className="font-display text-2xl font-semibold text-ink">Set up payouts to get paid</h2>
-            <p className="mt-2 text-base text-ink">Earnings stay held until payouts are set up. This does not block going Online.</p>
+            <p className="mt-2 text-base text-ink">Earnings stay held until payouts are set up. This does not block going Online. A new driver also waits 24 hours after a completed booking. Stripe funds and the bank deposit can take longer. A transfer is not a bank deposit.</p>
             <Link href="/driver/earnings" className="mt-3 inline-flex min-h-12 items-center font-semibold text-brand">
               Set up payouts
             </Link>
