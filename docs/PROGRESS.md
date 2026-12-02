@@ -8,7 +8,7 @@ The delivery text links to that booking on pickuplyapp.com. A signed-out custome
 
 A driver with fewer than five completed deliveries waits 24 hours from the later of customer confirmation and payment capture. Stripe's funds date stays separate. One pending 48-hour hold was moved to that 24-hour clock. Its amount, booking, and transfer reference were not changed. No transfer was sent. The completed booking was not reopened.
 
-Reminder schedules stay off until the production activation time is saved. Migration `0158_confirmation_and_payout_hold.sql` is applied. Pickup still continues immediately after the pickup photo.
+Migration `0158_confirmation_and_payout_hold.sql` is applied. One pending payout was adjusted. Pickup still continues immediately after the pickup photo. The application is production commit `7bb8c3174962a91c2b827b6f753eadeeb1f26f3c`, deployment `dpl_7T3BvE458FVrXisTpVWoaGG5hkdL`. Reminder schedules were activated at `2026-12-02T02:23:35.092Z`. No earlier reminder was queued.
 
 ## Pickup continues after the photo (2026-12-01)
 

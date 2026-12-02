@@ -796,8 +796,8 @@ test("the current production commit passes source and ancestry checks", { timeou
   const approved = loadApprovedRelease();
   const record = loadProductionRecord(policy);
   assert.ok(record, "production deployment could not be verified");
-  assert.equal(approved.sha, "06539e263c964ab54047451dc9ef03cbe876f1d7");
-  assert.equal(approved.deploymentId, "dpl_AXnVBkvjds7mi3CNuHVoiAYRCL4H");
+  assert.equal(approved.sha, "7bb8c3174962a91c2b827b6f753eadeeb1f26f3c");
+  assert.equal(approved.deploymentId, "dpl_7T3BvE458FVrXisTpVWoaGG5hkdL");
   assert.equal(record.sha, approved.sha);
   assert.equal(record.deploymentId, approved.deploymentId);
   const commit = readCommit(root, record.sha);
