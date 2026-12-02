@@ -10,7 +10,7 @@ The 30-minute unread reminder now includes those offer conversations. It still s
 
 The old message sender no longer tries to text a message alert, and it no longer marks that alert as sent. In-app alerts stay. Booking, payment, and payout texts are unchanged.
 
-Migration `0159_message_sms.sql` is applied. Message texts stay off until the new application is serving and the activation time is set. No earlier message text was queued.
+Migration `0159_message_sms.sql` is applied. The application is production commit `aa5a47fd34ebf48f1c9ca9c5fd53cf0103d5570b`, deployment `dpl_DAmcZXSzERyZUVAYYDxRS1vfSCDE`. Message texts were activated at `2026-12-02T15:17:51.697Z` (Dec 2, 2026, 10:17:51 AM EST). No earlier message text was queued. Pariz Evans's pending payout and Adeyemi's open request were not changed.
 
 ## Delivery confirmation and the 24-hour payout hold (2026-12-01)
 
