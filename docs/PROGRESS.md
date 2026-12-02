@@ -2,7 +2,7 @@
 
 ## Pickup continues after the photo (2026-12-01)
 
-A driver who saves the pickup photo continues to the drop-off. The customer does not have to approve the pickup, and there is no 10-minute wait. The pickup notice remains, without a deadline. The pickup photo stays visible. A problem report still pauses the booking and blocks capture and payout. Payment rules are unchanged. Migration `0157_pickup_continues.sql` is the change. Yvonne Dixon's completed booking was not changed.
+A driver who saves the pickup photo continues to the drop-off. The customer does not have to approve the pickup, and there is no 10-minute wait. The pickup notice remains, without a deadline. The pickup photo stays visible. A problem report still pauses the booking and blocks capture and payout. Payment rules are unchanged. Migration `0157_pickup_continues.sql` is applied. Yvonne Dixon's completed booking was not changed. The application is production commit `06539e263c964ab54047451dc9ef03cbe876f1d7`, deployment `dpl_AXnVBkvjds7mi3CNuHVoiAYRCL4H`.
 
 ## Pickup review deadlines (2026-12-01)
 
