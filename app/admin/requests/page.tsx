@@ -20,6 +20,7 @@ import { pricingMethods, services } from "@/lib/constants";
 import { IncludeTestData } from "@/components/admin/include-test-data";
 import { includeTestParam } from "@/lib/admin/test-lane";
 import { resolveTestLane } from "@/lib/admin/test-lane-server";
+import { OfferWaitPanel } from "@/components/admin/reminder-panels";
 import { requireAdmin } from "@/lib/auth/session";
 
 const statuses = [
@@ -73,6 +74,7 @@ async function Requests({ searchParams }: { searchParams: PageProps<"/admin/requ
     <main className="px-4 py-8">
       <p className="text-sm font-semibold tracking-wide text-brand uppercase">Admin</p>
       <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-ink">{title}</h1>
+      <OfferWaitPanel />
       {lane === "test" ? null : (
         <IncludeTestData
           include={lane === "all"}

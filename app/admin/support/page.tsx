@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { LoadingMain } from "@/components/loading-main";
+import { SupportAttentionPanel } from "@/components/admin/reminder-panels";
 import { requireAdmin } from "@/lib/auth/session";
 import { supportStatusLabel, supportTopicLabel } from "@/lib/support/ticket";
 import { createClient } from "@/lib/supabase/server";
@@ -55,6 +56,7 @@ async function SupportInbox({ searchParams }: { searchParams: PageProps<"/admin/
         {status ? <input type="hidden" name="status" value={status} /> : null}
         <button className="inline-flex min-h-12 items-center rounded-full bg-ink px-4 font-semibold text-white">Search</button>
       </form>
+      <SupportAttentionPanel />
       {error ? <p role="alert" className="mt-4 text-danger">Requests could not be loaded.</p> : null}
       {(data ?? []).length === 0 ? <p className="mt-6 text-base text-muted">No requests match.</p> : null}
       <ul className="mt-4 grid gap-2">
@@ -62,7 +64,7 @@ async function SupportInbox({ searchParams }: { searchParams: PageProps<"/admin/
           <li key={ticket.id}>
             <Link href={`/admin/support/${ticket.id}`} className="grid gap-1 rounded-3xl bg-paper-raised p-4 ring-1 ring-line sm:grid-cols-[1fr_auto]">
               <span className="font-semibold">{ticket.reference} · {ticket.first_name} {ticket.last_name}</span>
-              <span>{supportStatusLabel(ticket.status)}</span>
+              <span>{supportStatusLabel(ticket.status)}{ticket.status === "open" ? " · Needs a response" : ""}</span>
               <span className="text-muted">{supportTopicLabel(ticket.topic)} · {ticket.email}{ticket.is_test ? " · Test" : ""}</span>
             </Link>
           </li>

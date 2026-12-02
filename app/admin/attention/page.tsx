@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { LoadingMain } from "@/components/loading-main";
+import { DriverActionPanel } from "@/components/admin/reminder-panels";
 import { requireAdmin } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 
@@ -34,6 +35,7 @@ async function Attention() {
           </li>
         ))}
       </ul>
+      <DriverActionPanel />
     </main>
   );
 }

@@ -1,5 +1,15 @@
 # Pickuply progress
 
+## Pickup review deadlines (2026-12-01)
+
+A driver marking an item picked up now stores the pickup time and a 10-minute review deadline in the same update. The customer can approve immediately. If the customer does not respond, the existing review close moves the booking on after 10 minutes. An open problem report stops that close and alerts an admin. A review that is missing its deadline is restored from the recorded pickup time, then uses the same close. The card is not captured and no delivery is invented. Migration `0156_pickup_review_deadlines.sql` is the fix. The pickup-review check runs every five minutes with the existing notification job.
+
+## Reminder texts (2026-12-01)
+
+Offer follow-ups, scheduled driver acknowledgment, pickup reminders, unread booking messages, and support alerts use the existing booking-text outbox. They stay off until `reminder_schedules_enabled_at` is set, so older requests are not texted when this is deployed. Existing offer, driver-selected, and payment-confirmed texts are unchanged. ASAP acknowledgment texts are unchanged. Migration `0155_reminder_schedules.sql` is not applied. No text was sent and no booking was changed.
+
+
+
 ## Replacement prices and written approval (2026-12-01)
 
 An admin can replace an assigned driver at the same total or a lower total without a new checkout. The same total keeps the current card hold. A lower total updates the customer total, driver earnings, commission, and processing fee, and delivery capture charges only that new total. Stripe releases the unused part of the hold. A higher total requires written customer approval for that booking and that total. The approval is a customer message or a written confirmation with a screenshot, plus the admin's confirmation. Pickuply then tries to increase the existing hold. The driver is assigned only after Stripe authorizes the full revised amount. If the card cannot be increased, the original hold stays and the existing checkout link is used. Nothing is captured during replacement. The old driver conversation is archived and a new one opens for the replacement driver. Migration `0154_replacement_capture_and_approval.sql` is applied. No Stripe environment variable was added. Yvonne's booking was not changed, and no live authorization, capture, transfer, or text was sent. The application is production commit `30e2510602ea94e768f7ab0ea4b3817c1ed9f59f`, deployment `dpl_Av1maAF4qtACM4cvdFtT7y7Cd4Tt`.

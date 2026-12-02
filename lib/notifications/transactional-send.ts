@@ -7,6 +7,14 @@ import { sendEmail } from "@/lib/email";
 import { sendTransactionalSms } from "@/lib/sms";
 import { createServiceClient } from "@/lib/supabase/service";
 import {
+  planOfferReminders,
+  planPickupReminders,
+  planScheduledAck,
+  planSupportCase,
+  planUnreadReminder,
+  type SupportParty,
+} from "@/lib/notifications/reminders";
+import {
   deliverPlans,
   followupWindow,
   followupWindowStart,
@@ -134,6 +142,356 @@ async function marketplaceRemovalIds(supabase: ServiceClient, ids: string[]): Pr
     .eq("type", "removed_from_marketplace");
   if (error) return new Set();
   return new Set((data ?? []).map((row) => row.job_id as string));
+}
+
+function asNotice(person: Person, profileId: string, jobId: string | null, service: string, city: string | null): BookingNotice {
+  return {
+    id: profileId,
+    profileId,
+    jobId,
+    kind: "reminder",
+    role: person.role === "other" ? "customer" : person.role,
+    isTest: person.isTest,
+    jobIsTest: false,
+    online: person.online,
+    smsEnabled: person.smsEnabled,
+    optedOut: person.optedOut,
+    hasConsent: person.hasConsent,
+    phone: person.phone,
+    service,
+    city,
+    urgency: "",
+    priceCents: null,
+    earningsCents: null,
+    createdAt: new Date(0).toISOString(),
+    checkedAt: null,
+  };
+}
+
+function deliveryWindowPassed(preferred: string | null, pickupEnd: string | null, quoteExpires: string | null, now: Date): boolean {
+  if (pickupEnd && new Date(pickupEnd).getTime() <= now.getTime()) return true;
+  if (quoteExpires && new Date(quoteExpires).getTime() <= now.getTime()) return true;
+  if (preferred && /^\d{4}-\d{2}-\d{2}$/.test(preferred)) {
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(now);
+    return preferred < today;
+  }
+  return false;
+}
+
+async function loadReminderPlans(supabase: ServiceClient, settings: TransactionalSettings, now: Date): Promise<PlannedSms[]> {
+  const probe = await supabase.from("platform_settings").select("reminder_schedules_enabled_at").eq("id", 1).maybeSingle();
+  const enabledAt = probe.error ? null : ((probe.data?.reminder_schedules_enabled_at as string | null) ?? null);
+  if (!enabledAt) return [];
+  const plans: PlannedSms[] = [];
+  const open = await supabase
+    .from("jobs")
+    .select("id, status, is_test, preferred_date, scheduled_pickup_end, quote_expires_at, offer_reminders_paused_at, customer_id, service, pickup_area")
+    .eq("status", "open")
+    .eq("is_test", false)
+    .limit(40);
+  if (!open.error) {
+    const jobs = open.data ?? [];
+    const ids = jobs.map((row) => row.id as string);
+    const offers = ids.length
+      ? await supabase.from("job_offers").select("job_id, created_at, status, expires_at").in("job_id", ids).eq("status", "active")
+      : { data: [] };
+    const sent = ids.length
+      ? await supabase.from("transactional_sms").select("job_id, dedupe_key").in("job_id", ids).eq("kind", "offer_reminder")
+      : { data: [] };
+    const people = await loadPeople(supabase, jobs.map((row) => row.customer_id as string));
+    const firstOffer = new Map<string, string>();
+    const counts = new Map<string, number>();
+    for (const offer of offers.data ?? []) {
+      if (offer.expires_at && String(offer.expires_at) <= now.toISOString()) continue;
+      const id = offer.job_id as string;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+      const created = String(offer.created_at);
+      if (!firstOffer.has(id) || created < (firstOffer.get(id) as string)) firstOffer.set(id, created);
+    }
+    for (const row of jobs) {
+      const person = people.get(row.customer_id as string);
+      if (!person) continue;
+      const stages = (sent.data ?? [])
+        .filter((item) => item.job_id === row.id)
+        .map((item) => String(item.dedupe_key).split(":").pop() ?? "");
+      plans.push(
+        ...planOfferReminders(
+          {
+            jobId: row.id as string,
+            status: row.status as string,
+            paused: Boolean(row.offer_reminders_paused_at),
+            windowPassed: deliveryWindowPassed(
+              row.preferred_date as string | null,
+              row.scheduled_pickup_end as string | null,
+              row.quote_expires_at as string | null,
+              now,
+            ),
+            activeOfferCount: counts.get(row.id as string) ?? 0,
+            firstOfferAt: firstOffer.get(row.id as string) ?? null,
+            enabledAt,
+            sentStages: stages,
+            customer: asNotice(person, row.customer_id as string, row.id as string, row.service as string, cityFromArea(row.pickup_area as string | null)),
+          },
+          settings,
+          now,
+        ),
+      );
+    }
+  }
+
+  const assigned = await supabase
+    .from("jobs")
+    .select("id, service, pickup_area, preferred_date, is_test, status, assigned_driver_id, scheduled_pickup_start, created_at, offer_cents")
+    .eq("status", "assigned")
+    .eq("is_test", false)
+    .neq("preferred_date", "asap")
+    .in("payment_status", ["authorized", "paid"])
+    .limit(20);
+  if (!assigned.error && (assigned.data ?? []).length > 0) {
+    const rows = assigned.data ?? [];
+    const ids = rows.map((row) => row.id as string);
+    const events = await supabase.from("job_events").select("job_id, type, created_at").in("job_id", ids).in("type", ["payment_authorized", "driver_acknowledged"]);
+    const state = new Map<string, { authorizedAt: string | null; acknowledged: boolean }>();
+    for (const event of events.data ?? []) {
+      const current = state.get(event.job_id as string) ?? { authorizedAt: null, acknowledged: false };
+      if (event.type === "driver_acknowledged") current.acknowledged = true;
+      if (event.type === "payment_authorized" && (!current.authorizedAt || String(event.created_at) > current.authorizedAt)) {
+        current.authorizedAt = String(event.created_at);
+      }
+      state.set(event.job_id as string, current);
+    }
+    const drivers = await loadPeople(supabase, rows.map((row) => row.assigned_driver_id as string).filter(Boolean));
+    for (const row of rows) {
+      const event = state.get(row.id as string);
+      const person = row.assigned_driver_id ? drivers.get(row.assigned_driver_id as string) : undefined;
+      if (!event?.authorizedAt || !person) continue;
+      const timer: TimerJob = {
+        id: row.id as string,
+        isTest: false,
+        status: "assigned",
+        urgency: (row.preferred_date as string) ?? "",
+        service: row.service as string,
+        city: cityFromArea(row.pickup_area as string | null),
+        priceCents: row.offer_cents as number | null,
+        createdAt: row.created_at as string,
+        authorizedAt: event.authorizedAt,
+        acknowledged: event.acknowledged,
+        offerCount: 1,
+        driverId: row.assigned_driver_id as string,
+        driver: {
+          isTest: person.isTest,
+          online: person.online,
+          smsEnabled: person.smsEnabled,
+          optedOut: person.optedOut,
+          hasConsent: person.hasConsent,
+          phone: person.phone,
+        },
+      };
+      plans.push(...planScheduledAck(timer, settings, now, enabledAt));
+    }
+  }
+
+  const pickupHorizon = new Date(now.getTime() + 40 * 60_000).toISOString();
+  const pickups = await supabase
+    .from("jobs")
+    .select("id, service, pickup_area, assigned_driver_id, scheduled_pickup_start")
+    .eq("status", "assigned")
+    .eq("is_test", false)
+    .in("payment_status", ["authorized", "paid"])
+    .gte("scheduled_pickup_start", enabledAt)
+    .lte("scheduled_pickup_start", pickupHorizon)
+    .limit(20);
+  if (!pickups.error && (pickups.data ?? []).length > 0) {
+    const rows = pickups.data ?? [];
+    const ids = rows.map((row) => row.id as string);
+    const texts = await supabase
+      .from("transactional_sms")
+      .select("job_id, dedupe_key, kind")
+      .in("job_id", ids)
+      .in("kind", ["pickup_upcoming", "pickup_missed", "pickup_urgent", "admin_pickup_late"]);
+    const drivers = await loadPeople(supabase, rows.map((row) => row.assigned_driver_id as string).filter(Boolean));
+    for (const row of rows) {
+      const person = row.assigned_driver_id ? drivers.get(row.assigned_driver_id as string) : undefined;
+      if (!person || !row.scheduled_pickup_start) continue;
+      const sent = (texts.data ?? [])
+        .filter((item) => item.job_id === row.id)
+        .map((item) => (item.kind === "admin_pickup_late" ? "admin" : String(item.dedupe_key).split(":").pop() ?? ""));
+      plans.push(
+        ...planPickupReminders(
+          {
+            jobId: row.id as string,
+            status: "assigned",
+            isTest: person.isTest,
+            pickupAt: row.scheduled_pickup_start as string,
+            enabledAt,
+            sent,
+            driverId: row.assigned_driver_id as string,
+            driver: asNotice(person, row.assigned_driver_id as string, row.id as string, row.service as string, cityFromArea(row.pickup_area as string | null)),
+            settings,
+          },
+          now,
+        ),
+      );
+    }
+  }
+
+  const unreadCutoff = new Date(now.getTime() - 30 * 60_000).toISOString();
+  const messages = await supabase
+    .from("messages")
+    .select("id, thread_id, sender_id, created_at")
+    .gte("created_at", enabledAt)
+    .lte("created_at", unreadCutoff)
+    .order("created_at", { ascending: true })
+    .limit(60);
+  if (!messages.error && (messages.data ?? []).length > 0) {
+    const threadIds = [...new Set((messages.data ?? []).map((row) => row.thread_id as string))];
+    const threads = await supabase.from("message_threads").select("id, job_id, driver_id, requester_id, archived_at, kind").in("id", threadIds);
+    const reads = await supabase.from("message_reads").select("thread_id, profile_id, last_read_at").in("thread_id", threadIds);
+    const jobIds = [...new Set((threads.data ?? []).map((row) => row.job_id as string).filter(Boolean))];
+    const jobs = await loadJobs(supabase, jobIds);
+    const prior = jobIds.length
+      ? await supabase.from("transactional_sms").select("dedupe_key").in("job_id", jobIds).eq("kind", "unread_message")
+      : { data: [] };
+    const sentKeys = new Set((prior.data ?? []).map((row) => row.dedupe_key as string));
+    const people = await loadPeople(
+      supabase,
+      (threads.data ?? []).flatMap((row) => [row.driver_id as string, row.requester_id as string]).filter(Boolean),
+    );
+    for (const thread of threads.data ?? []) {
+      if (thread.archived_at || thread.kind !== "job" || !thread.job_id) continue;
+      const job = jobs.get(thread.job_id as string);
+      if (!job || job.is_test || job.status === "cancelled" || job.assigned_driver_id !== thread.driver_id) continue;
+      for (const recipientId of [thread.driver_id as string, thread.requester_id as string]) {
+        if (!recipientId) continue;
+        const read = (reads.data ?? []).find((row) => row.thread_id === thread.id && row.profile_id === recipientId);
+        const unread = (messages.data ?? []).filter((row) => {
+          if (row.thread_id !== thread.id || row.sender_id === recipientId) return false;
+          return !read?.last_read_at || String(row.created_at) > String(read.last_read_at);
+        });
+        if (unread.length === 0) continue;
+        const person = people.get(recipientId);
+        if (!person) continue;
+        const episode = unread[0];
+        const planned = planUnreadReminder(
+          {
+            threadId: thread.id as string,
+            jobId: job.id,
+            episodeId: episode.id as string,
+            archived: false,
+            currentParticipant: true,
+            enabledAt,
+            unreadAt: episode.created_at as string,
+            sent: sentKeys.has(`unread:${thread.id}:${recipientId}:${episode.id}`),
+            recipient: asNotice(person, recipientId, job.id, job.service, cityFromArea(job.pickup_area)),
+            settings,
+          },
+          now,
+        );
+        if (planned) plans.push(planned);
+      }
+    }
+  }
+
+  plans.push(...(await loadSupportPlans(supabase, settings, now, enabledAt)));
+  return plans;
+}
+
+async function loadSupportPlans(supabase: ServiceClient, settings: TransactionalSettings, now: Date, enabledAt: string): Promise<PlannedSms[]> {
+  const [help, tickets] = await Promise.all([
+    supabase.from("help_requests").select("id, case_number, profile_id, status, created_at").gte("updated_at", enabledAt).neq("status", "resolved").limit(20),
+    supabase.from("support_tickets").select("id, reference, first_name, profile_id, status, is_test, created_at").gte("updated_at", enabledAt).not("status", "in", "(resolved,closed)").eq("is_test", false).limit(20),
+  ]);
+  if (help.error && tickets.error) return [];
+  if ((help.data ?? []).length === 0 && (tickets.data ?? []).length === 0) return [];
+  const helpIds = (help.data ?? []).map((row) => row.id as string);
+  const ticketIds = (tickets.data ?? []).map((row) => row.id as string);
+  const profileIds = [
+    ...(help.data ?? []).map((row) => row.profile_id as string),
+    ...(tickets.data ?? []).map((row) => row.profile_id as string).filter(Boolean),
+  ];
+  const [helpMessages, ticketMessages, names, prior] = await Promise.all([
+    helpIds.length ? supabase.from("help_messages").select("id, request_id, sender_id, created_at").in("request_id", helpIds) : Promise.resolve({ data: [] }),
+    ticketIds.length ? supabase.from("support_ticket_messages").select("id, ticket_id, author_id, kind, created_at").in("ticket_id", ticketIds) : Promise.resolve({ data: [] }),
+    profileIds.length ? supabase.from("profiles").select("id, full_name, role, is_test").in("id", profileIds) : Promise.resolve({ data: [] }),
+    supabase.from("transactional_sms").select("dedupe_key").in("kind", ["support_new", "support_reply", "support_admin_reply", "support_wait"]).gte("created_at", enabledAt).limit(300),
+  ]);
+  const sentKeys = (prior.data ?? []).map((row) => row.dedupe_key as string);
+  const nameOf = new Map((names.data ?? []).map((row) => [row.id as string, String(row.full_name ?? "").split(" ")[0] || "A customer"]));
+  const roleOfProfile = new Map((names.data ?? []).map((row) => [row.id as string, row.role as string]));
+  const testOf = new Map((names.data ?? []).map((row) => [row.id as string, Boolean(row.is_test)]));
+  const ownerIds = [
+    ...(help.data ?? []).map((row) => row.profile_id as string),
+    ...(tickets.data ?? []).map((row) => row.profile_id as string).filter(Boolean),
+  ];
+  const people = await loadPeople(supabase, ownerIds);
+  const plans: PlannedSms[] = [];
+  for (const row of help.data ?? []) {
+    const owner = people.get(row.profile_id as string);
+    const role = roleOfProfile.get(row.profile_id as string) === "driver" ? "driver" : "customer";
+    const events = [
+      { id: "opened", at: String(row.created_at), party: role as SupportParty, firstName: nameOf.get(row.profile_id as string) ?? "A customer" },
+      ...(helpMessages.data ?? [])
+        .filter((message) => message.request_id === row.id)
+        .map((message) => ({
+          id: message.id as string,
+          at: String(message.created_at),
+          party: (roleOfProfile.get(message.sender_id as string) === "admin" ? "admin" : role) as SupportParty,
+          firstName: nameOf.get(message.sender_id as string) ?? nameOf.get(row.profile_id as string) ?? "A customer",
+        })),
+    ];
+    plans.push(
+      ...planSupportCase(
+        {
+          id: row.id as string,
+          label: row.case_number as string,
+          linkPath: `/admin/help/${row.id}`,
+          isTest: testOf.get(row.profile_id as string) ?? false,
+          status: row.status as string,
+          enabledAt,
+          owner: owner ? asNotice(owner, row.profile_id as string, null, "delivery", null) : null,
+          ownerRole: role,
+          events,
+          sentKeys,
+          settings,
+        },
+        now,
+      ),
+    );
+  }
+  for (const row of tickets.data ?? []) {
+    const owner = row.profile_id ? people.get(row.profile_id as string) : undefined;
+    const role = roleOfProfile.get(row.profile_id as string) === "driver" ? "driver" : "customer";
+    const events = [
+      { id: "opened", at: String(row.created_at), party: "customer" as const, firstName: (row.first_name as string) || "A customer" },
+      ...(ticketMessages.data ?? [])
+        .filter((message) => message.ticket_id === row.id && message.kind !== "internal")
+        .map((message) => ({
+          id: message.id as string,
+          at: String(message.created_at),
+          party: (message.kind === "admin" ? "admin" : "customer") as SupportParty,
+          firstName: message.kind === "admin" ? "Admin" : ((row.first_name as string) || "A customer"),
+        })),
+    ];
+    plans.push(
+      ...planSupportCase(
+        {
+          id: row.id as string,
+          label: row.reference as string,
+          linkPath: `/admin/support/${row.id}`,
+          isTest: Boolean(row.is_test),
+          status: row.status as string,
+          enabledAt,
+          owner: owner ? asNotice(owner, row.profile_id as string, null, "delivery", null) : null,
+          ownerRole: role,
+          events,
+          sentKeys,
+          settings,
+        },
+        now,
+      ),
+    );
+  }
+  return plans;
 }
 
 function toNotice(
@@ -345,6 +703,11 @@ function createIo(supabase: ServiceClient): TransactionalIo {
         const admin = planAdminAck(timer, current, now);
         if (reminder) plans.push(reminder);
         if (admin) plans.push(admin);
+      }
+      try {
+        plans.push(...(await loadReminderPlans(supabase, current, now)));
+      } catch {
+        console.error(JSON.stringify({ scope: "sms_drain", reason: "reminders_unavailable" }));
       }
       return plans;
     },

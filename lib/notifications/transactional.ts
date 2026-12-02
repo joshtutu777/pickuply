@@ -574,10 +574,20 @@ export function transactionalRank(kind: string): number {
       return 3;
     case "ack_reminder":
     case "admin_no_ack":
+    case "pickup_missed":
+    case "pickup_urgent":
+    case "admin_pickup_late":
       return 4;
+    case "support_new":
+    case "support_reply":
+    case "support_admin_reply":
+    case "support_wait":
+      return 3;
     case "new_job":
     case "admin_followup":
       return 8;
+    case "offer_reminder":
+      return 9;
     default:
       return 5;
   }

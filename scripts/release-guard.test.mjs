@@ -21,6 +21,8 @@ import {
   readReplacementEditsApplied,
   readHigherPriceApplied,
   readReplacementCaptureApplied,
+  readReminderSchedulesApplied,
+  readPickupReviewApplied,
   readTransactionalSmsApplied,
   loadProductionRecord,
   productionDeploymentsFromApi,
@@ -35,6 +37,8 @@ import {
   reviewedReplacementEditsMigration,
   reviewedHigherPriceMigration,
   reviewedReplacementCaptureMigration,
+  reviewedReminderSchedulesMigration,
+  reviewedPickupReviewMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -55,6 +59,8 @@ function assertReleaseBlock(result, baseline, release, options) {
   const replacementEditsApplied = options?.replacementEditsApplied === true;
   const higherPriceApplied = options?.higherPriceApplied === true;
   const replacementCaptureApplied = options?.replacementCaptureApplied === true;
+  const reminderSchedulesApplied = options?.reminderSchedulesApplied === true;
+  const pickupReviewApplied = options?.pickupReviewApplied === true;
   const other = result.failures.filter((failure) => !failure.startsWith("new migration files block the release:"));
   assert.deepEqual(other, []);
   const base = new Set(baseline.map((entry) => entry.path));
@@ -68,7 +74,9 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedInboundSmsMigration || inboundSmsApplied !== true)
     .filter((path) => path !== reviewedReplacementEditsMigration || replacementEditsApplied !== true)
     .filter((path) => path !== reviewedHigherPriceMigration || higherPriceApplied !== true)
-    .filter((path) => path !== reviewedReplacementCaptureMigration || replacementCaptureApplied !== true);
+    .filter((path) => path !== reviewedReplacementCaptureMigration || replacementCaptureApplied !== true)
+    .filter((path) => path !== reviewedReminderSchedulesMigration || reminderSchedulesApplied !== true)
+    .filter((path) => path !== reviewedPickupReviewMigration || pickupReviewApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -401,6 +409,63 @@ test("E5 only the reviewed replacement-capture migration can pass, and only afte
   assert.equal(extra.failures.some((failure) => failure.includes("0154_replacement_capture_and_approval.sql")), false);
 });
 
+test("E6 only the reviewed reminder-schedule migration can pass, and only after it is applied", () => {
+  const commit = readCommit(root, "30e2510602ea94e768f7ab0ea4b3817c1ed9f59f");
+  const reviewed = { path: reviewedReminderSchedulesMigration, oid: "reviewed" };
+  const blocked = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      reminderSchedulesApplied: false,
+    }),
+  );
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.failures.some((failure) => failure.includes("0155_reminder_schedules.sql")));
+
+  const allowed = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      reminderSchedulesApplied: true,
+    }),
+  );
+  assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
+
+  const extra = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed, { path: "supabase/migrations/0199_new.sql", oid: "abc" }],
+      reminderSchedulesApplied: true,
+    }),
+  );
+  assert.equal(extra.ok, false);
+  assert.ok(extra.failures.some((failure) => failure.includes("0199_new.sql")));
+  assert.equal(extra.failures.some((failure) => failure.includes("0155_reminder_schedules.sql")), false);
+});
+
+test("E7 only the reviewed pickup-review migration can pass, and only after it is applied", () => {
+  const commit = readCommit(root, "30e2510602ea94e768f7ab0ea4b3817c1ed9f59f");
+  const reviewed = { path: reviewedPickupReviewMigration, oid: "reviewed" };
+  const blocked = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      pickupReviewApplied: false,
+    }),
+  );
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.failures.some((failure) => failure.includes("0156_pickup_review_deadlines.sql")));
+
+  const allowed = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      pickupReviewApplied: true,
+    }),
+  );
+  assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
+});
+
 test("F a missing required route is refused", () => {
   const commit = readCommit(root, "HEAD");
   const result = evaluateRelease(
@@ -703,6 +768,8 @@ test("the current production commit passes source and ancestry checks", { timeou
   const replacementEditsApplied = await readReplacementEditsApplied(env);
   const higherPriceApplied = await readHigherPriceApplied(env);
   const replacementCaptureApplied = await readReplacementCaptureApplied(env);
+  const reminderSchedulesApplied = await readReminderSchedulesApplied(env);
+  const pickupReviewApplied = await readPickupReviewApplied(env);
   const gates = {
     landingLoadApplied,
     transactionalSmsApplied,
@@ -712,6 +779,8 @@ test("the current production commit passes source and ancestry checks", { timeou
     replacementEditsApplied,
     higherPriceApplied,
     replacementCaptureApplied,
+    reminderSchedulesApplied,
+    pickupReviewApplied,
   };
   const future = evaluateRelease(releaseOf(head.sha, { ...release, previousApproved: approved, ...gates }));
   assertReleaseBlock(future, commit.migrations, head.migrations, gates);

@@ -1,0 +1,360 @@
+import { quietWindow } from "@/lib/communications/sms";
+import { transactionalPhone } from "@/lib/phone";
+import {
+  planAdminAck,
+  planAckReminder,
+  type BookingNotice,
+  type PlannedSms,
+  type TimerJob,
+  type TransactionalSettings,
+} from "@/lib/notifications/transactional";
+
+export const offerReminderStages = [
+  { id: "30m", minutes: 30, body: "Pickuply: You have driver offers waiting for your delivery request. Review and select a driver at " },
+  { id: "2h", minutes: 120, body: "Pickuply: Drivers have responded to your request. Review their offers and book your delivery at " },
+  { id: "12h", minutes: 720, body: "Pickuply: Still need your delivery? You have driver offers waiting. Review them at " },
+  { id: "24h", minutes: 1440, body: "Pickuply: Your delivery request still has active driver offers. If you need assistance, book at " },
+] as const;
+
+export type OfferReminderJob = {
+  jobId: string;
+  status: string;
+  paused: boolean;
+  windowPassed: boolean;
+  activeOfferCount: number;
+  firstOfferAt: string | null;
+  enabledAt: string | null;
+  sentStages: string[];
+  customer: BookingNotice;
+};
+
+export type PickupReminderJob = {
+  jobId: string;
+  status: string;
+  isTest: boolean;
+  pickupAt: string | null;
+  enabledAt: string | null;
+  sent: string[];
+  driverId: string | null;
+  driver: BookingNotice | null;
+  settings: TransactionalSettings;
+};
+
+export type UnreadReminder = {
+  threadId: string;
+  jobId: string;
+  episodeId: string;
+  archived: boolean;
+  currentParticipant: boolean;
+  enabledAt: string | null;
+  unreadAt: string | null;
+  sent: boolean;
+  recipient: BookingNotice;
+  settings: TransactionalSettings;
+};
+
+export type SupportParty = "customer" | "driver" | "admin" | "other";
+
+export type SupportEvent = {
+  id: string;
+  at: string;
+  party: SupportParty;
+  firstName: string;
+};
+
+export type SupportCase = {
+  id: string;
+  label: string;
+  linkPath: string;
+  isTest: boolean;
+  status: string;
+  enabledAt: string | null;
+  owner: BookingNotice | null;
+  ownerRole: "customer" | "driver";
+  events: SupportEvent[];
+  sentKeys: string[];
+  settings: TransactionalSettings;
+};
+
+function accountLink(site: string, path: string): string {
+  return `${site.replace(/\/$/, "")}${path}`;
+}
+
+function queued(plan: Omit<PlannedSms, "status" | "reason" | "phone"> & { phone: string | null }): PlannedSms {
+  return { ...plan, phone: plan.phone, status: "queued", reason: null };
+}
+
+function skipped(plan: Omit<PlannedSms, "status" | "reason" | "phone">, reason: string): PlannedSms {
+  return { ...plan, phone: null, status: "skipped", reason };
+}
+
+function startedAfter(at: string | null, enabledAt: string | null): boolean {
+  return Boolean(enabledAt && at && at >= enabledAt);
+}
+
+function safeName(value: string): string {
+  const name = value.replace(/[^A-Za-z .'-]/g, "").trim().slice(0, 40);
+  return name || "A customer";
+}
+
+/** One follow-up at a time. Earlier overdue stages are recorded as skipped so they do not all send at 8 AM. */
+export function planOfferReminders(job: OfferReminderJob, settings: TransactionalSettings, now: Date): PlannedSms[] {
+  if (!startedAfter(job.firstOfferAt, job.enabledAt)) return [];
+  if (job.paused || job.status !== "open" || job.windowPassed || job.activeOfferCount < 1) return [];
+  if (job.customer.isTest || job.customer.jobIsTest) return [];
+  const sent = new Set(job.sentStages);
+  const due = offerReminderStages.filter((stage) => {
+    if (sent.has(stage.id)) return false;
+    return new Date(job.firstOfferAt as string).getTime() + stage.minutes * 60_000 <= now.getTime();
+  });
+  if (due.length === 0) return [];
+  if (!quietWindow(now).allowed) return [];
+  const href = accountLink(settings.site, "/account");
+  const latest = due[due.length - 1];
+  const plans = due.slice(0, -1).map((stage) =>
+    skipped(
+      {
+        dedupeKey: `offer-reminder:${job.jobId}:${stage.id}`,
+        sourceId: null,
+        profileId: job.customer.profileId,
+        jobId: job.jobId,
+        kind: "offer_reminder",
+        body: `${stage.body}${href}`,
+      },
+      "consolidated",
+    ),
+  );
+  const notice = { ...job.customer, kind: "offer_reminder", role: "customer" as const, customerId: job.customer.profileId };
+  const gated = gateCustomer(notice, settings, {
+    dedupeKey: `offer-reminder:${job.jobId}:${latest.id}`,
+    sourceId: null,
+    profileId: job.customer.profileId,
+    jobId: job.jobId,
+    kind: "offer_reminder",
+    body: `${latest.body}${href}`,
+  });
+  if (!gated) return [];
+  return [...plans, gated];
+}
+
+export function nextOfferReminder(firstOfferAt: string, sentStages: string[], now: Date): { id: string; at: string } | null {
+  const sent = new Set(sentStages);
+  const waiting = offerReminderStages.find((stage) => !sent.has(stage.id));
+  if (!waiting) return null;
+  const at = new Date(new Date(firstOfferAt).getTime() + waiting.minutes * 60_000);
+  if (at.getTime() <= now.getTime() && !quietWindow(now).allowed) {
+    return { id: waiting.id, at: quietWindow(now).sendAt.toISOString() };
+  }
+  return { id: waiting.id, at: at.toISOString() };
+}
+
+/** Scheduled bookings use the same 10- and 20-minute waits. ASAP keeps its existing texts. */
+export function planScheduledAck(job: TimerJob, settings: TransactionalSettings, now: Date, enabledAt: string | null): PlannedSms[] {
+  if (job.urgency === "asap" || !startedAfter(job.authorizedAt, enabledAt)) return [];
+  const plans: PlannedSms[] = [];
+  const driver = planAckReminder({ ...job, urgency: "asap" }, settings, now);
+  const admin = planAdminAck({ ...job, urgency: "asap" }, settings, now);
+  if (driver) {
+    plans.push({
+      ...driver,
+      kind: "ack_reminder",
+      body: `Pickuply: Your customer is waiting for your confirmation. Please acknowledge your booking at ${accountLink(settings.site, "/driver")}`,
+    });
+  }
+  if (admin) {
+    plans.push({
+      ...admin,
+      body: `Pickuply: A confirmed booking has not been acknowledged by the assigned driver after 20 minutes. Please review the booking in Admin. ${accountLink(settings.site, `/admin/requests/${job.id}`)}`,
+    });
+  }
+  return plans;
+}
+
+export function planPickupReminders(job: PickupReminderJob, now: Date): PlannedSms[] {
+  if (!job.pickupAt || !startedAfter(job.pickupAt, job.enabledAt)) return [];
+  if (job.isTest || job.status !== "assigned" || !job.driverId || !job.driver) return [];
+  const pickup = new Date(job.pickupAt).getTime();
+  const sent = new Set(job.sent);
+  const stages = [
+    { id: "upcoming", at: pickup - 30 * 60_000, kind: "pickup_upcoming", body: `Pickuply: Your scheduled pickup is approaching. Please prepare for your delivery and update your status at ${accountLink(job.settings.site, "/driver")}` },
+    { id: "missed", at: pickup, kind: "pickup_missed", body: `Pickuply: Your scheduled pickup time has passed. Please contact your customer and update your delivery status at ${accountLink(job.settings.site, "/driver")}` },
+    { id: "urgent", at: pickup + 15 * 60_000, kind: "pickup_urgent", body: `Pickuply: Your customer is waiting and your pickup is overdue. Please update your status immediately at ${accountLink(job.settings.site, "/driver")}` },
+  ].filter((stage) => stage.at <= now.getTime() && !sent.has(stage.id));
+  if (stages.length === 0) return [];
+  const latest = stages[stages.length - 1];
+  const plans: PlannedSms[] = stages.slice(0, -1).map((stage) =>
+    skipped(
+      {
+        dedupeKey: `pickup:${job.jobId}:${job.driverId}:${stage.id}`,
+        sourceId: null,
+        profileId: job.driverId,
+        jobId: job.jobId,
+        kind: stage.kind,
+        body: stage.body,
+      },
+      "consolidated",
+    ),
+  );
+  const driver = gateDriver(job.driver, job.settings, {
+    dedupeKey: `pickup:${job.jobId}:${job.driverId}:${latest.id}`,
+    sourceId: null,
+    profileId: job.driverId,
+    jobId: job.jobId,
+    kind: latest.kind,
+    body: latest.body,
+  });
+  if (!driver) return [];
+  plans.push(driver);
+  const adminPhone = transactionalPhone(job.settings.adminPhone);
+  if (latest.id !== "upcoming" && !sent.has("admin") && adminPhone && job.settings.platformSms) {
+    plans.push(
+      queued({
+        dedupeKey: `admin:pickup-late:${job.jobId}`,
+        sourceId: null,
+        profileId: null,
+        jobId: job.jobId,
+        kind: "admin_pickup_late",
+        phone: adminPhone,
+        body: `Pickuply: An assigned driver has missed the scheduled pickup time. Please review the booking in Late Pickups. ${accountLink(job.settings.site, "/admin/attention")}`,
+      }),
+    );
+  }
+  return plans;
+}
+
+export function planUnreadReminder(input: UnreadReminder, now: Date): PlannedSms | null {
+  if (!input.unreadAt || !startedAfter(input.unreadAt, input.enabledAt) || input.sent || input.archived || !input.currentParticipant) {
+    return null;
+  }
+  if (new Date(input.unreadAt).getTime() + 30 * 60_000 > now.getTime()) return null;
+  const path = input.recipient.role === "driver" ? "/driver" : "/account";
+  const body =
+    input.recipient.role === "driver"
+      ? `Pickuply: Your customer sent you a message about your delivery. Please read and respond at ${accountLink(input.settings.site, path)}`
+      : `Pickuply: Your driver sent you a message about your delivery. Please read and respond at ${accountLink(input.settings.site, path)}`;
+  const gate = input.recipient.role === "driver" ? gateDriver : gateCustomer;
+  return gate(input.recipient, input.settings, {
+    dedupeKey: `unread:${input.threadId}:${input.recipient.profileId}:${input.episodeId}`,
+    sourceId: null,
+    profileId: input.recipient.profileId,
+    jobId: input.jobId,
+    kind: "unread_message",
+    body,
+  });
+}
+
+export function planSupportCase(support: SupportCase, now: Date): PlannedSms[] {
+  if (support.isTest || !support.enabledAt) return [];
+  if (support.status === "resolved" || support.status === "closed") return [];
+  const sent = new Set(support.sentKeys);
+  const plans: PlannedSms[] = [];
+  const link = accountLink(support.settings.site, support.linkPath);
+  const fresh = support.events.filter((event) => event.at >= (support.enabledAt as string));
+  for (const event of fresh) {
+    if (event.party === "admin") {
+      const key = `support:admin:${support.id}:${event.id}`;
+      if (sent.has(key) || !support.owner) continue;
+      const path = support.ownerRole === "driver" ? "/driver" : "/account";
+      const owner = { ...support.owner, role: support.ownerRole, customerId: support.ownerRole === "customer" ? support.owner.profileId : null };
+      const reply = (support.ownerRole === "driver" ? gateDriver : gateCustomer)(
+        owner,
+        support.settings,
+        {
+          dedupeKey: key,
+          sourceId: null,
+          profileId: support.owner.profileId,
+          jobId: null,
+          kind: "support_admin_reply",
+          body: `Pickuply Support: We have responded to your support request. View our response at ${accountLink(support.settings.site, path)}`,
+        },
+      );
+      if (reply) plans.push(reply);
+      continue;
+    }
+    const key = event.party === "other" ? "" : `support:${event.id === "opened" ? "new" : "reply"}:${support.id}:${event.id}`;
+    if (!key || sent.has(key)) continue;
+    const name = safeName(event.firstName);
+    const body =
+      event.id === "opened"
+        ? `Pickuply: A new support case #${support.label} has been submitted by ${name}. Please review and respond in the admin dashboard. ${link}`
+        : `Pickuply: ${name} replied to support case #${support.label}. Please review the latest message in Admin. ${link}`;
+    const admin = adminText(support.settings, {
+      dedupeKey: key,
+      sourceId: null,
+      profileId: null,
+      jobId: null,
+      kind: event.id === "opened" ? "support_new" : "support_reply",
+      body,
+    });
+    if (admin) plans.push(admin);
+  }
+  const attention = [...fresh].reverse().find((event) => event.party !== "admin");
+  const answered = fresh.some((event) => event.party === "admin" && attention && event.at >= attention.at);
+  if (attention && !answered) {
+    const waits = [
+      { id: "30m", minutes: 30, body: `Pickuply: Support case #${support.label} has been awaiting an administrator response for 30 minutes. Please review. ${link}` },
+      { id: "2h", minutes: 120, body: `Pickuply: Support case #${support.label} remains unanswered after 2 hours. Please review and respond. ${link}` },
+    ].filter((stage) => new Date(attention.at).getTime() + stage.minutes * 60_000 <= now.getTime());
+    const pending = waits.filter((stage) => !sent.has(`support:wait:${stage.id}:${support.id}:${attention.at}`));
+    const latest = pending[pending.length - 1];
+    for (const stage of pending.slice(0, -1)) {
+      plans.push(
+        skipped(
+          {
+            dedupeKey: `support:wait:${stage.id}:${support.id}:${attention.at}`,
+            sourceId: null,
+            profileId: null,
+            jobId: null,
+            kind: "support_wait",
+            body: stage.body,
+          },
+          "consolidated",
+        ),
+      );
+    }
+    if (latest) {
+      const admin = adminText(support.settings, {
+        dedupeKey: `support:wait:${latest.id}:${support.id}:${attention.at}`,
+        sourceId: null,
+        profileId: null,
+        jobId: null,
+        kind: "support_wait",
+        body: latest.body,
+      });
+      if (admin) plans.push(admin);
+    }
+  }
+  return plans;
+}
+
+function gateCustomer(
+  notice: BookingNotice,
+  settings: TransactionalSettings,
+  base: Omit<PlannedSms, "status" | "reason" | "phone">,
+): PlannedSms | null {
+  if (notice.isTest || notice.jobIsTest || notice.optedOut || !notice.hasConsent) return null;
+  const phone = transactionalPhone(notice.phone);
+  if (!settings.platformSms || !phone) return null;
+  return queued({ ...base, phone });
+}
+
+function gateDriver(
+  notice: BookingNotice,
+  settings: TransactionalSettings,
+  base: Omit<PlannedSms, "status" | "reason" | "phone">,
+): PlannedSms | null {
+  if (notice.isTest || notice.jobIsTest || notice.optedOut || !notice.hasConsent || !notice.smsEnabled) return null;
+  if (settings.pilotOnly && !settings.pilotProfileIds.includes(notice.profileId)) return null;
+  const phone = transactionalPhone(notice.phone);
+  if (!settings.platformSms || !phone) return null;
+  return queued({ ...base, phone });
+}
+
+function adminText(
+  settings: TransactionalSettings,
+  base: Omit<PlannedSms, "status" | "reason" | "phone">,
+): PlannedSms | null {
+  const phone = transactionalPhone(settings.adminPhone);
+  if (!settings.platformSms || !phone) return null;
+  return queued({ ...base, phone });
+}

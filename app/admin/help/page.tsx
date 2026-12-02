@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { LoadingMain } from "@/components/loading-main";
+import { HelpAttentionPanel } from "@/components/admin/reminder-panels";
 import { requireAdmin } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,6 +28,7 @@ async function Queue() {
   return (
     <main className="px-4 py-8">
       <h1 className="font-display text-4xl font-semibold tracking-tight text-ink">Help</h1>
+      <HelpAttentionPanel />
       <ul className="mt-6 space-y-3">
         {(data ?? []).map((request) => (
           <li key={request.id}>
