@@ -1,5 +1,17 @@
 # Pickuply progress
 
+## Message texts (2026-12-02)
+
+A customer message now texts the driver, and a driver message now texts the customer, through the same outbox as booking texts. The first text in a conversation goes out immediately. Another text to the same person in that conversation waits five minutes, and a suppressed text does not move that window. The message itself is saved even if the text cannot be sent. The text does not include the message, a phone number, or an address.
+
+This also covers a conversation with a driver who has an active offer before anyone is booked. An archived conversation, a withdrawn or expired offer, a cancelled request, and a driver who was replaced do not send a text. Each driver only hears about that driver's own conversation.
+
+The 30-minute unread reminder now includes those offer conversations. It still sends once per unread stretch, waits from 9 PM to 8 AM Eastern, and checks the conversation again before it sends. The immediate text does not wait for those quiet hours. Messages saved before this release are not texted and are not reminded.
+
+The old message sender no longer tries to text a message alert, and it no longer marks that alert as sent. In-app alerts stay. Booking, payment, and payout texts are unchanged.
+
+Migration `0159_message_sms.sql` is applied. Message texts stay off until the new application is serving and the activation time is set. No earlier message text was queued.
+
 ## Delivery confirmation and the 24-hour payout hold (2026-12-01)
 
 A delivery waiting for the customer now appears at the top of the customer home and at the top of that booking. The customer sees the driver, the request, the delivery time, the drop-off photo, Confirm Delivery, and Report an Issue. Confirming still uses the existing confirmation and capture path. A second click does not confirm again or capture again. Opening the text link does not confirm or capture.

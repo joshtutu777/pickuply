@@ -6,9 +6,11 @@ import {
   confirmationReminderStages,
 } from "@/lib/jobs/delivery-confirmation";
 import { transactionalPhone } from "@/lib/phone";
+import { unreadReminderBody } from "@/lib/notifications/message-sms";
 import {
   planAdminAck,
   planAckReminder,
+  planRecipientText,
   type BookingNotice,
   type PlannedSms,
   type TimerJob,
@@ -55,6 +57,8 @@ export type UnreadReminder = {
   enabledAt: string | null;
   unreadAt: string | null;
   sent: boolean;
+  /** False for a conversation that is still an offer, before a driver is assigned. */
+  booked?: boolean;
   recipient: BookingNotice;
   settings: TransactionalSettings;
 };
@@ -297,19 +301,14 @@ export function planUnreadReminder(input: UnreadReminder, now: Date): PlannedSms
     return null;
   }
   if (new Date(input.unreadAt).getTime() + 30 * 60_000 > now.getTime()) return null;
-  const path = input.recipient.role === "driver" ? "/driver" : "/account";
-  const body =
-    input.recipient.role === "driver"
-      ? `Pickuply: Your customer sent you a message about your delivery. Please read and respond at ${accountLink(input.settings.site, path)}`
-      : `Pickuply: Your driver sent you a message about your delivery. Please read and respond at ${accountLink(input.settings.site, path)}`;
-  const gate = input.recipient.role === "driver" ? gateDriver : gateCustomer;
-  return gate(input.recipient, input.settings, {
+  if (!quietWindow(now).allowed) return null;
+  return planRecipientText(input.recipient, input.settings, {
     dedupeKey: `unread:${input.threadId}:${input.recipient.profileId}:${input.episodeId}`,
     sourceId: null,
     profileId: input.recipient.profileId,
     jobId: input.jobId,
     kind: "unread_message",
-    body,
+    body: unreadReminderBody(input.recipient.role, input.settings.site, input.booked !== false),
   });
 }
 

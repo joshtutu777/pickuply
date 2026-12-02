@@ -114,6 +114,8 @@ export type TransactionalIo = {
   jobOpen?(jobId: string): Promise<boolean>;
   /** True when this person has replied STOP and has not replied START. */
   optedOut?(profileId: string): Promise<boolean>;
+  /** A reason to skip a claimed text. A thrown error leaves the row queued. */
+  beforeSend?(plan: PlannedSms): Promise<string | null>;
   /** When the last new-job text was submitted. Used to keep the carrier pace across passes. */
   lastBulkSentAt?(): Promise<number | null>;
   noteBulkSent?(at: number): Promise<void>;
@@ -223,6 +225,15 @@ function queued(plan: Omit<PlannedSms, "status" | "reason" | "phone"> & { phone:
 
 function skipped(plan: Omit<PlannedSms, "status" | "reason">, reason: string): PlannedSms {
   return { ...plan, phone: plan.phone, status: "skipped", reason };
+}
+
+/** Consent, opt-out, preference, and phone rules shared with booking texts. */
+export function planRecipientText(
+  notice: BookingNotice,
+  settings: TransactionalSettings,
+  base: Omit<PlannedSms, "status" | "reason" | "phone">,
+): PlannedSms {
+  return personGate(notice, settings, base);
 }
 
 function personGate(
@@ -604,15 +615,33 @@ export function smsRetryDecision(outcome: SmsOutcome, attempt: number): "accept"
 }
 
 async function deliver(io: TransactionalIo, plan: PlannedSms, counts: { sent: number; skipped: number; failed: number }) {
-  if (!plan.alreadyClaimed) {
+  let current = plan;
+  if (current.status === "queued" && io.beforeSend) {
+    try {
+      const reason = await io.beforeSend(current);
+      if (reason) current = { ...current, status: "skipped", reason };
+    } catch {
+      if (current.alreadyClaimed) {
+        await io.mark(current.dedupeKey, "retry", null, "recheck_unavailable").catch(() => undefined);
+        counts.failed += 1;
+      }
+      return;
+    }
+  }
+  if (!current.alreadyClaimed) {
     let claimed = false;
     try {
-      claimed = await io.claim(plan);
+      claimed = await io.claim(current);
     } catch {
       return;
     }
     if (!claimed) return;
+  } else if (current.status === "skipped") {
+    await io.mark(current.dedupeKey, "skipped", null, current.reason).catch(() => undefined);
+    counts.skipped += 1;
+    return;
   }
+  plan = current;
   if (plan.status === "skipped") {
     if (plan.email && (plan.reason === "no_consent" || plan.reason === "opted_out")) {
       await io.sendEmail?.(plan).catch(() => false);

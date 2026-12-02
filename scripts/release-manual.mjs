@@ -25,6 +25,7 @@ import {
   readPickupReviewApplied,
   readPickupContinueApplied,
   readConfirmationPayoutApplied,
+  readMessageSmsApplied,
   readQuoteOfferApplied,
   readTransactionalSmsApplied,
   git,
@@ -223,7 +224,7 @@ function fetchMainTip(cwd) {
   return git(cwd, ["rev-parse", "origin/main"]).trim();
 }
 
-function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied) {
+function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied) {
   if (!approved?.sha) return ["production migration history could not be read"];
   const baseline = readCommit(cwd, approved.sha);
   const head = readCommit(cwd, "HEAD");
@@ -241,10 +242,11 @@ function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsAp
     pickupReviewApplied,
     pickupContinueApplied,
     confirmationPayoutApplied,
+    messageSmsApplied,
   });
 }
 
-function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied) {
+function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied) {
   const head = git(cwd, ["rev-parse", "HEAD"]).trim();
   const branch = git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
   const status = git(cwd, ["status", "--porcelain"]);
@@ -277,6 +279,7 @@ function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadAppl
       pickupReviewApplied,
       pickupContinueApplied,
       confirmationPayoutApplied,
+      messageSmsApplied,
     ),
     migrationsApproved: process.env.RELEASE_MIGRATIONS === "approved",
     checksPassed: true,
@@ -445,7 +448,8 @@ async function main() {
   const pickupReviewApplied = await readPickupReviewApplied(env);
   const pickupContinueApplied = await readPickupContinueApplied(env);
   const confirmationPayoutApplied = await readConfirmationPayoutApplied(env);
-  let input = releaseInput(cwd, policy, mainTip, mainTip, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied);
+  const messageSmsApplied = await readMessageSmsApplied(env);
+  let input = releaseInput(cwd, policy, mainTip, mainTip, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied);
   const early = manualSourceFailures(input);
   if (early.length > 0) refuse(early, identityLine(input));
   const guard = runGuard(cwd);
@@ -473,6 +477,7 @@ async function main() {
     pickupReviewApplied,
     pickupContinueApplied,
     confirmationPayoutApplied,
+    messageSmsApplied,
   );
   const decision = evaluateManualRelease({ ...input, checksPassed: true });
   if (!decision.ok) refuse(decision.failures, identityLine(input));

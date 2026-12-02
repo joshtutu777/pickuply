@@ -25,6 +25,7 @@ import {
   readPickupReviewApplied,
   readPickupContinueApplied,
   readConfirmationPayoutApplied,
+  readMessageSmsApplied,
   readTransactionalSmsApplied,
   loadProductionRecord,
   productionDeploymentsFromApi,
@@ -43,6 +44,7 @@ import {
   reviewedPickupReviewMigration,
   reviewedPickupContinueMigration,
   reviewedConfirmationPayoutMigration,
+  reviewedMessageSmsMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -67,6 +69,7 @@ function assertReleaseBlock(result, baseline, release, options) {
   const pickupReviewApplied = options?.pickupReviewApplied === true;
   const pickupContinueApplied = options?.pickupContinueApplied === true;
   const confirmationPayoutApplied = options?.confirmationPayoutApplied === true;
+  const messageSmsApplied = options?.messageSmsApplied === true;
   const other = result.failures.filter((failure) => !failure.startsWith("new migration files block the release:"));
   assert.deepEqual(other, []);
   const base = new Set(baseline.map((entry) => entry.path));
@@ -84,7 +87,8 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedReminderSchedulesMigration || reminderSchedulesApplied !== true)
     .filter((path) => path !== reviewedPickupReviewMigration || pickupReviewApplied !== true)
     .filter((path) => path !== reviewedPickupContinueMigration || pickupContinueApplied !== true)
-    .filter((path) => path !== reviewedConfirmationPayoutMigration || confirmationPayoutApplied !== true);
+    .filter((path) => path !== reviewedConfirmationPayoutMigration || confirmationPayoutApplied !== true)
+    .filter((path) => path !== reviewedMessageSmsMigration || messageSmsApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -520,6 +524,29 @@ test("E9 only the reviewed confirmation payout migration can pass, and only afte
   assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
 });
 
+test("E10 only the reviewed message text migration can pass, and only after it is applied", () => {
+  const commit = readCommit(root, "30e2510602ea94e768f7ab0ea4b3817c1ed9f59f");
+  const reviewed = { path: reviewedMessageSmsMigration, oid: "reviewed" };
+  const blocked = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      messageSmsApplied: false,
+    }),
+  );
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.failures.some((failure) => failure.includes("0159_message_sms.sql")));
+
+  const allowed = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      messageSmsApplied: true,
+    }),
+  );
+  assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
+});
+
 test("F a missing required route is refused", () => {
   const commit = readCommit(root, "HEAD");
   const result = evaluateRelease(
@@ -826,6 +853,7 @@ test("the current production commit passes source and ancestry checks", { timeou
   const pickupReviewApplied = await readPickupReviewApplied(env);
   const pickupContinueApplied = await readPickupContinueApplied(env);
   const confirmationPayoutApplied = await readConfirmationPayoutApplied(env);
+  const messageSmsApplied = await readMessageSmsApplied(env);
   const gates = {
     landingLoadApplied,
     transactionalSmsApplied,
@@ -839,6 +867,7 @@ test("the current production commit passes source and ancestry checks", { timeou
     pickupReviewApplied,
     pickupContinueApplied,
     confirmationPayoutApplied,
+    messageSmsApplied,
   };
   const future = evaluateRelease(releaseOf(head.sha, { ...release, previousApproved: approved, ...gates }));
   assertReleaseBlock(future, commit.migrations, head.migrations, gates);

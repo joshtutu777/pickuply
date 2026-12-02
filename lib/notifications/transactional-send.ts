@@ -7,6 +7,14 @@ import { sendEmail } from "@/lib/email";
 import { sendTransactionalSms } from "@/lib/sms";
 import { createServiceClient } from "@/lib/supabase/service";
 import {
+  alertDispatchBlock,
+  messageConversationReason,
+  offerStateFor,
+  reminderDispatchBlock,
+  unreadEpisode,
+  type MessageOffer,
+} from "@/lib/notifications/message-sms";
+import {
   planDeliveryReminders,
   planOfferReminders,
   planPickupReminders,
@@ -337,59 +345,90 @@ async function loadReminderPlans(supabase: ServiceClient, settings: Transactiona
     }
   }
 
-  const unreadCutoff = new Date(now.getTime() - 30 * 60_000).toISOString();
-  const messages = await supabase
-    .from("messages")
-    .select("id, thread_id, sender_id, created_at")
-    .gte("created_at", enabledAt)
-    .lte("created_at", unreadCutoff)
-    .order("created_at", { ascending: true })
-    .limit(60);
-  if (!messages.error && (messages.data ?? []).length > 0) {
-    const threadIds = [...new Set((messages.data ?? []).map((row) => row.thread_id as string))];
-    const threads = await supabase.from("message_threads").select("id, job_id, driver_id, requester_id, archived_at, kind").in("id", threadIds);
-    const reads = await supabase.from("message_reads").select("thread_id, profile_id, last_read_at").in("thread_id", threadIds);
-    const jobIds = [...new Set((threads.data ?? []).map((row) => row.job_id as string).filter(Boolean))];
-    const jobs = await loadJobs(supabase, jobIds);
-    const prior = jobIds.length
-      ? await supabase.from("transactional_sms").select("dedupe_key").in("job_id", jobIds).eq("kind", "unread_message")
-      : { data: [] };
-    const sentKeys = new Set((prior.data ?? []).map((row) => row.dedupe_key as string));
-    const people = await loadPeople(
-      supabase,
-      (threads.data ?? []).flatMap((row) => [row.driver_id as string, row.requester_id as string]).filter(Boolean),
-    );
-    for (const thread of threads.data ?? []) {
-      if (thread.archived_at || thread.kind !== "job" || !thread.job_id) continue;
-      const job = jobs.get(thread.job_id as string);
-      if (!job || job.is_test || job.status === "cancelled" || job.assigned_driver_id !== thread.driver_id) continue;
-      for (const recipientId of [thread.driver_id as string, thread.requester_id as string]) {
-        if (!recipientId) continue;
-        const read = (reads.data ?? []).find((row) => row.thread_id === thread.id && row.profile_id === recipientId);
-        const unread = (messages.data ?? []).filter((row) => {
-          if (row.thread_id !== thread.id || row.sender_id === recipientId) return false;
-          return !read?.last_read_at || String(row.created_at) > String(read.last_read_at);
+  const marker = await supabase.from("platform_settings").select("message_sms_enabled_at").eq("id", 1).maybeSingle();
+  const messageEnabledAt = marker.error ? null : ((marker.data?.message_sms_enabled_at as string | null) ?? null);
+  if (messageEnabledAt) {
+    const unreadCutoff = new Date(now.getTime() - 30 * 60_000).toISOString();
+    const messages = await supabase
+      .from("messages")
+      .select("id, thread_id, sender_id, created_at")
+      .gte("created_at", messageEnabledAt)
+      .lte("created_at", unreadCutoff)
+      .order("created_at", { ascending: true })
+      .limit(60);
+    if (!messages.error && (messages.data ?? []).length > 0) {
+      const threadIds = [...new Set((messages.data ?? []).map((row) => row.thread_id as string))];
+      const threads = await supabase
+        .from("message_threads")
+        .select("id, job_id, driver_id, requester_id, archived_at, resolved_at, closes_at, kind")
+        .in("id", threadIds);
+      const reads = await supabase.from("message_reads").select("thread_id, profile_id, last_read_at").in("thread_id", threadIds);
+      const jobIds = [...new Set((threads.data ?? []).map((row) => row.job_id as string).filter(Boolean))];
+      const jobs = await loadJobs(supabase, jobIds);
+      const offerRows = jobIds.length
+        ? await supabase.from("job_offers").select("job_id, driver_id, status, expires_at").in("job_id", jobIds)
+        : { data: [] };
+      const prior = jobIds.length
+        ? await supabase.from("transactional_sms").select("dedupe_key").in("job_id", jobIds).eq("kind", "unread_message")
+        : { data: [] };
+      const sentKeys = new Set((prior.data ?? []).map((row) => row.dedupe_key as string));
+      const people = await loadPeople(
+        supabase,
+        (threads.data ?? []).flatMap((row) => [row.driver_id as string, row.requester_id as string]).filter(Boolean),
+      );
+      const knownOffers = new Set(["active", "chosen", "withdrawn", "expired", "declined"]);
+      for (const thread of threads.data ?? []) {
+        if (!thread.job_id || !thread.driver_id || thread.kind !== "job") continue;
+        const job = jobs.get(thread.job_id as string);
+        if (!job || job.is_test) continue;
+        const driverOffers = (offerRows.data ?? [])
+          .filter((offer) => offer.job_id === thread.job_id && offer.driver_id === thread.driver_id && knownOffers.has(String(offer.status)))
+          .map((offer) => ({ status: offer.status as MessageOffer["status"], expiresAt: (offer.expires_at as string | null) ?? null }));
+        const offer = offerStateFor(driverOffers, now);
+        const reason = messageConversationReason({
+          kind: String(thread.kind),
+          archived: Boolean(thread.archived_at),
+          closed: Boolean(thread.resolved_at) || Boolean(thread.closes_at && String(thread.closes_at) <= now.toISOString()),
+          jobStatus: job.status,
+          assignedDriverId: job.assigned_driver_id,
+          threadDriverId: thread.driver_id as string,
+          offerState: offer.state,
+          offerExpired: offer.expired,
         });
-        if (unread.length === 0) continue;
-        const person = people.get(recipientId);
-        if (!person) continue;
-        const episode = unread[0];
-        const planned = planUnreadReminder(
-          {
-            threadId: thread.id as string,
-            jobId: job.id,
-            episodeId: episode.id as string,
-            archived: false,
-            currentParticipant: true,
-            enabledAt,
-            unreadAt: episode.created_at as string,
-            sent: sentKeys.has(`unread:${thread.id}:${recipientId}:${episode.id}`),
-            recipient: asNotice(person, recipientId, job.id, job.service, cityFromArea(job.pickup_area)),
-            settings,
-          },
-          now,
-        );
-        if (planned) plans.push(planned);
+        if (reason) continue;
+        const booked = job.assigned_driver_id === thread.driver_id;
+        const threadMessages = (messages.data ?? [])
+          .filter((row) => row.thread_id === thread.id)
+          .map((row) => ({ id: row.id as string, senderId: row.sender_id as string, createdAt: String(row.created_at) }));
+        for (const recipientId of [thread.driver_id as string, thread.requester_id as string]) {
+          if (!recipientId) continue;
+          const person = people.get(recipientId);
+          if (!person) continue;
+          const read = (reads.data ?? []).find((row) => row.thread_id === thread.id && row.profile_id === recipientId);
+          const episode = unreadEpisode(threadMessages, recipientId, (read?.last_read_at as string | null) ?? null);
+          if (!episode) continue;
+          const planned = planUnreadReminder(
+            {
+              threadId: thread.id as string,
+              jobId: job.id,
+              episodeId: episode.id,
+              archived: false,
+              currentParticipant: true,
+              booked,
+              enabledAt: messageEnabledAt,
+              unreadAt: episode.at,
+              sent: sentKeys.has(`unread:${thread.id}:${recipientId}:${episode.id}`),
+              recipient: {
+                ...asNotice(person, recipientId, job.id, job.service, cityFromArea(job.pickup_area)),
+                customerId: thread.requester_id as string,
+                jobIsTest: job.is_test,
+              },
+              settings,
+            },
+            now,
+          );
+          if (planned) plans.push(planned);
+        }
       }
     }
   }
@@ -903,7 +942,76 @@ function createIo(supabase: ServiceClient): TransactionalIo {
         .limit(1);
       return Boolean(data?.[0]?.opted_out_at);
     },
+    async beforeSend(plan) {
+      if (plan.kind !== "message_alert" && plan.kind !== "unread_message") return null;
+      return directDispatchBlock(supabase, plan.dedupeKey, plan.kind);
+    },
   };
+}
+
+const offerStatuses = new Set(["active", "chosen", "withdrawn", "expired", "declined"]);
+
+async function directDispatchBlock(supabase: ServiceClient, key: string, kind: string): Promise<string | null> {
+  const parts = key.split(":");
+  if (parts.length !== 4) return "conversation_inactive";
+  const threadId = parts[1];
+  const profileId = parts[2];
+  const episodeId = parts[3];
+  const { data: thread, error } = await supabase
+    .from("message_threads")
+    .select("id, job_id, driver_id, requester_id, archived_at, resolved_at, closes_at, kind")
+    .eq("id", threadId)
+    .maybeSingle();
+  if (error) throw new Error("recheck failed");
+  if (!thread?.job_id || !thread.driver_id) return "conversation_inactive";
+  const { data: job, error: jobError } = await supabase
+    .from("jobs")
+    .select("status, assigned_driver_id, is_test")
+    .eq("id", thread.job_id)
+    .maybeSingle();
+  if (jobError) throw new Error("recheck failed");
+  if (!job) return "conversation_inactive";
+  if (job.is_test) return "test_account";
+  const { data: offerRows, error: offerError } = await supabase
+    .from("job_offers")
+    .select("status, expires_at")
+    .eq("job_id", thread.job_id)
+    .eq("driver_id", thread.driver_id);
+  if (offerError) throw new Error("recheck failed");
+  const now = new Date();
+  const offers = (offerRows ?? [])
+    .filter((offer) => offerStatuses.has(String(offer.status)))
+    .map((offer) => ({ status: offer.status as MessageOffer["status"], expiresAt: (offer.expires_at as string | null) ?? null }));
+  const offer = offerStateFor(offers, now);
+  const reason = messageConversationReason({
+    kind: String(thread.kind),
+    archived: Boolean(thread.archived_at),
+    closed: Boolean(thread.resolved_at) || Boolean(thread.closes_at && String(thread.closes_at) <= now.toISOString()),
+    jobStatus: job.status as string,
+    assignedDriverId: (job.assigned_driver_id as string | null) ?? null,
+    threadDriverId: thread.driver_id as string,
+    offerState: offer.state,
+    offerExpired: offer.expired,
+  });
+  if (kind === "message_alert") return alertDispatchBlock(reason);
+  const { data: message, error: messageError } = await supabase
+    .from("messages")
+    .select("created_at, sender_id")
+    .eq("id", episodeId)
+    .maybeSingle();
+  if (messageError) throw new Error("recheck failed");
+  const { data: read, error: readError } = await supabase
+    .from("message_reads")
+    .select("last_read_at")
+    .eq("thread_id", threadId)
+    .eq("profile_id", profileId)
+    .maybeSingle();
+  if (readError) throw new Error("recheck failed");
+  const alreadyRead =
+    !message ||
+    message.sender_id === profileId ||
+    Boolean(read?.last_read_at && String(read.last_read_at) >= String(message.created_at));
+  return reminderDispatchBlock({ conversationReason: reason, read: alreadyRead });
 }
 
 async function lastBulkSentAt(supabase: ServiceClient): Promise<number | null> {
@@ -1114,9 +1222,56 @@ export async function beginSmsDrain(options?: { force?: boolean }): Promise<void
   }
 }
 
+/** Sends queued message texts without waiting for a driver-broadcast pause. */
+export async function dispatchDirectTexts(): Promise<void> {
+  const supabase = createServiceClient();
+  try {
+    const io = createIo(supabase);
+    const settings = await io.settings();
+    if (!settings.enabledAt) return;
+    const { data, error } = await supabase
+      .from("transactional_sms")
+      .select("dedupe_key, profile_id, job_id, kind, body, to_phone")
+      .eq("status", "queued")
+      .is("claimed_at", null)
+      .is("provider_sid", null)
+      .in("kind", ["message_alert", "unread_message"])
+      .order("created_at", { ascending: true })
+      .limit(20);
+    if (error) {
+      drainLog("message_dispatch_failed");
+      return;
+    }
+    const plans: PlannedSms[] = (data ?? []).map((row) => ({
+      dedupeKey: row.dedupe_key as string,
+      sourceId: null,
+      profileId: (row.profile_id as string | null) ?? null,
+      jobId: (row.job_id as string | null) ?? null,
+      kind: row.kind as string,
+      body: row.body as string,
+      phone: (row.to_phone as string | null) ?? null,
+      status: "queued" as const,
+      reason: null,
+    }));
+    if (plans.length > 0) await deliverPlans(io, plans);
+  } catch {
+    drainLog("message_dispatch_failed");
+  }
+}
+
+/** Starts message texts after the response. The five-minute text job sends anything still queued. */
+export function scheduleMessageTexts(): void {
+  try {
+    after(() => dispatchDirectTexts());
+  } catch {
+    drainLog("continuation_unavailable");
+  }
+}
+
 /** Five-minute fallback. It does not start a second chain while one is already submitting. */
 export async function runScheduledSmsDrain(): Promise<{ sent: number; skipped: number; failed: number }> {
   const supabase = createServiceClient();
+  await dispatchDirectTexts();
   try {
     await enqueueOpenDriverTexts(supabase);
   } catch {

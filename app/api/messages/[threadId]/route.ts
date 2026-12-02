@@ -1,5 +1,7 @@
 import { connection } from "next/server";
 import { NextResponse } from "next/server";
+import { queueMessageAlert } from "@/lib/notifications/message-send";
+import { saveThenNotify } from "@/lib/notifications/message-sms";
 import { createClient } from "@/lib/supabase/server";
 
 type ChatMessage = {
@@ -53,11 +55,18 @@ export async function POST(
     return NextResponse.json({ ok: false }, { status: 400 });
   }
   const supabase = await createClient();
-  const { error } = await supabase.rpc("post_message", {
-    target_thread: threadId,
-    message_body: body,
-  });
-  if (error) return NextResponse.json({ ok: false }, { status: 400 });
+  const saved = await saveThenNotify(
+    async () => {
+      const { data, error } = await supabase.rpc("post_message", {
+        target_thread: threadId,
+        message_body: body,
+      });
+      if (error || typeof data !== "string") throw new Error("message was not saved");
+      return data;
+    },
+    (messageId) => queueMessageAlert(threadId, messageId),
+  ).catch(() => null);
+  if (!saved) return NextResponse.json({ ok: false }, { status: 400 });
   const messages = await loadMessages(threadId);
   return NextResponse.json({ messages: messages ?? [] });
 }

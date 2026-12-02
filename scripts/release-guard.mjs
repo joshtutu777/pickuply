@@ -155,6 +155,7 @@ export const reviewedReminderSchedulesMigration = "supabase/migrations/0155_remi
 export const reviewedPickupReviewMigration = "supabase/migrations/0156_pickup_review_deadlines.sql";
 export const reviewedPickupContinueMigration = "supabase/migrations/0157_pickup_continues.sql";
 export const reviewedConfirmationPayoutMigration = "supabase/migrations/0158_confirmation_and_payout_hold.sql";
+export const reviewedMessageSmsMigration = "supabase/migrations/0159_message_sms.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -178,7 +179,8 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedReminderSchedulesMigration &&
       path !== reviewedPickupReviewMigration &&
       path !== reviewedPickupContinueMigration &&
-      path !== reviewedConfirmationPayoutMigration,
+      path !== reviewedConfirmationPayoutMigration &&
+      path !== reviewedMessageSmsMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -216,6 +218,9 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   if (added.includes(reviewedConfirmationPayoutMigration) && options.confirmationPayoutApplied !== true) {
     failures.push(`new migration files block the release: ${reviewedConfirmationPayoutMigration}`);
+  }
+  if (added.includes(reviewedMessageSmsMigration) && options.messageSmsApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedMessageSmsMigration}`);
   }
   return failures;
 }
@@ -346,6 +351,10 @@ export function readPickupContinueApplied(env) {
 
 export function readConfirmationPayoutApplied(env) {
   return readReadyFunction(env, "confirmation_payout_ready");
+}
+
+export function readMessageSmsApplied(env) {
+  return readReadyFunction(env, "message_sms_ready");
 }
 
 export async function readQuoteOfferApplied(env) {
@@ -508,6 +517,7 @@ export function evaluateRelease(input) {
           pickupReviewApplied: input.pickupReviewApplied === true,
           pickupContinueApplied: input.pickupContinueApplied === true,
           confirmationPayoutApplied: input.confirmationPayoutApplied === true,
+          messageSmsApplied: input.messageSmsApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -860,6 +870,7 @@ async function main() {
   const pickupReviewApplied = await readPickupReviewApplied(env);
   const pickupContinueApplied = await readPickupContinueApplied(env);
   const confirmationPayoutApplied = await readConfirmationPayoutApplied(env);
+  const messageSmsApplied = await readMessageSmsApplied(env);
   const result = evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -881,6 +892,7 @@ async function main() {
     pickupReviewApplied,
     pickupContinueApplied,
     confirmationPayoutApplied,
+    messageSmsApplied,
     record,
     approved,
     previousApproved,

@@ -2,6 +2,7 @@ import "server-only";
 
 import { sendEmail } from "@/lib/email";
 import { channelPlan, externalDeliveryAllowed } from "@/lib/notifications/channels";
+import { legacyMessageSms } from "@/lib/notifications/message-sms";
 import { sendPush } from "@/lib/push";
 import { sendSms } from "@/lib/sms";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -9,6 +10,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 type AlertRow = {
   id: string;
   profile_id: string;
+  kind: string | null;
   title: string;
   body: string;
   href: string;
@@ -27,8 +29,8 @@ export async function deliverPendingAlerts(): Promise<number> {
     .maybeSingle();
   const { data: rows } = await supabase
     .from("notifications")
-    .select("id, profile_id, title, body, href, push_sent_at, email_sent_at, sms_sent_at")
-    .or("push_sent_at.is.null,email_sent_at.is.null,sms_sent_at.is.null")
+    .select("id, profile_id, kind, title, body, href, push_sent_at, email_sent_at, sms_sent_at")
+    .or("push_sent_at.is.null,email_sent_at.is.null,and(sms_sent_at.is.null,kind.neq.new_message)")
     .order("created_at", { ascending: true })
     .limit(50);
 
@@ -72,6 +74,7 @@ async function deliverOne(row: AlertRow, platformSms: boolean): Promise<boolean>
   const hasConsent = consent != null && consent.opted_out_at == null;
   const email = userResult.data.user?.email ?? "";
   const phone = userResult.data.user?.phone ?? "";
+  const messageUsesOutbox = legacyMessageSms(row.kind);
   const plan = channelPlan({
     platformSms,
     pushEnabled: prefs?.push_enabled ?? true,
@@ -88,14 +91,14 @@ async function deliverOne(row: AlertRow, platformSms: boolean): Promise<boolean>
     hasConsent,
     pushSent: row.push_sent_at != null,
     emailSent: row.email_sent_at != null,
-    smsSent: row.sms_sent_at != null,
+    smsSent: messageUsesOutbox || row.sms_sent_at != null,
   });
 
   const patch: Record<string, string> = {};
   const now = new Date().toISOString();
   if (plan.push === "skip") patch.push_sent_at = now;
   if (plan.email === "skip") patch.email_sent_at = now;
-  if (plan.sms === "skip") patch.sms_sent_at = now;
+  if (plan.sms === "skip" && !messageUsesOutbox) patch.sms_sent_at = now;
 
   if (plan.push === "send") {
     let sent = false;
@@ -109,7 +112,7 @@ async function deliverOne(row: AlertRow, platformSms: boolean): Promise<boolean>
     const sent = await sendEmail(email, row.title, `${row.body}\n\nOpen Pickuply to see the update.`);
     if (sent) patch.email_sent_at = now;
   }
-  if (plan.sms === "send" && platformSms) {
+  if (plan.sms === "send" && platformSms && !messageUsesOutbox) {
     const text = row.body.trim().toLowerCase().startsWith("pickuply:") ? row.body.trim() : `${row.title}. ${row.body}`;
     const sent = await sendSms(phone, text);
     if (sent) patch.sms_sent_at = now;
