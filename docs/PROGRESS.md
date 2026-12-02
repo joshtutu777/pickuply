@@ -1,5 +1,9 @@
 # Pickuply progress
 
+## Homepage delivery count (2026-12-02)
+
+The homepage hero shows “120+ Deliveries Completed” under the Post a pickup button, with the card line directly beneath it. Both lines use the Pickuply green. The delivery line is 22px on a phone and 24px on a larger screen, and the card line is 18px and 20px. The icons are 28px. The 120 includes deliveries finished outside Pickuply and the two genuine platform completions already captured by 8:39 PM Eastern on December 1. Those two are not added again. A later genuine completion, with a captured payment and a completed status, raises the number. Test bookings, cancelled requests, and unfinished deliveries stay out. The count is cached for 15 minutes, so the homepage does not read the database on every visit. A failed read keeps 120.
+
 ## Checkout can start again (2026-12-02)
 
 Ordinary checkout no longer asks Stripe for incremental card authorization. This Stripe account rejects that feature with `payment_intent_invalid_parameter`, so the payment page never opened. A higher-price driver replacement still tries to raise the existing hold. When that is unavailable, it uses a new manual authorization and does not send the rejected feature. The original hold stays in place until the new one succeeds.

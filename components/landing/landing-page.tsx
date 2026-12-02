@@ -42,7 +42,7 @@ const services = [
   },
 ] as const;
 
-export function LandingPage({ blog = null, account }: { blog?: ReactNode; account: ReactNode }) {
+export function LandingPage({ blog = null, account, proof }: { blog?: ReactNode; account: ReactNode; proof: ReactNode }) {
   return (
     <div className="bg-[#F4F1EB] text-[#14211B]">
       <header className="border-b border-[#E4DED2] bg-[#FFFDF8]">
@@ -98,10 +98,13 @@ export function LandingPage({ blog = null, account }: { blog?: ReactNode; accoun
                 Drive with us
               </TrackedLink>
             </div>
-            <p className="flex items-center gap-2 text-[15px] text-[#46544C]">
-              <CardIcon />
-              Your card is charged only after delivery.
-            </p>
+            <div className="flex min-w-0 flex-col items-start gap-4">
+              {proof}
+              <p className="flex min-w-0 items-center gap-2.5 text-left text-[18px] leading-snug font-semibold text-[#17573E] sm:text-[20px]">
+                <CardIcon />
+                <span className="min-w-0">Your card is charged only after delivery.</span>
+              </p>
+            </div>
           </div>
 
           <div className="flex min-w-0 flex-[1_1_380px] justify-center">
@@ -366,7 +369,7 @@ function Arrow({ size = 20 }: { size?: number }) {
 
 function CardIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#17573E" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden="true">
       <rect width="20" height="14" x="2" y="5" rx="2" />
       <line x1="2" x2="22" y1="10" y2="10" />
     </svg>
