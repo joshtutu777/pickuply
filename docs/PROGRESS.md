@@ -6,7 +6,7 @@ Ordinary checkout no longer asks Stripe for incremental card authorization. This
 
 A second tap while checkout is starting shares that attempt for 15 seconds. The button shows "Starting secure checkout..." and ignores another tap until the first one finishes or fails. A saved checkout page is reused. A failure is logged with the booking, attempt, Stripe error type, code, and request id. Card numbers, secrets, and checkout links are not logged. The customer still sees "The card checkout could not be started."
 
-Migration `0160_checkout_claim.sql` adds the shared checkout claim. The normal two-hour payment window is unchanged. Adeyemi's booking keeps Pariz Evans, the $105 total, and the existing messages. Her payment deadline is extended only after this correction is serving.
+Migration `0160_checkout_claim.sql` is applied. The application is production commit `929f0a6a628612d1daec65433f3d01d0c5f8a015`, deployment `dpl_GfnyHxNvBAFagbCMggQutUn7Ddyj`. It became available at 12:11:26 PM Eastern. The normal two-hour payment window is unchanged. Adeyemi's booking stays assigned to Pariz Evans at $105. Her payment deadline is 2:11:26 PM Eastern on December 2, 2026. No checkout session or card hold was created for her. Pariz's pending $102 payout is unchanged. Booking texts and message texts stay on.
 
 ## Adeyemi checkout investigation (2026-12-02)
 
