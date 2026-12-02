@@ -1,6 +1,6 @@
 import "server-only";
 
-import { checkoutExcludedPaymentMethods, checkoutLines } from "@/lib/payments/checkout-lines";
+import { replacementCheckoutParams } from "@/lib/payments/checkout-session";
 import { replacementAuthorizationStep, type ReplacementSession } from "@/lib/payments/replacement-flow";
 import { getStripeForRecordedMode } from "@/lib/stripe";
 import { sendSms } from "@/lib/sms";
@@ -133,23 +133,15 @@ export async function createReplacementCheckout(input: {
 }): Promise<{ id: string; url: string }> {
   const stripe = getStripeForRecordedMode(input.livemode);
   const session = await stripe.checkout.sessions.create(
-    {
-      mode: "payment",
-      excluded_payment_method_types: [...checkoutExcludedPaymentMethods],
-      wallet_options: { link: { display: "never" } },
-      line_items: checkoutLines(input.amountCents, input.offerCents, input.processingCents),
-      payment_method_options: {
-        card: { request_incremental_authorization: "if_available" },
-      },
-      payment_intent_data: {
-        capture_method: "manual",
-        metadata: { purpose: "replacement_authorization", replacement_request_id: input.requestId },
-      },
-      metadata: { purpose: "replacement_authorization", replacement_request_id: input.requestId },
-      expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
-      success_url: `${input.origin}/jobs/${input.jobId}?replacement=return`,
-      cancel_url: `${input.origin}/jobs/${input.jobId}?replacement=cancel`,
-    },
+    replacementCheckoutParams({
+      requestId: input.requestId,
+      jobId: input.jobId,
+      amountCents: input.amountCents,
+      offerCents: input.offerCents,
+      processingCents: input.processingCents,
+      expiresAt: Math.floor(Date.now() / 1000) + 30 * 60,
+      origin: input.origin,
+    }),
     { idempotencyKey: `replacement-auth:${input.requestId}:${input.amountCents}` },
   );
   if (!session.url || !session.id) throw new Error("The card checkout could not be started.");

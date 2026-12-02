@@ -26,6 +26,7 @@ import {
   readPickupContinueApplied,
   readConfirmationPayoutApplied,
   readMessageSmsApplied,
+  readCheckoutClaimApplied,
   readQuoteOfferApplied,
   readTransactionalSmsApplied,
   git,
@@ -224,7 +225,7 @@ function fetchMainTip(cwd) {
   return git(cwd, ["rev-parse", "origin/main"]).trim();
 }
 
-function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied) {
+function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied) {
   if (!approved?.sha) return ["production migration history could not be read"];
   const baseline = readCommit(cwd, approved.sha);
   const head = readCommit(cwd, "HEAD");
@@ -243,10 +244,11 @@ function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsAp
     pickupContinueApplied,
     confirmationPayoutApplied,
     messageSmsApplied,
+    checkoutClaimApplied,
   });
 }
 
-function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied) {
+function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied) {
   const head = git(cwd, ["rev-parse", "HEAD"]).trim();
   const branch = git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
   const status = git(cwd, ["status", "--porcelain"]);
@@ -280,6 +282,7 @@ function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadAppl
       pickupContinueApplied,
       confirmationPayoutApplied,
       messageSmsApplied,
+      checkoutClaimApplied,
     ),
     migrationsApproved: process.env.RELEASE_MIGRATIONS === "approved",
     checksPassed: true,
@@ -449,7 +452,8 @@ async function main() {
   const pickupContinueApplied = await readPickupContinueApplied(env);
   const confirmationPayoutApplied = await readConfirmationPayoutApplied(env);
   const messageSmsApplied = await readMessageSmsApplied(env);
-  let input = releaseInput(cwd, policy, mainTip, mainTip, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied);
+  const checkoutClaimApplied = await readCheckoutClaimApplied(env);
+  let input = releaseInput(cwd, policy, mainTip, mainTip, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied);
   const early = manualSourceFailures(input);
   if (early.length > 0) refuse(early, identityLine(input));
   const guard = runGuard(cwd);
@@ -478,6 +482,7 @@ async function main() {
     pickupContinueApplied,
     confirmationPayoutApplied,
     messageSmsApplied,
+    checkoutClaimApplied,
   );
   const decision = evaluateManualRelease({ ...input, checksPassed: true });
   if (!decision.ok) refuse(decision.failures, identityLine(input));

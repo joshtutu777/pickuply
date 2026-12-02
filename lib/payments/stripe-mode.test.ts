@@ -101,7 +101,10 @@ test("a Connect account keeps the mode of the key that retrieved it", () => {
 });
 
 test("checkout, capture, refunds, deadlines, and transfers stay on the saved mode", () => {
-  const checkout = readFileSync(new URL("../../app/jobs/pay/actions.ts", import.meta.url), "utf8");
+  const checkout = [
+    readFileSync(new URL("../../app/jobs/pay/actions.ts", import.meta.url), "utf8"),
+    readFileSync(new URL("./checkout-session.ts", import.meta.url), "utf8"),
+  ].join("\n");
   const capture = readFileSync(new URL("./capture.ts", import.meta.url), "utf8");
   const refunds = readFileSync(new URL("./refunds.ts", import.meta.url), "utf8");
   const deadlines = readFileSync(new URL("../../app/api/cron/payment-deadlines/route.ts", import.meta.url), "utf8");

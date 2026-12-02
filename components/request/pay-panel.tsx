@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, useState } from "react";
 import { startCheckout } from "@/app/jobs/pay/actions";
 import { pushConversion } from "@/components/analytics/analytics-root";
 import { PaymentProtection } from "@/components/payments/payment-protection";
@@ -33,6 +34,8 @@ export function PayPanel({
   needsEmail?: boolean;
   isTest?: boolean;
 }) {
+  const [starting, setStarting] = useState(false);
+  const started = useRef(false);
   const offerCents = driverPayCents + platformFeeCents;
   const additionalCents = totalCents - offerCents - serviceFeeCents;
   const balanced = additionalCents >= 0 && offerCents + serviceFeeCents + additionalCents === totalCents;
@@ -63,21 +66,34 @@ export function PayPanel({
             <form
               className="grid gap-3"
               action={async (formData) => {
-                const result = await startCheckout(formData);
-                if (!result?.ok || !result.url.startsWith("https://")) return;
+                if (started.current) return;
+                started.current = true;
+                setStarting(true);
                 try {
-                  const checkout = await checkoutConversion({
-                    jobId,
-                    attempt: result.attempt,
-                    service: result.service,
-                    totalCents: result.totalCents,
-                    live: result.live,
-                    isTest,
-                    created: true,
-                  });
-                  if (checkout) pushConversion(checkout, checkout.eventId);
-                } finally {
-                  window.location.assign(result.url);
+                  const result = await startCheckout(formData);
+                  if (!result?.ok || !result.url.startsWith("https://")) {
+                    started.current = false;
+                    setStarting(false);
+                    return;
+                  }
+                  try {
+                    const checkout = await checkoutConversion({
+                      jobId,
+                      attempt: result.attempt,
+                      service: result.service,
+                      totalCents: result.totalCents,
+                      live: result.live,
+                      isTest,
+                      created: true,
+                    });
+                    if (checkout) pushConversion(checkout, checkout.eventId);
+                  } finally {
+                    window.location.assign(result.url);
+                  }
+                } catch (error) {
+                  started.current = false;
+                  setStarting(false);
+                  throw error;
                 }
               }}
             >
@@ -103,9 +119,11 @@ export function PayPanel({
               <PaymentProtection place="checkout" />
               <button
                 type="submit"
-                className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-brand px-6 text-center font-semibold text-white sm:w-auto"
+                disabled={starting}
+                aria-busy={starting}
+                className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-brand px-6 text-center font-semibold text-white disabled:opacity-70 sm:w-auto"
               >
-                Confirm booking
+                {starting ? "Starting secure checkout..." : "Confirm booking"}
               </button>
               <p className="mt-2 text-base text-muted">You won&apos;t be charged until your item is delivered</p>
             </form>

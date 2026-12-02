@@ -1,5 +1,17 @@
 # Pickuply progress
 
+## Checkout can start again (2026-12-02)
+
+Ordinary checkout no longer asks Stripe for incremental card authorization. This Stripe account rejects that feature with `payment_intent_invalid_parameter`, so the payment page never opened. A higher-price driver replacement still tries to raise the existing hold. When that is unavailable, it uses a new manual authorization and does not send the rejected feature. The original hold stays in place until the new one succeeds.
+
+A second tap while checkout is starting shares that attempt for 15 seconds. The button shows "Starting secure checkout..." and ignores another tap until the first one finishes or fails. A saved checkout page is reused. A failure is logged with the booking, attempt, Stripe error type, code, and request id. Card numbers, secrets, and checkout links are not logged. The customer still sees "The card checkout could not be started."
+
+Migration `0160_checkout_claim.sql` adds the shared checkout claim. The normal two-hour payment window is unchanged. Adeyemi's booking keeps Pariz Evans, the $105 total, and the existing messages. Her payment deadline is extended only after this correction is serving.
+
+## Adeyemi checkout investigation (2026-12-02)
+
+Read-only. Adeyemi chose Pariz Evans's $100 offer at 11:32 AM Eastern. The booking is assigned and waiting for $105 until 1:32 PM Eastern. Seven checkout attempts reached the server and Stripe created no session, payment intent, or charge. The card was not authorized. Nothing was captured, canceled, or refunded. The checkout error is discarded by the server, so Stripe's exact error code is not in the logs. The checkout request now sends `request_incremental_authorization`, which is not part of the installed Stripe API. No live checkout session has been created since that line was added.
+
 ## Message texts (2026-12-02)
 
 A customer message now texts the driver, and a driver message now texts the customer, through the same outbox as booking texts. The first text in a conversation goes out immediately. Another text to the same person in that conversation waits five minutes, and a suppressed text does not move that window. The message itself is saved even if the text cannot be sent. The text does not include the message, a phone number, or an address.
