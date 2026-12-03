@@ -4,7 +4,7 @@
 
 Drivers no longer wait on an internal clock before a transfer. A completed-delivery count does not create a waiting period. Earnings become eligible for transfer after the customer's payment is captured and Stripe makes the funds available. An eligible Connect account, an open dispute or blocking problem report, and the existing transfer claim still apply. Pickuply does not advance the transfer from its own reserves. The transfer job stays on its 15-minute schedule. No transfer was sent.
 
-Migration `0162_remove_payout_wait.sql` was applied after a rolled-back trial. It adjusted two pending earnings: Pariz Evans's $102.00 for Yvonne Dixon and $85.00 for Adeyemi. Their amounts, capture times, and completion times stayed the same. Both remain pending until Stripe funds are available at 7:00 PM Eastern on December 3, 2026. No transfer was sent. Seven previously transferred earnings, totaling $378.25, were unchanged. The rollback is `supabase/rollbacks/0162_restore_payout_wait.sql`.
+Migration `0162_remove_payout_wait.sql` was applied after a rolled-back trial. It adjusted two pending earnings: Pariz Evans's $102.00 for Yvonne Dixon and $85.00 for Adeyemi. Their amounts, capture times, and completion times stayed the same. Both remain pending until Stripe funds are available at 7:00 PM Eastern on December 3, 2026. No transfer was sent. Seven previously transferred earnings, totaling $378.25, were unchanged. The rollback is `supabase/rollbacks/0162_restore_payout_wait.sql`. The application is production commit `18363c850f566b5eaed81a276b34e94e8854c860`, deployment `dpl_FhPe8J8eSsBZ3kEFjHs3BeReTYe8`. It became ready at 10:06:18 AM Eastern on December 3, 2026. Payments stayed live. No manual transfer was sent.
 
 ## Driver item descriptions (2026-12-02)
 
