@@ -8,7 +8,7 @@ import { inTestLane, includeTestParam } from "@/lib/admin/test-lane";
 import { resolveTestLane } from "@/lib/admin/test-lane-server";
 import { requireAdmin } from "@/lib/auth/session";
 import { currentStripeLivemode } from "@/lib/payments/payments-mode";
-import { formatEastern } from "@/lib/payments/payout-hold";
+import { earningsTransferSentence, formatEastern } from "@/lib/payments/payout-hold";
 import { formatCents } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
@@ -94,8 +94,9 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
         {laneEntries.map((entry) => (
           <li key={entry.id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
             <p className="font-semibold">{formatCents(entry.amount_cents)} · {entry.status === "externally_paid" ? "Paid outside Stripe" : entry.status.replaceAll("_", " ")}</p>
-            <p>Transfer {entry.transfer_status ?? "not sent"}{entry.stripe_transfer_id ? " · sent to Stripe, not a bank deposit" : ""}</p>
-            <p>{entry.hold_until ? `Hold ends ${formatEastern(entry.hold_until)}` : "No separate hold time"}</p>
+            <p>Transfer {entry.transfer_status ?? "not sent"}{entry.stripe_transfer_id ? " · sent to Stripe" : ""}</p>
+            <p>{earningsTransferSentence}</p>
+            <p>A transfer is not a bank deposit.</p>
             <p>{entry.available_on ? `Stripe funds available ${formatEastern(entry.available_on)}` : "Stripe funds are not available yet"}</p>
             {entry.external_method ? <p>Paid outside Stripe by {entry.external_method}</p> : null}
             {entry.hold_reason ? <p>{entry.hold_reason}</p> : null}

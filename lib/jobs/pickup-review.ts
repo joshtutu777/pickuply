@@ -41,7 +41,7 @@ export function captureEligible(input: {
   return new Date(input.now).getTime() >= due;
 }
 
-/** Earnings stay unrecorded until the delivery is completed. A new driver then waits 24 hours. */
+/** Earnings stay unrecorded until the delivery is completed. There is no internal payout wait. */
 export function payoutEligible(input: {
   completed: boolean;
   driverPayCents: number;
@@ -50,8 +50,9 @@ export function payoutEligible(input: {
   now: string;
   payoutDelayHours: number;
 }): { amountCents: number | null; eligible: boolean } {
+  void input.completedJobsBeforeThis;
+  void input.payoutDelayHours;
+  void input.now;
   if (!input.completed || input.driverPayCents <= 0 || !input.completedAt) return { amountCents: null, eligible: false };
-  const waitHours = input.completedJobsBeforeThis + 1 < 5 ? 24 : input.payoutDelayHours;
-  const eligible = new Date(input.now).getTime() >= new Date(input.completedAt).getTime() + waitHours * 60 * 60_000;
-  return { amountCents: input.driverPayCents, eligible };
+  return { amountCents: input.driverPayCents, eligible: true };
 }

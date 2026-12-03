@@ -125,8 +125,8 @@ export const driverTopics: HelpTopic[] = [
         a: "No. Payout setup does not block going Online or accepting a job. Earnings stay held until payouts are set up.",
       },
       {
-        q: "When can a new driver be paid?",
-        a: "A driver with fewer than five completed deliveries waits 24 hours after the booking is completed. That is an internal hold. Stripe still has to make the card funds available, and the bank deposit takes its own time. A transfer to Stripe is not a deposit in the bank. Drivers with five or more completed deliveries keep the existing payout wait.",
+        q: "When can a driver be paid?",
+        a: "Your earnings become eligible for transfer after the customer's payment is captured and Stripe makes the funds available. A transfer to Stripe is not a deposit in the bank.",
       },
       {
         q: "What do I earn from an offer?",

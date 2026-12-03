@@ -49,7 +49,7 @@ test("capture waits for delivery and the existing confirmation window", () => {
   assert.equal(captureEligible({ ...base, openDispute: true, customerConfirmedAt: base.now }), false);
 });
 
-test("the $102 payout is recorded only after completion and the existing wait", () => {
+test("the $102 payout is recorded when the delivery is completed, with no internal wait", () => {
   assert.deepEqual(
     payoutEligible({
       completed: false,
@@ -67,7 +67,18 @@ test("the $102 payout is recorded only after completion and the existing wait", 
       driverPayCents: 10200,
       completedJobsBeforeThis: 0,
       completedAt: "2026-12-02T03:00:00.000Z",
-      now: "2026-12-04T03:00:00.000Z",
+      now: "2026-12-02T03:00:00.000Z",
+      payoutDelayHours: 24,
+    }),
+    { amountCents: 10200, eligible: true },
+  );
+  assert.deepEqual(
+    payoutEligible({
+      completed: true,
+      driverPayCents: 10200,
+      completedJobsBeforeThis: 8,
+      completedAt: "2026-12-02T03:00:00.000Z",
+      now: "2026-12-02T03:00:00.000Z",
       payoutDelayHours: 24,
     }),
     { amountCents: 10200, eligible: true },

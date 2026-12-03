@@ -1,4 +1,4 @@
--- Local only. A new driver waits 48 hours. A person cannot take their own job.
+-- Local only. Stripe funds gate a transfer. A person cannot take their own job.
 
 begin;
 
@@ -112,29 +112,27 @@ values (
   'c1590000-0000-4000-8000-000000000002',
   4000,
   'pending',
-  now() - interval '2 days'
+  now() + interval '1 day'
 );
 
 select public.refresh_ledger_readiness();
 
 select results_eq(
   $$select status::text, hold_reason from public.ledger_entries where job_id = 'c1590000-0000-4000-8000-000000000011'$$,
-  $$values ('pending', 'Earnings stay held for 48 hours after a new driver finishes a job')$$,
-  'a new driver is not ready for transfer in the first 48 hours'
+  $$values ('pending', 'Waiting for the card payment to become available')$$,
+  'unavailable Stripe funds keep a new driver pending'
 );
 
-set local session_replication_role = replica;
-update public.jobs
-set updated_at = now() - interval '49 hours'
-where id = 'c1590000-0000-4000-8000-000000000011';
-set local session_replication_role = origin;
+update public.ledger_entries
+set available_on = now() - interval '1 minute'
+where job_id = 'c1590000-0000-4000-8000-000000000011';
 
 select public.refresh_ledger_readiness();
 
 select results_eq(
   $$select status::text from public.ledger_entries where job_id = 'c1590000-0000-4000-8000-000000000011'$$,
   $$values ('ready')$$,
-  'a new driver becomes ready after 48 elapsed hours'
+  'a new driver becomes ready when Stripe funds are available'
 );
 
 select pg_temp.as_user('c1590000-0000-4000-8000-000000000003');

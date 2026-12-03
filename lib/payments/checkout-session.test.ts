@@ -139,7 +139,7 @@ test("a future payment deadline stays open and the expiration query only selects
   const messages = readFileSync(new URL("../notifications/message-sms.ts", import.meta.url), "utf8");
   const reminders = readFileSync(new URL("../notifications/reminders.ts", import.meta.url), "utf8");
   const texts = readFileSync(new URL("../notifications/transactional.ts", import.meta.url), "utf8");
-  assert.match(payout, /holdUntil/);
+  assert.match(payout, /earningsTransferSentence/);
   assert.match(messages, /messageWindowMs/);
   assert.match(reminders, /planUnreadReminder/);
   assert.match(texts, /planRecipientText/);

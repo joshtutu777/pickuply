@@ -158,6 +158,7 @@ export const reviewedConfirmationPayoutMigration = "supabase/migrations/0158_con
 export const reviewedMessageSmsMigration = "supabase/migrations/0159_message_sms.sql";
 export const reviewedCheckoutClaimMigration = "supabase/migrations/0160_checkout_claim.sql";
 export const reviewedListingTextMigration = "supabase/migrations/0161_driver_listing_text.sql";
+export const reviewedPayoutWaitMigration = "supabase/migrations/0162_remove_payout_wait.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -184,7 +185,8 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedConfirmationPayoutMigration &&
       path !== reviewedMessageSmsMigration &&
       path !== reviewedCheckoutClaimMigration &&
-      path !== reviewedListingTextMigration,
+      path !== reviewedListingTextMigration &&
+      path !== reviewedPayoutWaitMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -231,6 +233,9 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   if (added.includes(reviewedListingTextMigration) && options.listingTextApplied !== true) {
     failures.push(`new migration files block the release: ${reviewedListingTextMigration}`);
+  }
+  if (added.includes(reviewedPayoutWaitMigration) && options.payoutWaitRemoved !== true) {
+    failures.push(`new migration files block the release: ${reviewedPayoutWaitMigration}`);
   }
   return failures;
 }
@@ -373,6 +378,10 @@ export function readCheckoutClaimApplied(env) {
 
 export function readListingTextApplied(env) {
   return readReadyFunction(env, "listing_text_ready");
+}
+
+export function readPayoutWaitRemoved(env) {
+  return readReadyFunction(env, "payout_wait_removed");
 }
 
 export async function readQuoteOfferApplied(env) {
@@ -538,6 +547,7 @@ export function evaluateRelease(input) {
           messageSmsApplied: input.messageSmsApplied === true,
           checkoutClaimApplied: input.checkoutClaimApplied === true,
           listingTextApplied: input.listingTextApplied === true,
+          payoutWaitRemoved: input.payoutWaitRemoved === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -893,6 +903,7 @@ async function main() {
   const messageSmsApplied = await readMessageSmsApplied(env);
   const checkoutClaimApplied = await readCheckoutClaimApplied(env);
   const listingTextApplied = await readListingTextApplied(env);
+  const payoutWaitRemoved = await readPayoutWaitRemoved(env);
   const result = evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -917,6 +928,7 @@ async function main() {
     messageSmsApplied,
     checkoutClaimApplied,
     listingTextApplied,
+    payoutWaitRemoved,
     record,
     approved,
     previousApproved,

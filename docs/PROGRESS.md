@@ -1,5 +1,11 @@
 # Pickuply progress
 
+## Internal payout wait removed (2026-12-03)
+
+Drivers no longer wait on an internal clock before a transfer. A completed-delivery count does not create a waiting period. Earnings become eligible for transfer after the customer's payment is captured and Stripe makes the funds available. An eligible Connect account, an open dispute or blocking problem report, and the existing transfer claim still apply. Pickuply does not advance the transfer from its own reserves. The transfer job stays on its 15-minute schedule. No transfer was sent.
+
+Migration `0162_remove_payout_wait.sql` was applied after a rolled-back trial. It adjusted two pending earnings: Pariz Evans's $102.00 for Yvonne Dixon and $85.00 for Adeyemi. Their amounts, capture times, and completion times stayed the same. Both remain pending until Stripe funds are available at 7:00 PM Eastern on December 3, 2026. No transfer was sent. Seven previously transferred earnings, totaling $378.25, were unchanged. The rollback is `supabase/rollbacks/0162_restore_payout_wait.sql`.
+
 ## Driver item descriptions (2026-12-02)
 
 Eligible drivers can see the customer's item description before they send an offer. Available-job cards stay compact, with the service, city and ZIP, trip distance, and pickup time. The description is on the listing that opens from View Details, and it stays on that page above the offer form. Quantity, size, handling, materials, instructions, request photos, city and ZIP, trip distance, and the schedule are on those same screens. A missing quantity says "Quantity not listed". A missing size says "Size not listed". The privacy line is "Exact addresses and customer contact details are available after assignment."

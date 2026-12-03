@@ -8,7 +8,7 @@ import { requireSignedIn } from "@/lib/auth/session";
 import { payoutSetupLabel, requirementLabels } from "@/lib/payments/requirements";
 import { refreshConnectAccount } from "@/lib/payments/connect";
 import { currentStripeLivemode } from "@/lib/payments/payments-mode";
-import { formatEastern } from "@/lib/payments/payout-hold";
+import { earningsTransferSentence, formatEastern } from "@/lib/payments/payout-hold";
 import { formatCents } from "@/lib/money";
 import { ledgerBuckets } from "@/lib/payments/ledger-summary";
 import { createClient } from "@/lib/supabase/server";
@@ -58,10 +58,10 @@ async function Earnings({ searchParams }: { searchParams: PageProps<"/driver/ear
     .maybeSingle();
   const missing = requirementLabels(fresh?.requirements_due ?? []);
   const ready = Boolean(fresh?.payouts_enabled);
-  const [{ data: entries }, { data: bankPayout }, { count: completedJobs }] = await Promise.all([
+  const [{ data: entries }, { data: bankPayout }] = await Promise.all([
     supabase
       .from("ledger_entries")
-      .select("id, job_id, amount_cents, status, hold_reason, transfer_status, external_method, created_at, available_on, hold_until")
+      .select("id, job_id, amount_cents, status, hold_reason, transfer_status, external_method, created_at, available_on")
       .eq("driver_id", session.userId)
       .order("created_at", { ascending: false }),
     supabase
@@ -71,13 +71,7 @@ async function Earnings({ searchParams }: { searchParams: PageProps<"/driver/ear
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
-    supabase
-      .from("jobs")
-      .select("id", { count: "exact", head: true })
-      .eq("assigned_driver_id", session.userId)
-      .eq("status", "completed"),
   ]);
-  const newDriver = (completedJobs ?? 0) < 5;
   const totals = ledgerBuckets(entries ?? []);
   const weekAgo = new Date().getTime() - 7 * 24 * 60 * 60 * 1000;
   const week = (entries ?? []).filter((entry) => new Date(entry.created_at).getTime() >= weekAgo);
@@ -90,7 +84,7 @@ async function Earnings({ searchParams }: { searchParams: PageProps<"/driver/ear
       <p className="text-sm font-semibold tracking-wide text-brand uppercase">Driver</p>
       <h1 className="mt-3 font-display text-4xl font-semibold text-ink">Earnings</h1>
       <p className="mt-3 text-base text-muted">
-        These totals are your earnings. A card authorization is not earnings until the payment is captured.
+        These totals are your earnings. A card authorization is not earnings until the payment is captured. {earningsTransferSentence}
       </p>
       <section className="mt-6 grid gap-3" aria-label="Earnings summary">
         <div className="rounded-3xl bg-brand p-4 text-white">
@@ -153,12 +147,8 @@ async function Earnings({ searchParams }: { searchParams: PageProps<"/driver/ear
               <p className="font-semibold">{formatCents(entry.amount_cents)} · {entry.status === "externally_paid" ? "Paid outside Stripe" : entry.status.replaceAll("_", " ")}</p>
               <p className="text-sm text-muted">Transfer {entry.transfer_status ?? "not sent"}</p>
               {entry.external_method ? <p>Paid outside Stripe by {entry.external_method}</p> : null}
-              {entry.hold_until ? <p>Hold ends {formatEastern(entry.hold_until)}.</p> : null}
               <p>{entry.available_on ? `Stripe funds available ${formatEastern(entry.available_on)}.` : "Stripe funds are not available yet."}</p>
               <p>A transfer is not a bank deposit.</p>
-              {newDriver && entry.status === "pending" ? (
-                <p>New drivers wait 24 hours after the booking is completed. Bank deposit timing is separate.</p>
-              ) : null}
               {!ready && (entry.status === "held" || entry.status === "held_until_onboarding") ? (
                 <p>Held — finish payout setup to get paid</p>
               ) : null}
