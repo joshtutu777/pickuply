@@ -1,5 +1,13 @@
 # Pickuply progress
 
+## Driver item descriptions (2026-12-02)
+
+Eligible drivers can see the customer's item description before they send an offer. The description is directly under the listing title on the job card and on the offer page. Quantity, size, handling, materials, instructions, request photos, city and ZIP, trip distance, and the schedule are on those same screens. A missing quantity says "Quantity not listed". A missing size says "Size not listed". The privacy line is "Exact addresses and customer contact details are available after assignment."
+
+The database removes phone numbers, email addresses, street addresses, gate codes, and unit numbers from that text before it leaves the feed. Exact addresses, names, phone, email, and access notes stay off the feed. Existing open requests are included. Customers do not need to post again. Migration `0161_driver_listing_text.sql` was tested inside a transaction on the production database and rolled back. That trial restored the previous feed functions and did not change any booking. The previous function definitions are saved in `supabase/rollbacks/0161_restore_previous_feeds.sql`.
+
+"About 0 mi from you" is a real rounded distance. For the Marietta 30008 pickup, 74 active approved drivers are more than 0 miles away, one driver has no home location, and one driver's home ZIP centroid rounds to 0 miles. A missing location already says "Distance from you not listed". The distance math was not changed.
+
 ## Homepage delivery count (2026-12-02)
 
 The homepage hero shows “120+ Deliveries Completed” under the Post a pickup button, with the card line directly beneath it. Both lines use the Pickuply green. The delivery line is 22px on a phone and 24px on a larger screen, and the card line is 18px and 20px. The icons are 28px. The 120 includes deliveries finished outside Pickuply and the two genuine platform completions already captured by 8:39 PM Eastern on December 1. Those two are not added again. A later genuine completion, with a captured payment and a completed status, raises the number. Test bookings, cancelled requests, and unfinished deliveries stay out. The count is cached for 15 minutes, so the homepage does not read the database on every visit. A failed read keeps 120. Production commit `d64d56b7218fc6b7bdbd63e6419e41d39c556a13`, deployment `dpl_CJapwNFVPJcm91CUmyPXSvQPmhuK`, became ready at 1:20:11 PM Eastern. No migration. Checkout, payments, payouts, texts, and existing bookings were not changed.

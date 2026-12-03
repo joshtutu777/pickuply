@@ -1,6 +1,8 @@
 import { itemSizes, services } from "@/lib/constants";
-import { cityFromArea } from "@/lib/jobs/next-action";
 import { formatCents } from "@/lib/money";
+import { listingDescription, redactListingText } from "@/lib/driver/listing-text";
+
+export { listingDescription, redactListingText };
 
 /** A quote collects offers. A payout stored on the request does not turn it into a claim. */
 export function showsDirectClaim(pricingMethod: string, driverPayCents: number | null): boolean {
@@ -14,9 +16,9 @@ export const unavailableJobTitle = "This request is no longer available";
 export const offerFieldLabel = "Your Offer ($)";
 export const offerButtonLabel = "Submit Offer";
 
-/** Written notes and street addresses stay off the open-job page. */
-export const hiddenUntilAssigned =
-  "The written description, customer instructions, and street address stay hidden until you are assigned.";
+/** Exact address and contact details stay hidden until the driver is assigned. */
+export const contactAfterAssignment =
+  "Exact addresses and customer contact details are available after assignment.";
 
 const vehicles: Record<string, string> = {
   pickup: "Pickup",
@@ -83,8 +85,8 @@ export function helperNeedLabel(helpLoading: boolean, stairsPickup: number, stai
 }
 
 export function routeLabel(pickup: string | null, dropoff: string | null): string {
-  const from = cityFromArea(pickup) ?? placeLabel(pickup, "pickup");
-  const to = dropoff ? (cityFromArea(dropoff) ?? placeLabel(dropoff, "dropoff")) : "No drop-off";
+  const from = placeLabel(pickup, "pickup");
+  const to = dropoff ? placeLabel(dropoff, "dropoff") : "No drop-off";
   return `${from} to ${to}`;
 }
 
@@ -103,11 +105,18 @@ export function sizeLabel(size: string | null | undefined): string {
 export type StructuredItem = {
   type: string;
   quantity: string;
+  quantityListed: boolean;
   size: string;
+  sizeListed: boolean;
   handling: string;
 };
 
-/** Facts an eligible driver can already see. This does not include the written description. */
+/** One line. A missing quantity or size is the whole line, so the label is not repeated. */
+export function factText(label: string, value: string, listed: boolean): string {
+  return listed ? `${label} ${value}` : value;
+}
+
+/** Structured item facts plus the sanitized description are safe before assignment. */
 export function structuredItemFacts(input: {
   service: string;
   pieces: number | null;
@@ -122,10 +131,14 @@ export function structuredItemFacts(input: {
     stairsLabel(input.stairsPickup, input.stairsDropoff),
     input.elevator ? "Elevator available" : "No elevator reported",
   ].join(" · ");
+  const quantityListed = input.pieces != null;
+  const sizeListed = Boolean(input.size?.trim());
   return {
     type: jobTypeLabel(input.service),
-    quantity: input.pieces == null ? "Quantity not listed" : input.pieces === 1 ? "1 piece" : `${input.pieces} pieces`,
-    size: sizeLabel(input.size),
+    quantity: quantityListed ? (input.pieces === 1 ? "1 piece" : `${input.pieces} pieces`) : "Quantity not listed",
+    quantityListed,
+    size: sizeListed ? sizeLabel(input.size) : "Size not listed",
+    sizeListed,
     handling,
   };
 }

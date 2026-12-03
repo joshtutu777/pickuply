@@ -27,6 +27,7 @@ import {
   readConfirmationPayoutApplied,
   readMessageSmsApplied,
   readCheckoutClaimApplied,
+  readListingTextApplied,
   readTransactionalSmsApplied,
   loadProductionRecord,
   productionDeploymentsFromApi,
@@ -47,6 +48,7 @@ import {
   reviewedConfirmationPayoutMigration,
   reviewedMessageSmsMigration,
   reviewedCheckoutClaimMigration,
+  reviewedListingTextMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -73,6 +75,7 @@ function assertReleaseBlock(result, baseline, release, options) {
   const confirmationPayoutApplied = options?.confirmationPayoutApplied === true;
   const messageSmsApplied = options?.messageSmsApplied === true;
   const checkoutClaimApplied = options?.checkoutClaimApplied === true;
+  const listingTextApplied = options?.listingTextApplied === true;
   const other = result.failures.filter((failure) => !failure.startsWith("new migration files block the release:"));
   assert.deepEqual(other, []);
   const base = new Set(baseline.map((entry) => entry.path));
@@ -92,7 +95,8 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedPickupContinueMigration || pickupContinueApplied !== true)
     .filter((path) => path !== reviewedConfirmationPayoutMigration || confirmationPayoutApplied !== true)
     .filter((path) => path !== reviewedMessageSmsMigration || messageSmsApplied !== true)
-    .filter((path) => path !== reviewedCheckoutClaimMigration || checkoutClaimApplied !== true);
+    .filter((path) => path !== reviewedCheckoutClaimMigration || checkoutClaimApplied !== true)
+    .filter((path) => path !== reviewedListingTextMigration || listingTextApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -574,6 +578,29 @@ test("E11 only the reviewed checkout claim migration can pass, and only after it
   assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
 });
 
+test("E12 only the reviewed listing text migration can pass, and only after it is applied", () => {
+  const commit = readCommit(root, "30e2510602ea94e768f7ab0ea4b3817c1ed9f59f");
+  const reviewed = { path: reviewedListingTextMigration, oid: "reviewed" };
+  const blocked = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      listingTextApplied: false,
+    }),
+  );
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.failures.some((failure) => failure.includes("0161_driver_listing_text.sql")));
+
+  const allowed = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: commit.migrations,
+      releaseMigrations: [...commit.migrations, reviewed],
+      listingTextApplied: true,
+    }),
+  );
+  assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
+});
+
 test("F a missing required route is refused", () => {
   const commit = readCommit(root, "HEAD");
   const result = evaluateRelease(
@@ -882,6 +909,7 @@ test("the current production commit passes source and ancestry checks", { timeou
   const confirmationPayoutApplied = await readConfirmationPayoutApplied(env);
   const messageSmsApplied = await readMessageSmsApplied(env);
   const checkoutClaimApplied = await readCheckoutClaimApplied(env);
+  const listingTextApplied = await readListingTextApplied(env);
   const gates = {
     landingLoadApplied,
     transactionalSmsApplied,
@@ -897,6 +925,7 @@ test("the current production commit passes source and ancestry checks", { timeou
     confirmationPayoutApplied,
     messageSmsApplied,
     checkoutClaimApplied,
+    listingTextApplied,
   };
   const future = evaluateRelease(releaseOf(head.sha, { ...release, previousApproved: approved, ...gates }));
   assertReleaseBlock(future, commit.migrations, head.migrations, gates);

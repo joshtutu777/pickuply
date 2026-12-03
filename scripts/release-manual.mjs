@@ -27,6 +27,7 @@ import {
   readConfirmationPayoutApplied,
   readMessageSmsApplied,
   readCheckoutClaimApplied,
+  readListingTextApplied,
   readQuoteOfferApplied,
   readTransactionalSmsApplied,
   git,
@@ -225,7 +226,7 @@ function fetchMainTip(cwd) {
   return git(cwd, ["rev-parse", "origin/main"]).trim();
 }
 
-function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied) {
+function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied, listingTextApplied) {
   if (!approved?.sha) return ["production migration history could not be read"];
   const baseline = readCommit(cwd, approved.sha);
   const head = readCommit(cwd, "HEAD");
@@ -245,10 +246,11 @@ function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsAp
     confirmationPayoutApplied,
     messageSmsApplied,
     checkoutClaimApplied,
+    listingTextApplied,
   });
 }
 
-function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied) {
+function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied, listingTextApplied) {
   const head = git(cwd, ["rev-parse", "HEAD"]).trim();
   const branch = git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
   const status = git(cwd, ["status", "--porcelain"]);
@@ -283,6 +285,7 @@ function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadAppl
       confirmationPayoutApplied,
       messageSmsApplied,
       checkoutClaimApplied,
+      listingTextApplied,
     ),
     migrationsApproved: process.env.RELEASE_MIGRATIONS === "approved",
     checksPassed: true,
@@ -453,7 +456,8 @@ async function main() {
   const confirmationPayoutApplied = await readConfirmationPayoutApplied(env);
   const messageSmsApplied = await readMessageSmsApplied(env);
   const checkoutClaimApplied = await readCheckoutClaimApplied(env);
-  let input = releaseInput(cwd, policy, mainTip, mainTip, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied);
+  const listingTextApplied = await readListingTextApplied(env);
+  let input = releaseInput(cwd, policy, mainTip, mainTip, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied, listingTextApplied);
   const early = manualSourceFailures(input);
   if (early.length > 0) refuse(early, identityLine(input));
   const guard = runGuard(cwd);
@@ -483,6 +487,7 @@ async function main() {
     confirmationPayoutApplied,
     messageSmsApplied,
     checkoutClaimApplied,
+    listingTextApplied,
   );
   const decision = evaluateManualRelease({ ...input, checksPassed: true });
   if (!decision.ok) refuse(decision.failures, identityLine(input));

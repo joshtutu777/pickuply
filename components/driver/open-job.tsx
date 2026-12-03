@@ -2,22 +2,23 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { ListingBody } from "@/components/driver/listing-body";
 import { OfferForm } from "@/components/driver/offer-form";
 import { junkLoadSizes } from "@/lib/constants";
 import {
   fromYouLabel,
-  hiddenUntilAssigned,
-  itemPhotoLabel,
   jobTypeLabel,
   offerAmountCents,
   offerCardLine,
   pickupTimeLabel,
   placeLabel,
+  redactListingText,
   structuredItemFacts,
   tripDistanceLabel,
   unavailableJobTitle,
   vehicleNeedLabel,
 } from "@/lib/driver/feed-card";
+import { requestPhotoUrls } from "@/lib/driver/request-photos";
 import type { FeeSettings } from "@/lib/fees";
 import { formatCents } from "@/lib/money";
 import { createClient } from "@/lib/supabase/client";
@@ -45,6 +46,10 @@ type OpenJobRow = {
   service_level: string | null;
   required_vehicle: string | null;
   miles_from_you: number | null;
+  item_description: string | null;
+  item_notes: string | null;
+  listing_materials: string | null;
+  special_items: string | null;
 };
 
 type OwnOffer = {
@@ -113,18 +118,8 @@ export function OpenJob({
       setState("unavailable");
       return;
     }
-    const { data: photoRows } = await supabase
-      .from("job_photos")
-      .select("storage_path, stage")
-      .eq("job_id", jobId)
-      .eq("stage", "request");
-    const urls: string[] = [];
-    for (const photo of photoRows ?? []) {
-      if (photo.stage !== "request") continue;
-      const signed = await supabase.storage.from("job-photos").createSignedUrl(photo.storage_path, 300);
-      if (signed.data?.signedUrl) urls.push(signed.data.signedUrl);
-    }
-    setPhotos(urls);
+    const grouped = await requestPhotoUrls(supabase, [jobId], 12);
+    setPhotos(grouped.get(jobId) ?? []);
     setState("ready");
   }, [jobId, userId]);
 
@@ -212,32 +207,21 @@ export function OpenJob({
               <h1 className="text-xl font-semibold text-ink">{jobTypeLabel(job.service)}</h1>
               <p className="shrink-0 rounded-full bg-brand-soft px-3 py-1 text-sm font-semibold text-brand">Available</p>
             </div>
-            <h2 className="text-base font-semibold text-ink">Item</h2>
-            <Fact label="Type" value={item?.type ?? ""} />
-            <Fact label="Quantity" value={item?.quantity ?? ""} />
-            <Fact label="Approximate size" value={item?.size ?? ""} />
-            <Fact label="Special handling" value={item?.handling ?? ""} />
-            {loadName ? <Fact label="Load" value={loadName} /> : null}
-            <p className="text-base text-ink">
-              Measurements in inches are not collected. The customer&apos;s written description stays hidden until you are assigned.
-            </p>
-            {photos.length > 0 ? (
-              <ul className="grid grid-cols-3 gap-2">
-                {photos.map((url) => (
-                  <li key={url} className="min-w-0">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={url} alt="Item photo" className="aspect-square w-full rounded-2xl object-cover" />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-base text-muted">{itemPhotoLabel(0)}</p>
-            )}
+            {item ? (
+              <ListingBody
+                description={job.item_description}
+                item={item}
+                loadName={loadName}
+                materials={redactListingText(job.listing_materials)}
+                specialItems={redactListingText(job.special_items)}
+                notes={redactListingText(job.item_notes)}
+                photos={photos}
+                showEmptyPhotos
+              />
+            ) : null}
             <h2 className="text-base font-semibold text-ink">Pickup and drop-off</h2>
             <Fact label="Pickup" value={placeLabel(job.pickup_area, "pickup")} />
             <Fact label="Drop-off" value={placeLabel(job.dropoff_area, "dropoff")} />
-            <h2 className="text-base font-semibold text-ink">Customer instructions</h2>
-            <p className="text-base text-ink">{hiddenUntilAssigned}</p>
             <p className="text-base text-ink">{tripDistanceLabel(job.distance_miles == null ? null : Number(job.distance_miles))}</p>
             <p className="text-base text-ink">{fromYouLabel(job.miles_from_you == null ? null : Number(job.miles_from_you))}</p>
             <Fact label="Vehicle" value={vehicleNeedLabel(job.required_vehicle)} />

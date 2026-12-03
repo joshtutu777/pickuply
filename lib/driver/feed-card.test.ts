@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   cardButtonLabel,
+  contactAfterAssignment,
   detailsButtonLabel,
+  factText,
   fromYouLabel,
   helperNeedLabel,
-  hiddenUntilAssigned,
   itemPhotoLabel,
   itemSummary,
   jobTypeLabel,
@@ -39,11 +40,14 @@ test("a job card uses the service name and the structured item, not a free-text 
 test("places, distance, vehicle, helper, and pickup time stay readable", () => {
   assert.equal(placeLabel("Atlanta, 30305", "pickup"), "Atlanta, 30305");
   assert.equal(placeLabel(null, "dropoff"), "No drop-off");
-  assert.equal(routeLabel("Atlanta, 30305", "Marietta, 30060"), "Atlanta to Marietta");
+  assert.equal(routeLabel("Atlanta, 30305", "Marietta, 30060"), "Atlanta, 30305 to Marietta, 30060");
+  assert.equal(routeLabel("Marietta, 30008", "College Park, 30349"), "Marietta, 30008 to College Park, 30349");
   assert.equal(routeLabel("30305", null), "30305 to No drop-off");
   assert.equal(tripDistanceLabel(12.5), "12.5 mi trip");
   assert.equal(tripDistanceLabel(null), "Trip distance not listed");
   assert.equal(fromYouLabel(3.2), "About 3 mi from you");
+  assert.equal(fromYouLabel(0), "About 0 mi from you");
+  assert.equal(fromYouLabel(null), "Distance from you not listed");
   assert.equal(vehicleNeedLabel("box_truck"), "Box truck");
   assert.equal(vehicleNeedLabel(null), "Any vehicle");
   assert.equal(peopleLabel(true), "2 people");
@@ -60,15 +64,16 @@ test("a quote stays an offer even when a payout was copied onto it", () => {
   assert.equal(showsDirectClaim("fixed", 5000), false);
 });
 
-test("the dashboard button and the offer form keep their labels, and private text stays off the card", () => {
+test("the dashboard button and the offer form keep their labels, and the privacy line names what stays hidden", () => {
   assert.equal(detailsButtonLabel, "View Details & Send Offer");
   assert.equal(offerFieldLabel, "Your Offer ($)");
   assert.equal(offerButtonLabel, "Submit Offer");
-  assert.match(hiddenUntilAssigned, /street address stay hidden/);
-  assert.equal(hiddenUntilAssigned.includes("30305"), false);
+  assert.equal(contactAfterAssignment, "Exact addresses and customer contact details are available after assignment.");
+  assert.equal(contactAfterAssignment.includes("30305"), false);
+  assert.equal(contactAfterAssignment.toLowerCase().includes("description"), false);
 });
 
-test("item facts use the structured fields and leave out the written description", () => {
+test("item facts keep a single label when quantity or size is missing", () => {
   const facts = structuredItemFacts({
     service: "delivery",
     pieces: 2,
@@ -81,10 +86,13 @@ test("item facts use the structured fields and leave out the written description
   assert.deepEqual(facts, {
     type: "Pickup & Delivery",
     quantity: "2 pieces",
+    quantityListed: true,
     size: "Large",
+    sizeListed: true,
     handling: "2 people · 1 at pickup, 0 at drop-off · No elevator reported",
   });
-  assert.equal(JSON.stringify(facts).includes("description"), false);
+  assert.equal(factText("Quantity", facts.quantity, facts.quantityListed), "Quantity 2 pieces");
+  assert.equal(factText("Approximate size", facts.size, facts.sizeListed), "Approximate size Large");
   const optionalJunk = structuredItemFacts({
     service: "junk",
     pieces: null,
@@ -97,9 +105,13 @@ test("item facts use the structured fields and leave out the written description
   assert.deepEqual(optionalJunk, {
     type: "Junk Removal & Hauling",
     quantity: "Quantity not listed",
+    quantityListed: false,
     size: "Size not listed",
+    sizeListed: false,
     handling: "2 people · No stairs reported · No elevator reported",
   });
+  assert.equal(factText("Quantity", optionalJunk.quantity, optionalJunk.quantityListed), "Quantity not listed");
+  assert.equal(factText("Approximate size", optionalJunk.size, optionalJunk.sizeListed), "Size not listed");
   assert.equal(pickupTimeLabel("asap", null), "As soon as possible");
   assert.equal(placeLabel("Auburn, 30011", "pickup"), "Auburn, 30011");
   assert.equal(placeLabel(null, "dropoff"), "No drop-off");

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { acceptDriverTerms, dismissOnlinePrompt } from "@/app/driver/actions";
 import Link from "next/link";
-import { services } from "@/lib/constants";
+import { ListingBody } from "@/components/driver/listing-body";
+import { junkLoadSizes, services } from "@/lib/constants";
 import type { FeeSettings } from "@/lib/fees";
 import { recordFunnel } from "@/lib/funnel";
 import { CoverageEditor } from "@/components/driver/coverage-editor";
@@ -18,17 +19,20 @@ import {
   offerAmountCents,
   offerCardLine,
   pickupTimeLabel,
+  redactListingText,
   routeLabel,
+  structuredItemFacts,
   tripDistanceLabel,
   type StoredOffer,
 } from "@/lib/driver/feed-card";
+import { requestPhotoUrls } from "@/lib/driver/request-photos";
 import { createClient } from "@/lib/supabase/client";
 
 type FeedJob = {
   id: string;
   service: string;
-  pieces: number;
-  size: string;
+  pieces: number | null;
+  size: string | null;
   pickup_area: string;
   dropoff_area: string | null;
   distance_miles: number | null;
@@ -43,10 +47,15 @@ type FeedJob = {
   budget_min_cents: number | null;
   budget_max_cents: number | null;
   driver_pay_cents: number | null;
+  junk_load_size: string | null;
   required_vehicle: string | null;
   service_level: string | null;
   miles_from_you: number | null;
   date_group: string;
+  item_description: string | null;
+  item_notes: string | null;
+  listing_materials: string | null;
+  special_items: string | null;
 };
 
 const dateGroups = [
@@ -78,6 +87,26 @@ function JobCard({
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-lg font-semibold text-ink">{jobTypeLabel(job.service)}</h2>
           <p className="shrink-0 rounded-full bg-brand-soft px-3 py-1 text-sm font-semibold text-brand">Available</p>
+        </div>
+        <div className="mt-2">
+          <ListingBody
+            description={job.item_description}
+            item={structuredItemFacts({
+              service: job.service,
+              pieces: job.pieces,
+              size: job.size,
+              helpLoading: job.help_loading,
+              stairsPickup: job.stairs_pickup,
+              stairsDropoff: job.stairs_dropoff,
+              elevator: job.elevator,
+            })}
+            loadName={job.junk_load_size ? junkLoadSizes.find((item) => item.id === job.junk_load_size)?.label ?? job.junk_load_size : null}
+            materials={redactListingText(job.listing_materials)}
+            specialItems={redactListingText(job.special_items)}
+            notes={redactListingText(job.item_notes)}
+            photos={job.photos}
+            showEmptyPhotos={false}
+          />
         </div>
         <p className="mt-2 text-base text-ink">{routeLabel(job.pickup_area, job.dropoff_area)}</p>
         <p className="text-base text-ink">{tripDistanceLabel(job.distance_miles == null ? null : Number(job.distance_miles))}</p>
@@ -181,6 +210,14 @@ export function DriverHome({
     });
   }, [userId]);
 
+  const attachPhotos = useCallback(async (token: number, ids: string[]) => {
+    const grouped = await requestPhotoUrls(createClient(), ids, 3);
+    if (token !== generation.current) return;
+    const withPhotos = (job: FeedCard) => (grouped.has(job.id) ? { ...job, photos: grouped.get(job.id) ?? [] } : job);
+    setMatched((current) => current.map(withPhotos));
+    setGeorgia((current) => current.map(withPhotos));
+  }, []);
+
   const loadFeed = useCallback(async () => {
     const token = ++generation.current;
     if (inFlight.current) {
@@ -223,8 +260,10 @@ export function DriverHome({
     setFeedError(null);
     setRefreshing(false);
     finishFlight();
-    void attachOffers([...matchedRows, ...pageRows].map((job) => job.id));
-  }, [attachOffers, dateFilter, finishFlight, maxMiles, serviceFilter, sortKey, vehicleFitOnly]);
+    const ids = [...matchedRows, ...pageRows].map((job) => job.id);
+    void attachOffers(ids);
+    void attachPhotos(token, ids);
+  }, [attachOffers, attachPhotos, dateFilter, finishFlight, maxMiles, serviceFilter, sortKey, vehicleFitOnly]);
 
   const loadMore = useCallback(async () => {
     if (inFlight.current || !georgiaHasMore) return;
@@ -254,8 +293,10 @@ export function DriverHome({
     setGeorgia((current) => [...current, ...next.map(toCard)]);
     setGeorgiaHasMore(pageRows.length > 20);
     finishFlight();
-    void attachOffers(next.map((job) => job.id));
-  }, [attachOffers, dateFilter, finishFlight, georgia.length, georgiaHasMore, maxMiles, serviceFilter, sortKey, vehicleFitOnly]);
+    const ids = next.map((job) => job.id);
+    void attachOffers(ids);
+    void attachPhotos(token, ids);
+  }, [attachOffers, attachPhotos, dateFilter, finishFlight, georgia.length, georgiaHasMore, maxMiles, serviceFilter, sortKey, vehicleFitOnly]);
 
   useEffect(() => {
     loadRef.current = loadFeed;

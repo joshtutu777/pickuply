@@ -327,17 +327,21 @@ select ok(
   'anon cannot execute the eligibility check'
 );
 select ok(
-  position('description' in pg_get_function_result('public.driver_job_feed()'::regprocedure)) = 0,
-  'feed result has no description'
+  position('item_description' in pg_get_function_result('public.driver_job_feed()'::regprocedure)) > 0
+  and position('customer_phone' in pg_get_function_result('public.driver_job_feed()'::regprocedure)) = 0
+  and position('pickup_address' in pg_get_function_result('public.driver_job_feed()'::regprocedure)) = 0
+  and position('access_notes' in pg_get_function_result('public.driver_job_feed()'::regprocedure)) = 0,
+  'feed result includes the sanitized item text and no private contact fields'
 );
 select ok(
-  position('customer_phone' in pg_get_functiondef('public.driver_job_feed()'::regprocedure)) = 0
+  position('redact_listing_text(j.description)' in pg_get_functiondef('public.driver_job_feed()'::regprocedure)) > 0
+  and position('customer_phone' in pg_get_functiondef('public.driver_job_feed()'::regprocedure)) = 0
   and position('customer_email' in pg_get_functiondef('public.driver_job_feed()'::regprocedure)) = 0
   and position('customer_name' in pg_get_functiondef('public.driver_job_feed()'::regprocedure)) = 0
   and position('access_notes' in pg_get_functiondef('public.driver_job_feed()'::regprocedure)) = 0
   and position('pickup_address' in pg_get_functiondef('public.driver_job_feed()'::regprocedure)) = 0
-  and position('description' in pg_get_functiondef('public.driver_job_feed()'::regprocedure)) = 0,
-  'feed function does not read private text or contact fields'
+  and position('job_private' in pg_get_functiondef('public.driver_job_feed()'::regprocedure)) = 0,
+  'feed function redacts item text and does not read private contact fields'
 );
 
 -- Customer A cannot see customer B. Anon cannot read private rows.
