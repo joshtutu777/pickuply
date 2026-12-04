@@ -30,6 +30,7 @@ import {
   readCheckoutClaimApplied,
   readListingTextApplied,
   readPayoutWaitRemoved,
+  readMessageControlsApplied,
   readTransactionalSmsApplied,
   loadProductionRecord,
   productionDeploymentsFromApi,
@@ -103,7 +104,7 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedCheckoutClaimMigration || checkoutClaimApplied !== true)
     .filter((path) => path !== reviewedListingTextMigration || listingTextApplied !== true)
     .filter((path) => path !== reviewedPayoutWaitMigration || payoutWaitRemoved !== true)
-    .filter((path) => path !== reviewedMessageControlsMigration || options?.messageControlsApplied === true);
+    .filter((path) => path !== reviewedMessageControlsMigration || options?.messageControlsApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -941,6 +942,7 @@ test("the current production commit passes source and ancestry checks", { timeou
   const checkoutClaimApplied = await readCheckoutClaimApplied(env);
   const listingTextApplied = await readListingTextApplied(env);
   const payoutWaitRemoved = await readPayoutWaitRemoved(env);
+  const messageControlsApplied = await readMessageControlsApplied(env);
   const gates = {
     landingLoadApplied,
     transactionalSmsApplied,
@@ -958,7 +960,7 @@ test("the current production commit passes source and ancestry checks", { timeou
     checkoutClaimApplied,
     listingTextApplied,
     payoutWaitRemoved,
-    messageControlsApplied: false,
+    messageControlsApplied,
   };
   const future = evaluateRelease(releaseOf(head.sha, { ...release, previousApproved: approved, ...gates }));
   assertReleaseBlock(future, commit.migrations, head.migrations, gates);
