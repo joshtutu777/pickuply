@@ -7,6 +7,13 @@ alwaysApply: true
 
 You are helping build **Pickuply** (working name, formerly DeliveryMatch): a local pickup, delivery, and junk-hauling marketplace connecting customers with verified drivers, managed by one admin.
 
+## Development checkout
+- Before editing, run `npm run preflight` from the checkout root. It is read-only.
+- Stop when preflight refuses the checkout. Do not reset, switch, merge, rebase, discard files, or apply migrations to force it to pass.
+- Work from a checkout that contains the production commit recorded on `origin/main`. A feature branch is fine when it contains that commit.
+- The legacy `release/mobile-ux` checkout is not a source for new work or deployment.
+- `node scripts/release-guard.mjs` must pass before a production deploy. It blocks an outdated checkout and an unverified production baseline. It does not apply migrations or deploy by itself.
+
 ## Source of truth
 - `docs/SPEC.md` is the product spec. Read the relevant section before building any feature.
 - `docs/BUILD_PLAN.md` lists the build steps in order. Work on one step at a time.

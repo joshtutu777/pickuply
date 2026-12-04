@@ -627,6 +627,7 @@ export function auditLabel(action: string, data: unknown): string {
   if (action === "invite_driver") return "Driver invited";
   if (action === "set_payment_status") return "Payment status changed";
   if (action === "approve_vehicle") return "Vehicle approved";
+  if (action === "message_deleted") return "Message deleted";
   return "Admin action recorded";
 }
 

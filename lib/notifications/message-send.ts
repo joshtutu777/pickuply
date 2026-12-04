@@ -35,11 +35,12 @@ async function insertMessageAlert(threadId: string, messageId: string): Promise<
   const supabase = createServiceClient();
   const { data: message, error: messageError } = await supabase
     .from("messages")
-    .select("id, thread_id, sender_id, created_at")
+    .select("id, thread_id, sender_id, created_at, deleted_at")
     .eq("id", messageId)
     .eq("thread_id", threadId)
     .maybeSingle();
   if (messageError || !message) throw new Error("message missing");
+  if (message.deleted_at) return "inactive";
   const { data: thread, error: threadError } = await supabase
     .from("message_threads")
     .select("id, job_id, driver_id, requester_id, kind, archived_at, resolved_at, closes_at")

@@ -1,8 +1,20 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
+import { deleteMessageError } from "@/lib/admin/message-files";
 import { createClient } from "@/lib/supabase/server";
+
+export async function deleteAdminMessage(messageId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  await connection();
+  if (!/^[0-9a-f-]{36}$/i.test(messageId)) return { ok: false, error: "That message was not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_delete_message", { target_message: messageId });
+  if (error) return { ok: false, error: deleteMessageError(error.message) };
+  revalidatePath("/admin/messages", "layout");
+  return { ok: true };
+}
 
 export async function resolveSupportThread(formData: FormData) {
   await connection();

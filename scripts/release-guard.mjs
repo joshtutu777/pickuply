@@ -1,3 +1,4 @@
+import { inspectCheckout } from "./dev-preflight.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -159,6 +160,7 @@ export const reviewedMessageSmsMigration = "supabase/migrations/0159_message_sms
 export const reviewedCheckoutClaimMigration = "supabase/migrations/0160_checkout_claim.sql";
 export const reviewedListingTextMigration = "supabase/migrations/0161_driver_listing_text.sql";
 export const reviewedPayoutWaitMigration = "supabase/migrations/0162_remove_payout_wait.sql";
+export const reviewedMessageControlsMigration = "supabase/migrations/0163_admin_message_controls.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -186,7 +188,8 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedMessageSmsMigration &&
       path !== reviewedCheckoutClaimMigration &&
       path !== reviewedListingTextMigration &&
-      path !== reviewedPayoutWaitMigration,
+      path !== reviewedPayoutWaitMigration &&
+      path !== reviewedMessageControlsMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -236,6 +239,9 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   if (added.includes(reviewedPayoutWaitMigration) && options.payoutWaitRemoved !== true) {
     failures.push(`new migration files block the release: ${reviewedPayoutWaitMigration}`);
+  }
+  if (added.includes(reviewedMessageControlsMigration) && options.messageControlsApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedMessageControlsMigration}`);
   }
   return failures;
 }
@@ -384,6 +390,10 @@ export function readPayoutWaitRemoved(env) {
   return readReadyFunction(env, "payout_wait_removed");
 }
 
+export function readMessageControlsApplied(env) {
+  return readReadyFunction(env, "message_controls_ready");
+}
+
 export async function readQuoteOfferApplied(env) {
   const url = env.NEXT_PUBLIC_SUPABASE_URL ?? "";
   const key = env.SUPABASE_SERVICE_ROLE_KEY ?? "";
@@ -526,6 +536,17 @@ export function missingRoutes(files, policy) {
     .map((route) => `missing route ${route.route} (${route.file})`);
 }
 
+export function combineRelease(releaseResult, safeguards) {
+  const releaseFailures = releaseResult?.failures ?? [];
+  if (!safeguards || safeguards.ok !== true) {
+    return {
+      ok: false,
+      failures: [...releaseFailures, ...(safeguards?.failures ?? ["development safeguards were not evaluated"])],
+    };
+  }
+  return releaseResult ?? { ok: false, failures: ["release check was not evaluated"] };
+}
+
 export function evaluateRelease(input) {
   const policy = input.policy;
   const migrationFailures =
@@ -548,6 +569,7 @@ export function evaluateRelease(input) {
           checkoutClaimApplied: input.checkoutClaimApplied === true,
           listingTextApplied: input.listingTextApplied === true,
           payoutWaitRemoved: input.payoutWaitRemoved === true,
+          messageControlsApplied: input.messageControlsApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -904,7 +926,8 @@ async function main() {
   const checkoutClaimApplied = await readCheckoutClaimApplied(env);
   const listingTextApplied = await readListingTextApplied(env);
   const payoutWaitRemoved = await readPayoutWaitRemoved(env);
-  const result = evaluateRelease({
+  const messageControlsApplied = await readMessageControlsApplied(env);
+  const result = combineRelease(evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
     branch: snapshot?.branch,
@@ -929,12 +952,13 @@ async function main() {
     checkoutClaimApplied,
     listingTextApplied,
     payoutWaitRemoved,
+    messageControlsApplied,
     record,
     approved,
     previousApproved,
     githubFailures: verifyGithubBranch(cwd, policy.productionBranch, approved?.sha, head),
     ancestor: approved?.sha ? commitContains(cwd, approved.sha, head) : null,
-  });
+  }), inspectCheckout(cwd, policy));
   if (!result.ok) {
     for (const failure of result.failures) console.error(`release refused: ${failure}`);
     process.exit(1);

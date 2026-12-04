@@ -193,6 +193,7 @@ test("activity labels stay free of private fields", () => {
     "Driver approved",
   );
   assert.equal(auditLabel("update_platform_settings", { platform_bps: 1000 }), "Settings changed");
+  assert.equal(auditLabel("message_deleted", { body: "Sent a file." }), "Message deleted");
   assert.equal(auditLabel("unknown", { email: "a@b.com" }), "Admin action recorded");
 });
 

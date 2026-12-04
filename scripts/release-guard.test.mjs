@@ -9,6 +9,7 @@ import {
   approvedReleaseAt,
   commitContains,
   databaseChangesAllowed,
+  combineRelease,
   evaluateRecordAdvance,
   evaluateRelease,
   landingMigrationApplied,
@@ -51,6 +52,7 @@ import {
   reviewedCheckoutClaimMigration,
   reviewedListingTextMigration,
   reviewedPayoutWaitMigration,
+  reviewedMessageControlsMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -100,7 +102,8 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedMessageSmsMigration || messageSmsApplied !== true)
     .filter((path) => path !== reviewedCheckoutClaimMigration || checkoutClaimApplied !== true)
     .filter((path) => path !== reviewedListingTextMigration || listingTextApplied !== true)
-    .filter((path) => path !== reviewedPayoutWaitMigration || payoutWaitRemoved !== true);
+    .filter((path) => path !== reviewedPayoutWaitMigration || payoutWaitRemoved !== true)
+    .filter((path) => path !== reviewedMessageControlsMigration || options?.messageControlsApplied === true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -955,6 +958,7 @@ test("the current production commit passes source and ancestry checks", { timeou
     checkoutClaimApplied,
     listingTextApplied,
     payoutWaitRemoved,
+    messageControlsApplied: false,
   };
   const future = evaluateRelease(releaseOf(head.sha, { ...release, previousApproved: approved, ...gates }));
   assertReleaseBlock(future, commit.migrations, head.migrations, gates);
@@ -1074,4 +1078,14 @@ test("the record command refuses a dirty tree and cannot deploy", () => {
   assert.match(output, /uncommitted changes/);
   assert.doesNotMatch(output, /production record ok/);
   assert.doesNotMatch(output, /vercel deploy/);
+});
+
+test("a release without the development safeguard is refused", () => {
+  const open = { ok: true, failures: [] };
+  assert.equal(combineRelease(open, null).ok, false);
+  assert.match(combineRelease(open, null).failures.join("\n"), /safeguards were not evaluated/);
+  const stale = combineRelease(open, { ok: false, failures: ["working checkout does not contain the current production commit"] });
+  assert.equal(stale.ok, false);
+  assert.match(stale.failures.join("\n"), /does not contain the current production commit/);
+  assert.equal(combineRelease(open, { ok: true, failures: [] }).ok, true);
 });

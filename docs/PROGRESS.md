@@ -1,5 +1,13 @@
 # Pickuply progress
 
+## Admin conversation files and message hiding, not deployed (2026-12-04)
+
+Admins can see conversation photos inline, open the original file, and hide one customer or driver message. The row stays, with the admin and time in the audit log. Customers and drivers no longer see that message or its file. Proof photos are unchanged. A queued message text or unread reminder for that message is marked skipped and is not sent. This is migration `0163_admin_message_controls.sql`. The local database on port 54322 has 0160, 0161, 0162, and 0163. Hosted production already had 0160 through 0162. 0163 was not applied to the hosted database. The rollback is `supabase/rollbacks/0163_restore_message_visibility.sql`.
+
+Participants cannot read the messages table directly, so the attachment policy uses `message_is_visible` instead of selecting that table. A signed file link that was already issued stays usable until it expires. Storage does not check the deletion again. New customer and driver links last 5 minutes. New admin links last 1 hour. After deletion, a customer or driver cannot request a new link, and an admin still can. Shortening the admin link from 1 hour to 5 minutes is the recommended mitigation. No new storage system was added.
+
+`npm run preflight` refuses a checkout that does not contain the production commit recorded on `origin/main`. The release guard calls the same check and still does not deploy or apply migrations. It also refuses 0163 until the hosted database reports `message_controls_ready()`.
+
 ## Internal payout wait removed (2026-12-03)
 
 Drivers no longer wait on an internal clock before a transfer. A completed-delivery count does not create a waiting period. Earnings become eligible for transfer after the customer's payment is captured and Stripe makes the funds available. An eligible Connect account, an open dispute or blocking problem report, and the existing transfer claim still apply. Pickuply does not advance the transfer from its own reserves. The transfer job stays on its 15-minute schedule. No transfer was sent.

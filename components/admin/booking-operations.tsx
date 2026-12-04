@@ -36,6 +36,7 @@ export async function BookingOperations({
         .select("id, body")
         .in("thread_id", threadIds)
         .eq("sender_id", booking.data.customer_id)
+        .is("deleted_at", null)
         .order("created_at", { ascending: false })
         .limit(10);
       for (const row of messages.data ?? []) {

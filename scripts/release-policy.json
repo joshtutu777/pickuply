@@ -2,6 +2,7 @@
   "repository": "joshtutu777/pickuply",
   "productionBranch": "main",
   "productionHost": "pickuplyapp.com",
+  "localDbPort": 54322,
   "vercelScope": "pickuply-app",
   "vercelProjectId": "prj_EPGuyrSlw9XsFlDyeuWEZcM3Ymw0",
   "requiredRoutes": [

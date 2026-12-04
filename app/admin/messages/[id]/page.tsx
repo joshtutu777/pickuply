@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { resolveSupportThread } from "@/app/admin/messages/actions";
 import { BackLink } from "@/components/back-link";
-import { MessagePanel, type ChatMessage } from "@/components/messages/message-panel";
+import { AdminConversation, type AdminChatFile, type AdminChatMessage } from "@/components/admin/admin-conversation";
+import { describeAttachment, safeMessageFilePath } from "@/lib/admin/message-files";
 import { LoadingMain } from "@/components/loading-main";
 import { requireAdmin } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -29,11 +30,38 @@ async function AdminMessage({ params }: { params: PageProps<"/admin/messages/[id
     .eq("id", id)
     .maybeSingle();
   if (!thread) notFound();
-  const { data } = await supabase.rpc("thread_messages", { target_thread: id });
+  const [{ data }, { data: attachmentRows, error: attachmentError }] = await Promise.all([
+    supabase.rpc("thread_messages", { target_thread: id }),
+    supabase.from("message_attachments").select("id, message_id, storage_path").eq("thread_id", id),
+  ]);
+  const messages = (data ?? []) as AdminChatMessage[];
+  const visibleIds = new Set(messages.map((message) => message.id));
+  const files: AdminChatFile[] = [];
+  if (!attachmentError) {
+    for (const row of attachmentRows ?? []) {
+      if (row.message_id != null && !visibleIds.has(row.message_id)) continue;
+      if (!safeMessageFilePath(row.storage_path)) continue;
+      const described = describeAttachment(row.storage_path);
+      const signed = await supabase.storage.from("message-files").createSignedUrl(row.storage_path, 60 * 60);
+      files.push({
+        id: row.id,
+        messageId: row.message_id,
+        name: described.name,
+        kind: described.kind,
+        typeLabel: described.typeLabel,
+        url: signed.data?.signedUrl ?? null,
+      });
+    }
+  }
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-8">
       <BackLink href="/admin/messages" label="Messages" />
       <h1 className="font-display text-4xl font-semibold text-ink">Message</h1>
+      <p className="mt-3">
+        <Link href="/admin/messages/deleted" className="inline-flex min-h-12 items-center font-semibold text-brand">
+          Deleted messages
+        </Link>
+      </p>
       <p className="mt-3 flex flex-wrap gap-4">
         {thread.requester_id ? (
           <Link href={`/admin/customers/${thread.requester_id}`} className="inline-flex min-h-12 items-center font-semibold text-brand">
@@ -55,7 +83,13 @@ async function AdminMessage({ params }: { params: PageProps<"/admin/messages/[id
         </form>
       ) : null}
       {thread.resolved_at ? <p className="mt-4 text-base text-ink">This conversation is resolved and read-only.</p> : null}
-      <MessagePanel threadId={id} initial={(data ?? []) as ChatMessage[]} closesAt={thread.resolved_at ?? thread.closes_at} />
+      <AdminConversation
+        threadId={id}
+        initialMessages={messages}
+        initialFiles={files}
+        closesAt={thread.resolved_at ?? thread.closes_at}
+        filesUnavailable={Boolean(attachmentError)}
+      />
     </main>
   );
 }

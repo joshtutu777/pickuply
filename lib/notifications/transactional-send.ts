@@ -354,6 +354,7 @@ async function loadReminderPlans(supabase: ServiceClient, settings: Transactiona
       .select("id, thread_id, sender_id, created_at")
       .gte("created_at", messageEnabledAt)
       .lte("created_at", unreadCutoff)
+      .is("deleted_at", null)
       .order("created_at", { ascending: true })
       .limit(60);
     if (!messages.error && (messages.data ?? []).length > 0) {
@@ -993,13 +994,14 @@ async function directDispatchBlock(supabase: ServiceClient, key: string, kind: s
     offerState: offer.state,
     offerExpired: offer.expired,
   });
-  if (kind === "message_alert") return alertDispatchBlock(reason);
   const { data: message, error: messageError } = await supabase
     .from("messages")
-    .select("created_at, sender_id")
+    .select("created_at, sender_id, deleted_at")
     .eq("id", episodeId)
     .maybeSingle();
   if (messageError) throw new Error("recheck failed");
+  if (message?.deleted_at) return "message_deleted";
+  if (kind === "message_alert") return alertDispatchBlock(reason);
   const { data: read, error: readError } = await supabase
     .from("message_reads")
     .select("last_read_at")

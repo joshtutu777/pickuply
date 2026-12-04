@@ -39,6 +39,11 @@ async function AdminMessages({ searchParams }: { searchParams: Promise<{ error?:
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
       <p className="text-sm font-semibold tracking-wide text-brand uppercase">Admin</p>
       <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-ink">Messages</h1>
+      <p className="mt-3">
+        <Link href="/admin/messages/deleted" className="inline-flex min-h-12 items-center font-semibold text-brand">
+          Deleted messages
+        </Link>
+      </p>
       {lane === "test" ? null : (
         <IncludeTestData include={lane === "all"} path="/admin/messages" search={lane === "all" ? "includeTest=1" : ""} />
       )}
