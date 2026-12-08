@@ -1,0 +1,59 @@
+# Driver bank payouts
+
+Automated standard bank payouts are off until a real admin turns them on at `/admin/payouts`. The 15-minute payout job does not move Pickuply's own money. It pays only the available balance in a driver's connected Stripe account, and only earnings that are already transferred, undisputed, and not already in a pending or paid payout.
+
+A transfer into Stripe is not a bank deposit. The earnings screen says that in the timeline.
+
+## What stays the same
+
+Capture, cancellation, refunds, disputes, and driver replacement are unchanged. A refund after a transfer still creates a recovery obligation and does not reverse the transfer by itself. An admin can still reverse that transfer from the payouts page. Turning payouts off does not stop transfers or Stripe webhooks.
+
+## Refunds after a bank payout
+
+Pickuply charges the customer on the platform account and then transfers the driver's earnings. A customer refund uses `reverse_transfer: false`, so the transfer stays where it is. If that money has already been paid to the bank, the platform refunds the customer while the driver still has the earnings until a reversal succeeds.
+
+If the reversal runs after the balance is zero, Stripe can leave the connected account negative. These Express accounts were created with Stripe collecting fees and losses. That covers Stripe's loss model for the connected account. It does not mean Stripe reimburses Pickuply for a refund the platform chooses to give. A failed reversal leaves the recovery obligation open. Pickuply's exposure is the refunded customer amount until that recovery succeeds.
+
+The payout job checks for an open dispute again immediately before it calls Stripe. A dispute that arrives during that call can still race a payout. The existing recovery path handles that. Pending payouts are not assumed to be cancelable. Stripe accepts a cancel only for some pending standard payouts, and an automatic or instant payout is not one of them. A rollback must retrieve the payout first. If the cancel call fails, the payout is still in progress.
+
+## Historical payouts
+
+Pariz's $187 payout matches the $102 and $85 earnings exactly once. Darlington's $72.25 matches one earning. The matcher records a payout only in that unique case. Two different combinations that add up to the same amount stay unmatched for an admin. Nothing in this implementation calls that matcher against the live Stripe account.
+
+## Production sequence
+
+Do this only after a separate approval. Do not enable the switch first.
+
+1. Apply migration `0165_driver_bank_payouts.sql` to the hosted database. The rollback is `supabase/rollbacks/0165_restore_manual_payout_records.sql`.
+2. Deploy the app. The payout route stays protected by `CRON_SECRET`. Automated payouts remain off.
+3. On the payouts page, match Pariz's and Darlington's recorded payouts. Confirm the exceptions list is empty or reviewed. Do not guess.
+4. Add the hosted schedule. It reads Vault and does not store the secret:
+
+```sql
+select cron.schedule(
+  'pickuply-payouts',
+  '*/15 * * * *',
+  $$select net.http_get(
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'pickuply_app_url') || '/api/cron/payouts',
+    headers := jsonb_build_object('Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'pickuply_cron_secret'))
+  )$$
+);
+```
+
+Confirm the existing transfer job uses the same Vault names before running this. If that job uses `net.http_post`, use that same function here.
+5. Turn the switch on for a short trial only after the connected accounts that will be paid are set to a manual payout schedule in Stripe. Leave everyone else on Stripe's daily schedule until their account is switched. New driver accounts need the same manual schedule when their payout account is created, or Stripe can also pay the balance.
+6. Watch `/admin/health` and `/admin/payouts`. A run that stops for more than 25 minutes raises an in-app admin alert from the notifications job, which is separate from the payout job. Earnings that stay unpayout for more than 30 minutes raise one alert per driver per hour, and only while the switch is on.
+
+## Emergency stop
+
+Turn the switch off on `/admin/payouts`. That stops new payouts. In-flight payouts that Stripe already accepted keep going. Transfers keep going. To stop the schedule itself:
+
+```sql
+select cron.unschedule('pickuply-payouts');
+```
+
+If accounts were moved to manual, set those accounts back to a daily Stripe schedule or the balance will sit in Stripe. Retrieve a pending payout before trying to cancel it. A failed cancel means it is still pending. Do not reverse a payout that already reached the bank from this rollback.
+
+## Notifications
+
+The transfer text now says the earnings are in the Stripe account and are not a bank deposit. Bank payout texts use the existing consent, STOP, and driver text preference checks. A historical match does not send one. Each payout event has its own dedupe key.

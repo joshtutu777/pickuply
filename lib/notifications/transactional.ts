@@ -45,6 +45,8 @@ export type BookingNotice = {
   urgency: string;
   priceCents: number | null;
   earningsCents: number | null;
+  /** Payout texts use this sentence. It does not include a bank account number. */
+  text?: string | null;
   createdAt: string;
   checkedAt: string | null;
 };
@@ -294,6 +296,14 @@ function adminGate(
   return queued({ ...base, phone });
 }
 
+function payoutText(notice: BookingNotice, site: string): string {
+  const sentence = notice.text?.trim() || "Pickuply has a bank payout update.";
+  if (/acct_|ba_|po_|[0-9]{8,}/.test(sentence)) {
+    return `Pickuply has a bank payout update. ${link(site, "/driver/earnings")}`;
+  }
+  return `${sentence} ${link(site, "/driver/earnings")}`;
+}
+
 function customerBody(notice: BookingNotice, site: string): { kind: string; body: string; reason: string | null } | null {
   const where = place(notice.city);
   const service = serviceLabel(notice.service);
@@ -361,7 +371,10 @@ function driverBody(notice: BookingNotice, site: string): { kind: string; body: 
     return { kind: "completed", body: `The customer confirmed the ${service} in ${where} is complete. ${href}` };
   }
   if (notice.kind === "transfer_sent") {
-    return { kind: "payout_sent", body: `Your payout for the ${service} in ${where} was sent to your payout account. ${link(site, "/driver/earnings")}` };
+    return {
+      kind: "transfer_sent",
+      body: `Your earnings for the ${service} in ${where} are in your Stripe account. This is not a bank deposit. ${link(site, "/driver/earnings")}`,
+    };
   }
   if (notice.kind === "connect_needed") {
     return { kind: "payout_setup", body: `Pickuply needs you to finish payout setup before earnings can be sent. ${link(site, "/driver/earnings")}` };
@@ -380,6 +393,20 @@ function cancellationParty(notice: BookingNotice): "customer" | "driver" | null 
 }
 
 export function planLifecycle(notice: BookingNotice, settings: TransactionalSettings): PlannedSms[] {
+  if (notice.kind === "payout_initiated" || notice.kind === "payout_paid" || notice.kind === "payout_failed") {
+    if (notice.role !== "driver") return [];
+    const body = payoutText(notice, settings.site);
+    return [
+      personGate(notice, settings, {
+        dedupeKey: `sms:${notice.kind}:${notice.id}`,
+        sourceId: notice.id,
+        profileId: notice.profileId,
+        jobId: notice.jobId,
+        kind: notice.kind,
+        body,
+      }),
+    ];
+  }
   if (!notice.jobId) return [];
   if (notice.kind === "cancelled" && notice.marketplaceRemoval) return [];
   const party = cancellationParty(notice);

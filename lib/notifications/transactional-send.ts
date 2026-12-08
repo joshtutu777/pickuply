@@ -667,13 +667,22 @@ function createIo(supabase: ServiceClient): TransactionalIo {
         .limit(40);
       const rows = data ?? [];
       const jobIds = rows.map((row) => row.job_id as string);
+      const { data: payoutRows } = await supabase
+        .from("notifications")
+        .select("id, profile_id, job_id, kind, body, created_at")
+        .gte("created_at", enabledAt)
+        .is("transactional_checked_at", null)
+        .in("kind", ["payout_initiated", "payout_paid", "payout_failed"])
+        .order("created_at", { ascending: true })
+        .limit(20);
+      const payouts = payoutRows ?? [];
       const [people, jobs, removed] = await Promise.all([
-        loadPeople(supabase, rows.map((row) => row.profile_id as string)),
+        loadPeople(supabase, [...rows.map((row) => row.profile_id as string), ...payouts.map((row) => row.profile_id as string)]),
         loadJobs(supabase, jobIds),
         marketplaceRemovalIds(supabase, jobIds),
       ]);
       const current = await this.settings();
-      return rows.flatMap((row) => {
+      const booking = rows.flatMap((row) => {
         const jobId = row.job_id as string;
         const notice = toNotice(
           row as { id: string; profile_id: string; job_id: string | null; kind: string; created_at: string },
@@ -684,6 +693,35 @@ function createIo(supabase: ServiceClient): TransactionalIo {
         );
         return notice ? [notice] : [];
       });
+      const payoutNotices = payouts.flatMap((row) => {
+        const person = people.get(row.profile_id as string);
+        if (!person || person.role !== "driver") return [];
+        return [{
+          id: row.id as string,
+          profileId: row.profile_id as string,
+          jobId: (row.job_id as string | null) ?? null,
+          kind: row.kind as string,
+          role: "driver" as const,
+          isTest: person.isTest,
+          jobIsTest: person.isTest,
+          online: person.online,
+          smsEnabled: person.smsEnabled,
+          optedOut: person.optedOut,
+          hasConsent: person.hasConsent,
+          phone: person.phone,
+          email: person.email,
+          emailEnabled: person.emailEnabled,
+          service: "delivery",
+          city: null,
+          urgency: "",
+          priceCents: null,
+          earningsCents: null,
+          text: row.body as string,
+          createdAt: row.created_at as string,
+          checkedAt: null,
+        }];
+      });
+      return [...booking, ...payoutNotices];
     },
     async timers(enabledAt, now) {
       const current = await this.settings();

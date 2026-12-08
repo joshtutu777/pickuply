@@ -161,6 +161,10 @@ export const reviewedCheckoutClaimMigration = "supabase/migrations/0160_checkout
 export const reviewedListingTextMigration = "supabase/migrations/0161_driver_listing_text.sql";
 export const reviewedPayoutWaitMigration = "supabase/migrations/0162_remove_payout_wait.sql";
 export const reviewedMessageControlsMigration = "supabase/migrations/0163_admin_message_controls.sql";
+export const reviewedConversationHistoryMigration = "supabase/migrations/0164_admin_conversation_history.sql";
+export const reviewedBankPayoutsMigration = "supabase/migrations/0165_driver_bank_payouts.sql";
+export const reviewedPayoutReturnsMigration = "supabase/migrations/0166_payout_returns.sql";
+export const reviewedReturnedFundsMigration = "supabase/migrations/0167_confirm_returned_funds.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -189,7 +193,11 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedCheckoutClaimMigration &&
       path !== reviewedListingTextMigration &&
       path !== reviewedPayoutWaitMigration &&
-      path !== reviewedMessageControlsMigration,
+      path !== reviewedMessageControlsMigration &&
+      path !== reviewedConversationHistoryMigration &&
+      path !== reviewedBankPayoutsMigration &&
+      path !== reviewedPayoutReturnsMigration &&
+      path !== reviewedReturnedFundsMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -242,6 +250,18 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   if (added.includes(reviewedMessageControlsMigration) && options.messageControlsApplied !== true) {
     failures.push(`new migration files block the release: ${reviewedMessageControlsMigration}`);
+  }
+  if (added.includes(reviewedConversationHistoryMigration) && options.conversationHistoryApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedConversationHistoryMigration}`);
+  }
+  if (added.includes(reviewedBankPayoutsMigration) && options.bankPayoutsOff !== true) {
+    failures.push(`new migration files block the release: ${reviewedBankPayoutsMigration}`);
+  }
+  if (added.includes(reviewedPayoutReturnsMigration) && options.payoutReturnsApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedPayoutReturnsMigration}`);
+  }
+  if (added.includes(reviewedReturnedFundsMigration) && options.returnedFundsApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedReturnedFundsMigration}`);
   }
   return failures;
 }
@@ -392,6 +412,64 @@ export function readPayoutWaitRemoved(env) {
 
 export function readMessageControlsApplied(env) {
   return readReadyFunction(env, "message_controls_ready");
+}
+
+export function stageOneReleaseApplied(probe) {
+  return {
+    conversationHistoryApplied: probe?.historyExposed === true,
+    bankPayoutsOff: probe?.settingsStatus === 200 && probe?.automatedPayoutsEnabled === false,
+    payoutReturnsApplied: probe?.returnsStatus === 200 && probe?.returnsIsArray === true,
+    returnedFundsApplied: probe?.returnedFundsExposed === true,
+  };
+}
+
+export async function readStageOneApplied(env) {
+  const url = env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const key = env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  const absent = stageOneReleaseApplied({});
+  if (!url || !key) return absent;
+  try {
+    const headers = { apikey: key, Authorization: `Bearer ${key}`, Accept: "application/json" };
+    const settings = await fetch(
+      `${url}/rest/v1/platform_settings?select=automated_payouts_enabled&id=eq.1`,
+      { headers },
+    );
+    const settingsText = await settings.text();
+    let automatedPayoutsEnabled = undefined;
+    try {
+      const rows = JSON.parse(settingsText);
+      if (Array.isArray(rows) && rows.length === 1) {
+        automatedPayoutsEnabled = rows[0].automated_payouts_enabled === true;
+      }
+    } catch {
+      automatedPayoutsEnabled = undefined;
+    }
+    const returns = await fetch(
+      `${url}/rest/v1/driver_bank_payouts?select=failure_balance_transaction,previous_status&limit=1`,
+      { headers },
+    );
+    const returnsText = await returns.text();
+    let returnsIsArray = false;
+    try {
+      returnsIsArray = Array.isArray(JSON.parse(returnsText));
+    } catch {
+      returnsIsArray = false;
+    }
+    const spec = await fetch(`${url}/rest/v1/`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: "application/openapi+json" },
+    });
+    const specText = await spec.text();
+    return stageOneReleaseApplied({
+      historyExposed: spec.status === 200 && specText.includes('"/rpc/admin_conversation_history"'),
+      settingsStatus: settings.status,
+      automatedPayoutsEnabled,
+      returnsStatus: returns.status,
+      returnsIsArray,
+      returnedFundsExposed: spec.status === 200 && specText.includes('"/rpc/confirm_returned_funds"'),
+    });
+  } catch {
+    return absent;
+  }
 }
 
 export async function readQuoteOfferApplied(env) {
@@ -570,6 +648,10 @@ export function evaluateRelease(input) {
           listingTextApplied: input.listingTextApplied === true,
           payoutWaitRemoved: input.payoutWaitRemoved === true,
           messageControlsApplied: input.messageControlsApplied === true,
+          conversationHistoryApplied: input.conversationHistoryApplied === true,
+          bankPayoutsOff: input.bankPayoutsOff === true,
+          payoutReturnsApplied: input.payoutReturnsApplied === true,
+          returnedFundsApplied: input.returnedFundsApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -927,6 +1009,7 @@ async function main() {
   const listingTextApplied = await readListingTextApplied(env);
   const payoutWaitRemoved = await readPayoutWaitRemoved(env);
   const messageControlsApplied = await readMessageControlsApplied(env);
+  const stageOne = await readStageOneApplied(env);
   const result = combineRelease(evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -953,6 +1036,10 @@ async function main() {
     listingTextApplied,
     payoutWaitRemoved,
     messageControlsApplied,
+    conversationHistoryApplied: stageOne.conversationHistoryApplied,
+    bankPayoutsOff: stageOne.bankPayoutsOff,
+    payoutReturnsApplied: stageOne.payoutReturnsApplied,
+    returnedFundsApplied: stageOne.returnedFundsApplied,
     record,
     approved,
     previousApproved,

@@ -26,10 +26,25 @@ async function AdminMessage({ params }: { params: PageProps<"/admin/messages/[id
   const supabase = await createClient();
   const { data: thread } = await supabase
     .from("message_threads")
-    .select("id, kind, closes_at, resolved_at, requester_id, driver_id")
+    .select("id, kind, closes_at, resolved_at, requester_id, driver_id, job_id")
     .eq("id", id)
     .maybeSingle();
   if (!thread) notFound();
+  const history = await supabase.rpc("admin_conversation_history", {
+    include_test: true,
+    list_filter: "all",
+    search_text: thread.job_id ?? id,
+    on_date: "",
+  });
+  const meta = ((history.data ?? []) as {
+    job_status: string | null;
+    payment_status: string | null;
+    cancel_by: string | null;
+    cancel_reason: string | null;
+    earlier_drivers: string | null;
+    group_name: string;
+    thread_id: string;
+  }[]).find((row) => row.thread_id === id);
   const [{ data }, { data: attachmentRows, error: attachmentError }] = await Promise.all([
     supabase.rpc("thread_messages", { target_thread: id }),
     supabase.from("message_attachments").select("id, message_id, storage_path").eq("thread_id", id),
@@ -74,6 +89,18 @@ async function AdminMessage({ params }: { params: PageProps<"/admin/messages/[id
           </Link>
         ) : null}
       </p>
+      {meta ? (
+        <div className="mt-4 grid gap-1 text-base text-ink">
+          <p>Status: {meta.group_name}{meta.job_status ? ` · booking ${meta.job_status}` : ""}{meta.payment_status ? ` · payment ${meta.payment_status}` : ""}</p>
+          {meta.group_name === "cancelled" ? (
+            <p>
+              Cancelled by {meta.cancel_by ?? "Pickuply"}
+              {meta.cancel_reason ? `. Reason: ${meta.cancel_reason}` : ""}
+            </p>
+          ) : null}
+          {meta.earlier_drivers ? <p>Earlier driver: {meta.earlier_drivers}</p> : null}
+        </div>
+      ) : null}
       {thread.kind === "support" && !thread.resolved_at ? (
         <form action={resolveSupportThread} className="mt-4">
           <input type="hidden" name="threadId" value={id} />

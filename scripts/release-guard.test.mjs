@@ -31,6 +31,8 @@ import {
   readListingTextApplied,
   readPayoutWaitRemoved,
   readMessageControlsApplied,
+  readStageOneApplied,
+  stageOneReleaseApplied,
   readTransactionalSmsApplied,
   loadProductionRecord,
   productionDeploymentsFromApi,
@@ -54,6 +56,10 @@ import {
   reviewedListingTextMigration,
   reviewedPayoutWaitMigration,
   reviewedMessageControlsMigration,
+  reviewedConversationHistoryMigration,
+  reviewedBankPayoutsMigration,
+  reviewedPayoutReturnsMigration,
+  reviewedReturnedFundsMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -104,7 +110,11 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedCheckoutClaimMigration || checkoutClaimApplied !== true)
     .filter((path) => path !== reviewedListingTextMigration || listingTextApplied !== true)
     .filter((path) => path !== reviewedPayoutWaitMigration || payoutWaitRemoved !== true)
-    .filter((path) => path !== reviewedMessageControlsMigration || options?.messageControlsApplied !== true);
+    .filter((path) => path !== reviewedMessageControlsMigration || options?.messageControlsApplied !== true)
+    .filter((path) => path !== reviewedConversationHistoryMigration || options?.conversationHistoryApplied !== true)
+    .filter((path) => path !== reviewedBankPayoutsMigration || options?.bankPayoutsOff !== true)
+    .filter((path) => path !== reviewedPayoutReturnsMigration || options?.payoutReturnsApplied !== true)
+    .filter((path) => path !== reviewedReturnedFundsMigration || options?.returnedFundsApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -904,12 +914,35 @@ test("GitHub verification failure blocks the release", () => {
   assert.ok(result.failures.includes("GitHub branch could not be verified"));
 });
 
+test("an enabled payout switch does not satisfy the bank payout migration", () => {
+  const off = stageOneReleaseApplied({
+    historyExposed: true,
+    settingsStatus: 200,
+    automatedPayoutsEnabled: false,
+    returnsStatus: 200,
+    returnsIsArray: true,
+    returnedFundsExposed: true,
+  });
+  assert.equal(off.bankPayoutsOff, true);
+  assert.equal(off.conversationHistoryApplied, true);
+  assert.equal(off.payoutReturnsApplied, true);
+  assert.equal(off.returnedFundsApplied, true);
+  const on = stageOneReleaseApplied({
+    settingsStatus: 200,
+    automatedPayoutsEnabled: true,
+    returnsStatus: 200,
+    returnsIsArray: true,
+  });
+  assert.equal(on.bankPayoutsOff, false);
+  assert.equal(stageOneReleaseApplied({}).conversationHistoryApplied, false);
+});
+
 test("the current production commit passes source and ancestry checks", { timeout: 90_000 }, async () => {
   const approved = loadApprovedRelease();
   const record = loadProductionRecord(policy);
   assert.ok(record, "production deployment could not be verified");
-  assert.equal(approved.sha, "18363c850f566b5eaed81a276b34e94e8854c860");
-  assert.equal(approved.deploymentId, "dpl_FhPe8J8eSsBZ3kEFjHs3BeReTYe8");
+  assert.equal(approved.sha, "0c55b87cb749b065b354a51c7fe7a098d33bcdd9");
+  assert.equal(approved.deploymentId, "dpl_4hQQnZTycC2m4SzdBijCnXxNHRiX");
   assert.equal(record.sha, approved.sha);
   assert.equal(record.deploymentId, approved.deploymentId);
   const commit = readCommit(root, record.sha);
@@ -943,6 +976,7 @@ test("the current production commit passes source and ancestry checks", { timeou
   const listingTextApplied = await readListingTextApplied(env);
   const payoutWaitRemoved = await readPayoutWaitRemoved(env);
   const messageControlsApplied = await readMessageControlsApplied(env);
+  const stageOne = await readStageOneApplied(env);
   const gates = {
     landingLoadApplied,
     transactionalSmsApplied,
@@ -961,8 +995,10 @@ test("the current production commit passes source and ancestry checks", { timeou
     listingTextApplied,
     payoutWaitRemoved,
     messageControlsApplied,
+    ...stageOne,
   };
   const future = evaluateRelease(releaseOf(head.sha, { ...release, previousApproved: approved, ...gates }));
+  assert.equal(future.failures.includes("approved release is not on the GitHub branch"), false);
   assertReleaseBlock(future, commit.migrations, head.migrations, gates);
   const previousApproved = approvedReleaseAt(root, "HEAD^");
   const current = evaluateRelease(releaseOf(head.sha, { ...release, previousApproved, ...gates }));

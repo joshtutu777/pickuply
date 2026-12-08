@@ -16,6 +16,7 @@ These stay off Vercel because Hobby rejects a schedule that runs more than once 
 | `/api/cron/notifications` | About every 5 minutes | Creates reminder rows and sends waiting alerts | Customers and drivers miss time-sensitive texts, email, and push. |
 | `/api/cron/auto-complete` | About every 15 minutes | Captures payment 24 hours after delivery when the customer has not confirmed, when the authorization is still valid | Delivered jobs stay unpaid. Retrying is safe: capture uses an idempotency key. |
 | `/api/cron/transfers` | About every 15 minutes | Sends ready Stripe transfers to drivers | Earnings stay held. Retrying is safe: a transfer that already exists is not sent again. |
+| `/api/cron/payouts` | Not scheduled | The route is in the app. The hosted job is not created, and automated bank payouts stay off | Earnings stay in the Stripe account. Transfers keep running. |
 
 Each route requires `Authorization: Bearer <CRON_SECRET>`. A missing or wrong secret returns 401. They use the Supabase service role on the server. They do not change the price, the fee math, or who gets paid.
 

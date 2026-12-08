@@ -27,7 +27,22 @@ export async function GET(request: Request) {
     if (retention.error) throw new Error("Account retention cleanup could not finish.");
     const announcements = await supabase.rpc("execute_due_announcements");
     if (announcements.error) throw new Error("Scheduled announcements could not be sent.");
+    const stalePayouts = await supabase.rpc("flag_stale_payout_earnings");
+    if (stalePayouts.error && !missingPayoutMonitor(stalePayouts.error.message)) {
+      throw new Error("Waiting bank payouts could not be checked.");
+    }
+    const missed = await supabase.rpc("note_missed_schedules");
+    if (missed.error && !missingPayoutMonitor(missed.error.message)) {
+      throw new Error("Missed schedules could not be checked.");
+    }
     await deliverPendingAlerts();
     return { ok: true };
   });
+}
+
+function missingPayoutMonitor(message: string): boolean {
+  return (
+    (message.includes("flag_stale_payout_earnings") || message.includes("note_missed_schedules")) &&
+    message.includes("does not exist")
+  );
 }

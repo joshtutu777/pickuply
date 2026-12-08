@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { startAdminMessage } from "@/app/admin/messages/actions";
-import { AdminMessageList } from "@/components/admin/admin-messages";
+import { AdminConversationHistory } from "@/components/admin/admin-messages";
 import { LoadingMain } from "@/components/loading-main";
 import { IncludeTestData } from "@/components/admin/include-test-data";
 import { includeTestParam } from "@/lib/admin/test-lane";
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: { absolute: "Messages · Pickuply Adm
 export default function AdminMessagesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; includeTest?: string }>;
+  searchParams: Promise<{ error?: string; includeTest?: string; filter?: string; q?: string; date?: string; page?: string }>;
 }) {
   return (
     <Suspense fallback={<LoadingMain />}>
@@ -24,10 +24,24 @@ export default function AdminMessagesPage({
   );
 }
 
-async function AdminMessages({ searchParams }: { searchParams: Promise<{ error?: string; includeTest?: string }> }) {
+async function AdminMessages({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; includeTest?: string; filter?: string; q?: string; date?: string; page?: string }>;
+}) {
   await requireAdmin("/admin/messages");
   const query = await searchParams;
   const lane = await resolveTestLane(includeTestParam(query.includeTest));
+  const filter = typeof query.filter === "string" ? query.filter : "all";
+  const search = typeof query.q === "string" ? query.q : "";
+  const onDate = typeof query.date === "string" ? query.date : "";
+  const page = Number(query.page);
+  const currentPage = Number.isFinite(page) && page > 0 ? Math.floor(page) : 1;
+  const kept = new URLSearchParams();
+  if (filter !== "all") kept.set("filter", filter);
+  if (search) kept.set("q", search);
+  if (onDate) kept.set("date", onDate);
+  if (lane === "all") kept.set("includeTest", "1");
   const supabase = await createClient();
   const [{ data: people }, { data: help }] = await Promise.all([
     supabase.rpc("admin_message_directory"),
@@ -45,14 +59,14 @@ async function AdminMessages({ searchParams }: { searchParams: Promise<{ error?:
         </Link>
       </p>
       {lane === "test" ? null : (
-        <IncludeTestData include={lane === "all"} path="/admin/messages" search={lane === "all" ? "includeTest=1" : ""} />
+        <IncludeTestData include={lane === "all"} path="/admin/messages" search={kept.toString()} />
       )}
       {typeof query.error === "string" ? (
         <p role="alert" className="mt-4 text-base text-danger">
           {query.error}
         </p>
       ) : null}
-      <AdminMessageList includeTest={lane === "all"} />
+      <AdminConversationHistory includeTest={lane === "all"} filter={filter} query={search} onDate={onDate} page={currentPage} />
       <form action={startAdminMessage} className="mt-8 grid gap-3 rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
         <h2 className="font-display text-2xl font-semibold text-ink">Start a conversation</h2>
         <label className="text-base font-semibold text-ink" htmlFor="profileId">

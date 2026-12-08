@@ -10,6 +10,8 @@ import { refreshConnectAccount } from "@/lib/payments/connect";
 import { currentStripeLivemode } from "@/lib/payments/payments-mode";
 import { earningsTransferSentence, formatEastern } from "@/lib/payments/payout-hold";
 import { formatCents } from "@/lib/money";
+import { arrivalDetail, earningsTimeline } from "@/lib/payments/earnings-timeline";
+import { payoutStatusLabel } from "@/lib/payments/payout-allocate";
 import { ledgerBuckets } from "@/lib/payments/ledger-summary";
 import { createClient } from "@/lib/supabase/server";
 
@@ -58,19 +60,14 @@ async function Earnings({ searchParams }: { searchParams: PageProps<"/driver/ear
     .maybeSingle();
   const missing = requirementLabels(fresh?.requirements_due ?? []);
   const ready = Boolean(fresh?.payouts_enabled);
-  const [{ data: entries }, { data: bankPayout }] = await Promise.all([
+  const [{ data: entries }, { data: lines, error: lineError }, { data: statements }] = await Promise.all([
     supabase
       .from("ledger_entries")
       .select("id, job_id, amount_cents, status, hold_reason, transfer_status, external_method, created_at, available_on")
       .eq("driver_id", session.userId)
       .order("created_at", { ascending: false }),
-    supabase
-      .from("driver_bank_payouts")
-      .select("status, amount_cents, created_at")
-      .eq("driver_id", session.userId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+    supabase.rpc("driver_earnings_board"),
+    supabase.rpc("driver_payout_statements"),
   ]);
   const totals = ledgerBuckets(entries ?? []);
   const weekAgo = new Date().getTime() - 7 * 24 * 60 * 60 * 1000;
@@ -138,23 +135,100 @@ async function Earnings({ searchParams }: { searchParams: PageProps<"/driver/ear
         <p>Held {formatCents(weekTotal("held") + weekTotal("held_until_onboarding"))}</p>
         <p>Transferred {formatCents(weekTotal("transferred"))}</p>
         <p className="mt-2 text-base text-muted">
-          Latest bank payout: {bankPayout ? `${bankPayout.status} ${formatCents(bankPayout.amount_cents ?? 0)}` : "none yet"}. A transfer is not a bank deposit.
+          A transfer moves earnings into your Stripe account. A transfer is not a bank deposit. Stripe's arrival date is not a guaranteed time.
         </p>
-        {(entries ?? []).length === 0 ? <p className="mt-3">No earnings yet.</p> : null}
-        <ul className="mt-3 grid gap-2">
-          {(entries ?? []).map((entry) => (
-            <li key={entry.id} className="rounded-2xl bg-paper px-3 py-3 ring-1 ring-line">
-              <p className="font-semibold">{formatCents(entry.amount_cents)} · {entry.status === "externally_paid" ? "Paid outside Stripe" : entry.status.replaceAll("_", " ")}</p>
-              <p className="text-sm text-muted">Transfer {entry.transfer_status ?? "not sent"}</p>
-              {entry.external_method ? <p>Paid outside Stripe by {entry.external_method}</p> : null}
-              <p>{entry.available_on ? `Stripe funds available ${formatEastern(entry.available_on)}.` : "Stripe funds are not available yet."}</p>
-              <p>A transfer is not a bank deposit.</p>
-              {!ready && (entry.status === "held" || entry.status === "held_until_onboarding") ? (
-                <p>Held — finish payout setup to get paid</p>
-              ) : null}
-              {entry.hold_reason ? <p>{entry.hold_reason}</p> : null}
-            </li>
-          ))}
+        {lineError ? <p className="mt-3 text-danger">Earnings details are not available yet.</p> : null}
+        {(statements ?? []).length === 0 ? <p className="mt-3">No bank payout yet.</p> : null}
+        <ul className="mt-3 grid gap-3">
+          {(statements ?? []).map((payout: {
+            stripe_payout_id: string;
+            amount_cents: number | null;
+            status: string;
+            arrival_date: string | null;
+            destination_bank: string | null;
+            destination_last4: string | null;
+            initiated_at: string | null;
+            paid_at: string | null;
+            failure_message: string | null;
+            previous_status?: string | null;
+            allocations: { ledger_id?: string; amount_cents?: number; area?: string }[] | null;
+          }) => {
+            const allocations = Array.isArray(payout.allocations) ? payout.allocations : [];
+            const allocated = allocations.reduce((sum: number, item: { amount_cents?: number }) => sum + (item.amount_cents ?? 0), 0);
+            return (
+              <li key={payout.stripe_payout_id} className="rounded-2xl bg-paper px-3 py-3 ring-1 ring-line">
+                <p className="font-semibold">{formatCents(payout.amount_cents ?? 0)} · {payoutStatusLabel(payout.status)}</p>
+                {payout.previous_status === "paid" && payout.status === "failed" ? <p>The bank payout was unsuccessful and is under review.</p> : null}
+                <p>{arrivalDetail(payout.arrival_date)}</p>
+                <p>{payout.destination_bank ? `${payout.destination_bank} ` : "Bank "}{payout.destination_last4 ? `ending ${payout.destination_last4}` : "on file with Stripe"}</p>
+                {payout.initiated_at ? <p>Started {formatEastern(payout.initiated_at)}</p> : null}
+                {payout.paid_at ? <p>Stripe marked it paid {formatEastern(payout.paid_at)}</p> : null}
+                {payout.failure_message ? <p>{payout.failure_message}</p> : null}
+                <ul className="mt-2 grid gap-1">
+                  {allocations.map((item: { ledger_id?: string; amount_cents?: number; area?: string }) => (
+                    <li key={item.ledger_id}>{formatCents(item.amount_cents ?? 0)} from {item.area || "a booking"}</li>
+                  ))}
+                </ul>
+                {payout.amount_cents != null && allocated !== payout.amount_cents ? (
+                  <p>Part of this payout is not matched to a booking yet.</p>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+        {(lines ?? []).length === 0 && (entries ?? []).length === 0 ? <p className="mt-3">No earnings yet.</p> : null}
+        <ul className="mt-3 grid gap-3">
+          {(lines ?? []).map((entry: {
+            ledger_id: string;
+            amount_cents: number;
+            area: string | null;
+            captured_at: string | null;
+            available_on: string | null;
+            status: string;
+            transferred_at: string | null;
+            payout_status: "pending" | "in_transit" | "paid" | "failed" | "canceled" | null;
+            previous_status?: "pending" | "in_transit" | "paid" | "failed" | "canceled" | null;
+            payout_amount_cents: number | null;
+            allocation_cents: number | null;
+            arrival_date: string | null;
+            payout_initiated_at: string | null;
+            payout_paid_at: string | null;
+            destination_bank: string | null;
+            destination_last4: string | null;
+            failure_message: string | null;
+          }) => {
+            const steps = earningsTimeline({
+              amountCents: entry.amount_cents,
+              paymentCollectedAt: entry.captured_at,
+              availableOn: entry.available_on,
+              transferred: entry.status === "transferred" || entry.status === "externally_paid",
+              transferredAt: entry.transferred_at,
+              payoutStatus: entry.payout_status,
+              previousPayoutStatus: entry.previous_status ?? null,
+              payoutAmountCents: entry.payout_amount_cents,
+              allocationCents: entry.allocation_cents,
+              arrivalDate: entry.arrival_date,
+              payoutInitiatedAt: entry.payout_initiated_at,
+              payoutPaidAt: entry.payout_paid_at,
+              destinationBank: entry.destination_bank,
+              destinationLast4: entry.destination_last4,
+              failureMessage: entry.failure_message,
+              now: new Date().toISOString(),
+            });
+            return (
+              <li key={entry.ledger_id} className="rounded-2xl bg-paper px-3 py-3 ring-1 ring-line">
+                <p className="font-semibold">{formatCents(entry.amount_cents)} · {entry.area || "Booking"}</p>
+                <ol className="mt-2 grid gap-2">
+                  {steps.map((step) => (
+                    <li key={step.id}>
+                      <p className="font-semibold">{step.label}</p>
+                      <p className="text-sm text-muted">{step.detail}</p>
+                    </li>
+                  ))}
+                </ol>
+              </li>
+            );
+          })}
         </ul>
       </section>
       <p className="mt-4">

@@ -30,6 +30,12 @@ export const cronJobs = [
     route: "/api/cron/transfers",
   },
   {
+    name: "payouts",
+    label: "Driver bank payouts",
+    schedule: "Not scheduled",
+    route: "/api/cron/payouts",
+  },
+  {
     name: "sms",
     label: "Admin texts",
     schedule: "Every 5 minutes",

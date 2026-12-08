@@ -1,5 +1,61 @@
 # Pickuply progress
 
+## Stage 1 release candidate (2026-12-08)
+
+This commit is the approved conversation-history and bank-payout candidate. Automated bank payouts stay off. The payout route is in the app and is not added to `vercel.json`. The hosted payout job is not created. The release guard accepts migrations 0164 through 0167 only after the hosted conversation history, the off switch, the return columns, and the returned-funds check are all present.
+
+Checks on this candidate: TypeScript passed, the production build passed, unit tests passed 569 with 0 failed and the existing HEIC skip, and database tests 0164 through 0167 passed 87 of 87 and rolled back. The four rollback scripts ran in reverse order inside rolled-back transactions. A stored one-pixel PNG was signed by a local admin and the downloaded bytes matched. A person who is not on that thread could not sign it.
+
+## Payment browser investigation, not a release (2026-12-08)
+
+The unconfirmed-delivery and expired-authorization failures were the test fixture. It moved `updated_at` back 25 hours and left `delivered_at` at the delivery time. The current capture rule waits 24 hours from `delivered_at`. The cron still returns ok when nothing is eligible, so nothing was captured and the expired-card alert was never created. Aging `delivered_at` made both checks pass. The hosted database, through migration 0163, uses the same rule. It has 5 captured non-test payments, no delivered authorization past the 24-hour window, no captured non-test job missing earnings, and no capture-expired alert. No production row was changed.
+
+Each payment scenario now uses its own local customer, 5555550301 through 5555550314. The 10-request daily limit was not changed. A rolled-back check still rejects the 11th request. All 14 payment scenarios passed: the captured-job result is from the earlier run, and the other 13 were run after the fixture and customer split. Admin returned-funds and conversation checks passed on a separate admin session. The local baseline is unchanged: $197.25 transferred, $157.25 paid, $40.00 pending, $0.00 unallocated, the $100 ambiguous exception still open, and automated bank payouts off. No commit and no deploy.
+
+## Browser payout check, not enabled (2026-12-08)
+
+The seven-minute Set up payouts wait was the test looking for a button named "Set up payouts" after the driver already had a saved sandbox account. The page shows "Finish payout setup" in that case. Stripe retrieve, capability update, and the onboarding link each returned in about a second. One sandbox account was reused. A second click did not create another account. Automated bank payouts stay off.
+
+The full payment browser run passed the captured-job test. The next test left the payment authorized after the waiting-period cron. The expired-authorization test did not record its alert. The other tests stopped because the local customer reached the 10-request daily limit. That limit was not changed.
+
+## Payout schedule gate and test cleanup, not enabled (2026-12-08)
+
+Pickuply starts a bank payout only when Stripe reports that connected account's payout schedule as manual. Daily, weekly, monthly, and any schedule Stripe does not confirm are skipped. The skip reason is stable, so a repeated run does not open a second exception. If Stripe cannot be read, no payout is started and the next run can try again. Pending and in-transit payouts are still recorded. The code does not change a Stripe payout schedule, and it does not change transfers. Automated bank payouts stay off.
+
+The payment-test cleanup now deletes only job ids created by that test run, and only on 127.0.0.1 port 54322. The three screenshot jobs already lost their event history in the earlier cleanup. Those events were not recreated.
+
+## Returned-funds check, not enabled (2026-12-08)
+
+An admin can press "Check returned funds" on a bank payout that was paid and then failed. The action reads that payout's failure balance transaction from the driver's connected Stripe account. It records the money as available only when Stripe says the transaction is available, matches the payout, and matches the amount. A later check cannot clear a confirmed available result. The original payout, amount, and booking lines stay. The action does not start a transfer or a bank payout. A Stripe error leaves the row unchanged. Each check is written to the audit log. A test admin cannot check a live payout.
+
+Migration `0167_confirm_returned_funds.sql` is applied on the local database only. The rollback is `supabase/rollbacks/0167_remove_returned_funds_check.sql`. It drops the function and does not delete payout rows. The local test passed 12 of 12 and rolled back. The payout scheduler now also sees in-transit bank payouts, so it does not start a second payout while Stripe already has one pending or on the way to the bank. Automated bank payouts stay off. The hosted database was not changed. No commit and no deploy.
+
+The local synthetic payout was shown as returned so the driver earnings screen could be checked, then restored: $157.25 paid, $40 pending, $197.25 transferred, the $100 ambiguous exception still open, and the switch off.
+
+## Payout returns, not enabled (2026-12-08)
+
+A bank payout can move through Stripe's five statuses: pending, in transit, paid, failed, and canceled. A paid payout becomes failed only when Stripe supplies a failure balance transaction for a later bank return. A later pending or paid event does not undo a verified failure. Duplicate events do not add a second exception or a second booking line. The original payout, amount, and booking allocations stay. The active allocation is reversed, so the failed amount leaves the successful bank-payout total and stays on hold until the returned funds are available and an admin resolves the exception. The return does not start another transfer or bank payout. Funds come back to the driver's Stripe account, not to Pickuply's platform balance.
+
+Migration `0166_payout_returns.sql` is applied on the local database only. The rollback is `supabase/rollbacks/0166_restore_payout_status_rules.sql`. It restores the older status rule and does not delete payout or earnings rows. The local test `supabase/tests/0166_payout_returns.test.sql` passed 31 of 31 and rolled back its changes. Automated bank payouts stay off. The hosted database was not changed. No commit and no deploy.
+
+## Payout visibility, not enabled (2026-12-08)
+
+Admin payout cards now show the driver, the Stripe payout id, the masked bank, the start time, Stripe's expected arrival date, and each booking with its city and ZIP, earnings, and transfer id. The payout total is the payout amount. Booking lines are not added on top of it. An open exception shows the driver, amount, payout id, reason, detection time, and that it stays out of allocated earnings. The $100 ambiguous payout is still unresolved. Driver timeline headings match the current step. A paid heading appears only after Stripe marks the payout paid, and that line says it is Stripe's record, not confirmation the driver's bank posted the money.
+
+Automated bank payouts stay off. No payout amount, eligibility rule, schedule, or retry rule changed. A missing bank account is reported with one stable reason, and a repeated notice does not open another exception. Migration 0165 was not edited. The local database test now has 26 checks and passed. The hosted database was not changed. The current production deployment is commit `0c55b87cb749b065b354a51c7fe7a098d33bcdd9`, deployment `dpl_4hQQnZTycC2m4SzdBijCnXxNHRiX`. GitHub `main` is still `f5f3238e7ea6e7e7065d42a0b6c6d572908cb981`, so the release guard blocks a release until that deployed commit is on GitHub. No deploy and no commit.
+
+## Automated bank payouts, not enabled (2026-12-07)
+
+Standard bank payouts can run from a driver's available Stripe balance after the earnings are transferred. The job is separate from transfers and stays off until a real admin turns it on. One payout can include several jobs. An unclear historical payout is left for review instead of being guessed. Pariz's $187 and Darlington's $72.25 are the unique-match examples. The earnings page shows the Stripe timeline and does not call a transfer a bank deposit. The transfer text no longer says the payout was sent.
+
+Migration `0165_driver_bank_payouts.sql` is applied on the local database only. It is recorded as version `0165`. The automated switch is off. The local database test `supabase/tests/0165_driver_bank_payouts.test.sql` passed 16 of 16 and rolled back its rows. The rollback `supabase/rollbacks/0165_restore_manual_payout_records.sql` was run inside a transaction that was then rolled back, so the local migration stayed in place. Hosted apply, live payouts, schedule changes, texts, and deploy are not part of this step. The rollout is in `docs/PAYOUTS.md`.
+
+## Admin conversation history, not deployed (2026-12-06)
+
+Admin Messages opens on All conversations. Active threads stay first. Completed, cancelled, and archived threads stay in the list, with filters, search, and 25 rows per page. A closed thread stays read-only. Test threads stay hidden unless test data is included. Deleted-message audit and the one-hour admin file links are unchanged. Cancellation review and payment rules are unchanged and saved under `supabase/deferred/cancellation-review/` for later. They are not part of this migration.
+
+Migration `0164_admin_conversation_history.sql` is applied on the local database only. It is not applied to the hosted database. The rollback is `supabase/rollbacks/0164_restore_open_message_list.sql`. No production deploy and no change to existing bookings or payments.
+
 ## Admin conversation files and message hiding, not deployed (2026-12-04)
 
 Admins can see conversation photos inline, open the original file, and hide one customer or driver message. The row stays, with the admin and time in the audit log. Customers and drivers no longer see that message or its file. Proof photos are unchanged. A queued message text or unread reminder for that message is marked skipped and is not sent. This is migration `0163_admin_message_controls.sql`. The local database on port 54322 has 0160, 0161, 0162, and 0163. Hosted production already had 0160 through 0162. 0163 was not applied to the hosted database. The rollback is `supabase/rollbacks/0163_restore_message_visibility.sql`.

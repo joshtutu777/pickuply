@@ -117,6 +117,19 @@ test("a stored 11-digit number is texted and an invalid number is skipped", () =
 });
 
 test("selecting a driver and securing payment stay two different driver texts", () => {
+  assert.equal(planLifecycle(notice({ role: "driver", kind: "transfer_sent" }), settings)[0]?.body.includes("not a bank deposit"), true);
+  assert.equal(planLifecycle(notice({ role: "driver", kind: "transfer_sent" }), settings)[0]?.body.includes("payout was sent"), false);
+  const payout = planLifecycle(notice({
+    role: "driver",
+    kind: "payout_initiated",
+    jobId: null,
+    text: "Pickuply started a bank payout of $72.25. Stripe's expected arrival date is December 8, 2026. The bank may post later. This is not a guaranteed time.",
+  }), settings)[0];
+  assert.match(payout?.body ?? "", /December 8, 2026/);
+  assert.equal(payout?.dedupeKey, "sms:payout_initiated:notice-1");
+  assert.equal(planLifecycle(notice({ role: "driver", kind: "payout_initiated", jobId: null, text: "Bank account 123456789" }), settings)[0]?.body.includes("123456789"), false);
+  assert.equal(planLifecycle(notice({ role: "driver", kind: "payout_paid", jobId: null, optedOut: true, text: "Stripe marked your bank payout paid." }), settings)[0]?.reason, "opted_out");
+
   const selected = planLifecycle(notice({ role: "driver", kind: "assigned", earningsCents: null }), settings)[0];
   const cleared = planLifecycle(notice({ role: "driver", kind: "payment_confirmed", earningsCents: null }), settings)[0];
   assert.match(selected?.body ?? "", /Do not start/);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { saveConnectAccount } from "@/lib/payments/connect";
 import { paymentsMode, webhookSecretName } from "@/lib/payments/payments-mode";
+import { recordConnectedPayout } from "@/lib/payments/payouts";
 import { claimStripeEvent, readStripeEvent, releaseStripeEvent } from "@/lib/payments/webhook";
 import { createServiceClient } from "@/lib/supabase/service";
 
@@ -10,8 +11,11 @@ const handled = new Set([
   "transfer.created",
   "transfer.updated",
   "transfer.reversed",
+  "payout.created",
+  "payout.updated",
   "payout.paid",
   "payout.failed",
+  "payout.canceled",
 ]);
 
 export async function POST(request: Request) {
@@ -37,15 +41,14 @@ export async function POST(request: Request) {
         next_status: status,
       });
       if (noted.error) throw new Error("The transfer status could not be recorded.");
-    } else if (event.type === "payout.paid" || event.type === "payout.failed") {
+    } else if (event.type.startsWith("payout.")) {
       const payout = event.data.object as Stripe.Payout;
-      const recorded = await createServiceClient().rpc("record_bank_payout", {
-        account_id: event.account ?? "",
-        payout_id: payout.id,
-        payout_status: event.type === "payout.paid" ? "paid" : "failed",
-        amount_cents: payout.amount,
+      if (!event.account) throw new Error("The bank payout could not be recorded.");
+      await recordConnectedPayout({
+        accountId: event.account,
+        payout,
+        livemode: event.livemode,
       });
-      if (recorded.error) throw new Error("The bank payout could not be recorded.");
     }
   } catch {
     await releaseStripeEvent(event.id);
