@@ -1,10 +1,10 @@
 # Pickuply progress
 
-## Stage 1 release candidate (2026-12-08)
+## Stage 1 production release (2026-12-08)
 
-This commit is the approved conversation-history and bank-payout candidate. Automated bank payouts stay off. The payout route is in the app and is not added to `vercel.json`. The hosted payout job is not created. The release guard accepts migrations 0164 through 0167 only after the hosted conversation history, the off switch, the return columns, and the returned-funds check are all present.
+Deployed commit `bf86c089bda6d483d72b7ade6d0c2590757dd2f4` as production deployment `dpl_8vNipcnxquHTXRLaMSTRs5BYq8qW`. Hosted migrations 0164 through 0167 are applied. Automated bank payouts stay off. The payout route is in the app and is not in `vercel.json`. The hosted `pickuply-payouts` job was not created. No Stripe payout schedule was changed.
 
-Checks on this candidate: TypeScript passed, the production build passed, unit tests passed 569 with 0 failed and the existing HEIC skip, and database tests 0164 through 0167 passed 87 of 87 and rolled back. The four rollback scripts ran in reverse order inside rolled-back transactions. A stored one-pixel PNG was signed by a local admin and the downloaded bytes matched. A person who is not on that thread could not sign it.
+Checks before deploy: TypeScript passed, the production build passed, unit tests passed 569 with 0 failed and the existing HEIC skip, and database tests 0164 through 0167 passed 87 of 87 and rolled back. The four rollback scripts ran in reverse order inside rolled-back transactions. A stored one-pixel PNG was signed by a local admin and the downloaded bytes matched. A person who is not on that thread could not sign it. The release guard accepted the commit only after those hosted objects existed and the switch was off.
 
 ## Payment browser investigation, not a release (2026-12-08)
 
