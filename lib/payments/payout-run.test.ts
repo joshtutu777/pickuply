@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { decidePayout, type PayoutGate } from "./payout-settle";
-import { accountBlockReason, openBankPayouts, payoutModes, payoutScheduleBlock, runPayoutPass, type AccountView, type PayoutIo } from "./payout-run";
+import { accountBlockReason, collectPaged, payoutIdsNeedingRetrieval, payoutModes, payoutScheduleBlock, reviewListedPayouts, runPayoutPass, type AccountView, type ExternalPayout, type PayoutIo } from "./payout-run";
 
 const gate = (overrides: Partial<PayoutGate> = {}): PayoutGate => ({
   action: "send",
@@ -28,9 +28,103 @@ test("historical allocation does not create a bank payout", () => {
   assert.equal(sql.includes("execute boolean"), true);
 });
 
-test("an in-transit bank payout is treated as already using the available balance", () => {
-  const open = openBankPayouts([{ id: "pending" }], [{ id: "moving" }]);
-  assert.deepEqual(open.map((payout) => payout.id), ["pending", "moving"]);
+function samplePayout(id: string, status: ExternalPayout["status"]): ExternalPayout {
+  return {
+    id,
+    amountCents: status === "paid" ? 18700 : 5950,
+    status,
+    automatic: false,
+    method: "standard",
+    arrivalDate: "2026-12-04",
+    attemptToken: null,
+    destinationLast4: "8527",
+    destinationBank: null,
+    failureCode: null,
+    failureMessage: null,
+    feeCents: 0,
+    initiatedAt: "2026-12-04T02:30:36Z",
+  };
+}
+
+test("a paid payout in the in-transit list does not block the next eligible payout", () => {
+  const listed = [{ id: "po_1UimGeDGm0M28Q4cgNOY9ett", status: "paid", source: "in_transit" as const }];
+  assert.deepEqual(payoutIdsNeedingRetrieval(listed), ["po_1UimGeDGm0M28Q4cgNOY9ett"]);
+  const confirmed = reviewListedPayouts(listed, { po_1UimGeDGm0M28Q4cgNOY9ett: "paid" });
+  assert.equal(confirmed.blocked, false);
+  assert.deepEqual(confirmed.open, []);
+  assert.deepEqual(confirmed.paid, ["po_1UimGeDGm0M28Q4cgNOY9ett"]);
+  const missing = reviewListedPayouts(listed, {});
+  assert.equal(missing.blocked, true);
+  assert.deepEqual(missing.open, []);
+  const failedRetrieve = reviewListedPayouts(listed, { po_1UimGeDGm0M28Q4cgNOY9ett: null });
+  assert.equal(failedRetrieve.blocked, true);
+});
+
+test("only a confirmed pending or in-transit payout blocks the next payout", () => {
+  const pending = reviewListedPayouts(
+    [{ id: "po_pending", status: "pending", source: "pending" }],
+    {},
+  );
+  assert.deepEqual(pending.open, [{ id: "po_pending", status: "pending" }]);
+  const moving = reviewListedPayouts(
+    [{ id: "po_moving", status: "in_transit", source: "in_transit" }],
+    {},
+  );
+  assert.deepEqual(moving.open, [{ id: "po_moving", status: "in_transit" }]);
+});
+
+test("duplicate payout ids are confirmed once", () => {
+  const sameList = reviewListedPayouts(
+    [
+      { id: "po_pending", status: "pending", source: "pending" },
+      { id: "po_pending", status: "pending", source: "pending" },
+    ],
+    {},
+  );
+  assert.deepEqual(sameList.open, [{ id: "po_pending", status: "pending" }]);
+  const acrossLists = [
+    { id: "po_same", status: "pending", source: "pending" as const },
+    { id: "po_same", status: "in_transit", source: "in_transit" as const },
+  ];
+  assert.deepEqual(payoutIdsNeedingRetrieval(acrossLists), ["po_same"]);
+  assert.equal(reviewListedPayouts(acrossLists, {}).blocked, true);
+  const confirmed = reviewListedPayouts(acrossLists, { po_same: "in_transit" });
+  assert.equal(confirmed.blocked, false);
+  assert.deepEqual(confirmed.open, [{ id: "po_same", status: "in_transit" }]);
+});
+
+test("failed and canceled payouts are recorded without blocking, and an unknown status blocks", () => {
+  const failed = reviewListedPayouts(
+    [{ id: "po_failed", status: "failed", source: "in_transit" }],
+    { po_failed: "failed" },
+  );
+  assert.equal(failed.blocked, false);
+  assert.deepEqual(failed.open, []);
+  assert.deepEqual(failed.settled, [{ id: "po_failed", status: "failed" }]);
+  const canceled = reviewListedPayouts(
+    [{ id: "po_canceled", status: "canceled", source: "pending" }],
+    { po_canceled: "canceled" },
+  );
+  assert.deepEqual(canceled.settled, [{ id: "po_canceled", status: "canceled" }]);
+  const unknown = reviewListedPayouts(
+    [{ id: "po_unknown", status: "processing", source: "pending" }],
+    { po_unknown: "processing" },
+  );
+  assert.equal(unknown.blocked, true);
+  assert.deepEqual(unknown.open, []);
+});
+
+test("an unfinished payout list blocks instead of guessing", async () => {
+  const pages = await collectPaged(async (startingAfter) => {
+    if (!startingAfter) return { data: [{ id: "po_page" }], hasMore: true };
+    return { data: [], hasMore: true };
+  });
+  assert.equal(pages, "incomplete");
+  const done = await collectPaged(async (startingAfter) => {
+    if (!startingAfter) return { data: [{ id: "po_one" }, { id: "po_two" }], hasMore: true };
+    return { data: [{ id: "po_three" }], hasMore: false };
+  });
+  assert.deepEqual(done, [{ id: "po_one" }, { id: "po_two" }, { id: "po_three" }]);
 });
 
 test("a lost response is recorded from metadata and does not create another payout", () => {
@@ -128,6 +222,68 @@ function io(overrides: Partial<PayoutIo> = {}): PayoutIo & { created: number; re
   };
   return Object.assign(base, state);
 }
+
+test("the remaining eligible payout still starts after a paid payout is recognized", async () => {
+  let amount = 0;
+  const ports = io({
+    async candidates() {
+      return [{ driverId: "pariz", accountId: "acct_1Ub29QDGm0M28Q4c", remainingCents: 5950 }];
+    },
+    async account() {
+      return account({ availableCents: 5950, pending: [], settled: [], payoutCheck: "confirmed" });
+    },
+    async begin(input) {
+      amount = input.amountCents;
+      return gate({ amountCents: 5950 });
+    },
+  });
+  const result = await runPayoutPass(ports);
+  assert.equal(result.created, 1);
+  assert.equal(amount, 5950);
+  assert.equal(ports.records.includes("po_1UimGeDGm0M28Q4cgNOY9ett"), false);
+});
+
+test("a failed payout is recorded and does not block the next payout", async () => {
+  const ports = io({
+    async account() {
+      return account({ pending: [], settled: [samplePayout("po_failed", "failed")] });
+    },
+  });
+  const result = await runPayoutPass(ports);
+  assert.equal(result.created, 1);
+  assert.equal(ports.records[0], "po_failed");
+});
+
+test("an unverified payout list does not start a payout", async () => {
+  const ports = io({
+    async account() {
+      return account({ payoutCheck: "unverified", pending: [samplePayout("po_open", "pending")] });
+    },
+  });
+  const result = await runPayoutPass(ports);
+  assert.equal(result.created, 0);
+  assert.equal(result.held, 1);
+  assert.deepEqual(ports.records, ["po_open"]);
+});
+
+test("automation off does not start a payout", async () => {
+  const ports = io({
+    async enabled() {
+      return false;
+    },
+  });
+  const result = await runPayoutPass(ports);
+  assert.equal(result.created, 0);
+  assert.deepEqual(ports.records, []);
+});
+
+test("the payout reader retrieves a contradictory payout from the connected account", () => {
+  const source = readFileSync(new URL("./payouts.ts", import.meta.url), "utf8");
+  assert.equal(source.includes("payouts.retrieve"), true);
+  assert.equal(source.includes("stripeAccount: accountId"), true);
+  assert.equal(source.includes("reviewListedPayouts"), true);
+  assert.equal(source.includes("collectPaged"), true);
+});
 
 test("one available job creates one standard payout", async () => {
   const ports = io();

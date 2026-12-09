@@ -3,7 +3,7 @@ import "server-only";
 import type Stripe from "stripe";
 import { stripeArrivalLabel } from "@/lib/payments/earnings-timeline";
 import { chooseBankDestination } from "@/lib/payments/payout-allocate";
-import { classifyCreateFailure, openBankPayouts, payoutModes, runPayoutPass, type AccountView, type ExternalPayout, type PayoutIo } from "@/lib/payments/payout-run";
+import { classifyCreateFailure, collectPaged, payoutIdsNeedingRetrieval, payoutModes, reviewListedPayouts, runPayoutPass, type AccountView, type ExternalPayout, type ListedPayout, type PayoutIo } from "@/lib/payments/payout-run";
 import type { PayoutGate } from "@/lib/payments/payout-settle";
 import { currentStripeLivemode } from "@/lib/payments/payments-mode";
 import { getStripeForRecordedMode } from "@/lib/stripe";
@@ -195,13 +195,51 @@ function arrivalSentence(date: string | null): string {
   return `Stripe's expected arrival date is ${label}.`;
 }
 
+async function listPayoutStatus(
+  stripe: Stripe,
+  accountId: string,
+  status: "pending" | "in_transit",
+  startingAfter: string | undefined,
+): Promise<{ data: Stripe.Payout[]; hasMore: boolean }> {
+  const list = await stripe.payouts.list(
+    { limit: 100, status, ...(startingAfter ? { starting_after: startingAfter } : {}) },
+    { stripeAccount: accountId },
+  );
+  return { data: list.data, hasMore: list.has_more };
+}
+
 async function readAccount(stripe: Stripe, accountId: string): Promise<AccountView> {
-  const [account, balance, pending, inTransit] = await Promise.all([
+  const [account, balance, pendingList, transitList] = await Promise.all([
     stripe.accounts.retrieve(accountId, { expand: ["external_accounts"] }),
     stripe.balance.retrieve({}, { stripeAccount: accountId }),
-    stripe.payouts.list({ limit: 10, status: "pending" }, { stripeAccount: accountId }),
-    stripe.payouts.list({ limit: 10, status: "in_transit" }, { stripeAccount: accountId }),
+    collectPaged((startingAfter) => listPayoutStatus(stripe, accountId, "pending", startingAfter)),
+    collectPaged((startingAfter) => listPayoutStatus(stripe, accountId, "in_transit", startingAfter)),
   ]);
+  if (pendingList === "incomplete" || transitList === "incomplete") {
+    throw new Error("The payout list could not be verified.");
+  }
+  const listed: ListedPayout[] = [
+    ...pendingList.map((payout) => ({ id: payout.id, status: payout.status, source: "pending" as const })),
+    ...transitList.map((payout) => ({ id: payout.id, status: payout.status, source: "in_transit" as const })),
+  ];
+  const objects = new Map<string, Stripe.Payout>();
+  for (const payout of [...pendingList, ...transitList]) objects.set(payout.id, payout);
+  const retrieved: Record<string, string | null> = {};
+  for (const id of payoutIdsNeedingRetrieval(listed)) {
+    try {
+      const payout = await stripe.payouts.retrieve(id, {}, { stripeAccount: accountId });
+      retrieved[id] = payout.status;
+      objects.set(id, payout);
+    } catch {
+      retrieved[id] = null;
+    }
+  }
+  const review = reviewListedPayouts(listed, retrieved);
+  const describeId = async (id: string) => {
+    const payout = objects.get(id);
+    if (!payout) throw new Error("The payout could not be verified.");
+    return describePayout(stripe, accountId, payout);
+  };
   const usd = balance.available.find((entry) => entry.currency === "usd");
   const sources = Object.entries(usd?.source_types ?? {}).filter(([, amount]) => amount > 0);
   const destination = chooseDestination(account);
@@ -213,9 +251,9 @@ async function readAccount(stripe: Stripe, accountId: string): Promise<AccountVi
     reviewReason: destination.reason,
     destination: destination.account,
     scheduleInterval: account.settings?.payouts?.schedule?.interval ?? null,
-    pending: await Promise.all(
-      openBankPayouts(pending.data, inTransit.data).map((payout) => describePayout(stripe, accountId, payout)),
-    ),
+    pending: await Promise.all(review.open.map((payout) => describeId(payout.id))),
+    settled: await Promise.all(review.settled.map((payout) => describeId(payout.id))),
+    payoutCheck: review.blocked ? "unverified" : "confirmed",
   };
 }
 

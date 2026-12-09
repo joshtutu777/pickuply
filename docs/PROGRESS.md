@@ -1,5 +1,9 @@
 # Pickuply progress
 
+## Stage 2C open-payout detection (2026-12-08)
+
+The scheduler was treating every payout returned by Stripe's pending and in-transit lists as still open. Stripe's in-transit list included Pariz's paid $187.00 payout even though that payout's status is paid. A confirmed paid payout no longer blocks the next eligible payout, and it is not recorded again. The scheduler retrieves a payout when its listed status does not match the list, or when two responses disagree. Only a confirmed pending or in-transit payout blocks a new one. A failed or canceled payout is still recorded through the existing return path. An unknown status, a failed retrieve, or an unfinished list blocks a new payout. Automated bank payouts stay off. Pariz remains the selected pilot. His Stripe schedule was not changed, and no payout was created.
+
 ## Stage 2B pilot restriction release (2026-12-08)
 
 Deployed commit `b9367d070c4df37a00078b1ffe84463d49ae6526` as production deployment `dpl_2wPQDce3e9g48LBfvWFGwMwKZBKk`. Hosted migration `0168_payout_pilot_restriction.sql` is applied. The pilot is empty, so nobody is eligible for an automated bank payout. A real admin can select one live driver only while automated payouts are off. Selecting a driver does not turn payouts on. The payout pass rechecks the switch and the pilot immediately before a payout is sent. Production mode does not scan test accounts. Automated bank payouts stay off. No payout scheduler was created, and no Stripe payout schedule was changed.
