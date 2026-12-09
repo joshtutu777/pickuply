@@ -2,7 +2,9 @@
 
 ## Stage 2B pilot restriction release (2026-12-08)
 
-This release adds migration `0168_payout_pilot_restriction.sql`. The pilot starts empty, so nobody is eligible for an automated bank payout. A real admin can select one live driver only while automated payouts are off. Selecting a driver does not turn payouts on. The payout pass rechecks the switch and the pilot immediately before a payout is sent. Production mode does not scan test accounts. Automated bank payouts stay off. No payout scheduler is added, and no Stripe payout schedule is changed.
+Deployed commit `b9367d070c4df37a00078b1ffe84463d49ae6526` as production deployment `dpl_2wPQDce3e9g48LBfvWFGwMwKZBKk`. Hosted migration `0168_payout_pilot_restriction.sql` is applied. The pilot is empty, so nobody is eligible for an automated bank payout. A real admin can select one live driver only while automated payouts are off. Selecting a driver does not turn payouts on. The payout pass rechecks the switch and the pilot immediately before a payout is sent. Production mode does not scan test accounts. Automated bank payouts stay off. No payout scheduler was created, and no Stripe payout schedule was changed.
+
+The three verified historical payouts are now allocated: Pariz $187.00 across the $102.00 and $85.00 earnings, Darlington $72.25, and John $29.75. The allocated total is $289.00. Pariz's later $59.50 earning remains unallocated, and Stripe still has that $59.50 available. Taylor's ambiguous $42.50 test payout remains unresolved. Running the allocation again did not create duplicate rows. The original payment, transfer, earnings, and payout amounts were not changed.
 
 ## Stage 2A local pilot restriction (2026-12-08)
 
