@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { decidePayout, type PayoutGate } from "./payout-settle";
-import { accountBlockReason, openBankPayouts, payoutScheduleBlock, runPayoutPass, type AccountView, type PayoutIo } from "./payout-run";
+import { accountBlockReason, openBankPayouts, payoutModes, payoutScheduleBlock, runPayoutPass, type AccountView, type PayoutIo } from "./payout-run";
 
 const gate = (overrides: Partial<PayoutGate> = {}): PayoutGate => ({
   action: "send",
@@ -13,6 +14,18 @@ const gate = (overrides: Partial<PayoutGate> = {}): PayoutGate => ({
   destinationId: "ba_test",
   reason: null,
   ...overrides,
+});
+
+test("production payout mode does not scan test accounts", () => {
+  assert.deepEqual(payoutModes(true), [true]);
+  assert.deepEqual(payoutModes(false), [false]);
+});
+
+test("historical allocation does not create a bank payout", () => {
+  const sql = readFileSync(new URL("../../scripts/sql/allocate-verified-payout.sql", import.meta.url), "utf8");
+  assert.equal(sql.includes("insert into public.driver_bank_payouts"), false);
+  assert.equal(sql.includes("stripe.payouts"), false);
+  assert.equal(sql.includes("execute boolean"), true);
 });
 
 test("an in-transit bank payout is treated as already using the available balance", () => {

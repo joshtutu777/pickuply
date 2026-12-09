@@ -1,6 +1,11 @@
 import { payoutAmount, payoutFailureKind } from "./payout-allocate";
 import { decidePayout, isPayoutId, type PayoutGate } from "./payout-settle";
 
+/** Live payments scan live accounts only. The local sandbox scans test accounts only. */
+export function payoutModes(livePayments: boolean): boolean[] {
+  return livePayments ? [true] : [false];
+}
+
 export type PayoutCandidate = {
   driverId: string;
   accountId: string;
@@ -255,7 +260,7 @@ async function sendGate(
   if (decision.action !== "create" || !gate.claimId || !gate.destinationId || !gate.amountCents) return "held";
   const clear = await io.clear(gate.claimId);
   if (!clear) {
-    await io.cancel(gate.claimId, "A dispute or block appeared before the payout was sent.");
+    await io.cancel(gate.claimId, "The payout was no longer eligible immediately before it was sent.");
     return "skipped";
   }
   const created = await io.create(livemode, {

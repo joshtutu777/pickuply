@@ -1,5 +1,17 @@
 # Pickuply progress
 
+## Stage 2B pilot restriction release (2026-12-08)
+
+This release adds migration `0168_payout_pilot_restriction.sql`. The pilot starts empty, so nobody is eligible for an automated bank payout. A real admin can select one live driver only while automated payouts are off. Selecting a driver does not turn payouts on. The payout pass rechecks the switch and the pilot immediately before a payout is sent. Production mode does not scan test accounts. Automated bank payouts stay off. No payout scheduler is added, and no Stripe payout schedule is changed.
+
+## Stage 2A local pilot restriction (2026-12-08)
+
+Migration `0168_payout_pilot_restriction.sql` was built and tested locally before this release. The pilot starts empty, so nobody is eligible for an automated bank payout. A real admin can select one live driver only while automated payouts are off. Selecting a driver does not turn payouts on. The payout pass rechecks the switch and the pilot immediately before a payout is sent. Production mode does not scan test accounts. The local sandbox can still pay a test pilot. Automated bank payouts stay off.
+
+The local database tests passed and rolled back: 0168 passed 41, 0165 passed 26, 0166 passed 31, 0167 passed 12, and the historical allocation test passed 23. The 0168 rollback ran inside a transaction that was then rolled back. It restored the previous payout functions and did not delete payout or earnings rows. TypeScript passed. The payout and release-guard unit tests passed 56. The production build passed, 107 pages.
+
+Historical allocation is a separate script, `scripts/sql/allocate-verified-payout.sql`. It was tested on synthetic local rows and rolled back. It was not run against the hosted database. The read-only Stripe check still shows Pariz with $59.50 available and the earlier $187.00 payout paid. That $59.50 was not allocated.
+
 ## Stage 1 production release (2026-12-08)
 
 Deployed commit `bf86c089bda6d483d72b7ade6d0c2590757dd2f4` as production deployment `dpl_8vNipcnxquHTXRLaMSTRs5BYq8qW`. Hosted migrations 0164 through 0167 are applied. Automated bank payouts stay off. The payout route is in the app and is not in `vercel.json`. The hosted `pickuply-payouts` job was not created. No Stripe payout schedule was changed.

@@ -192,7 +192,10 @@ select is(
   'the return does not create another bank payout for the original bookings'
 );
 
-update public.platform_settings set automated_payouts_enabled = true where id = 1;
+update public.platform_settings
+set automated_payouts_enabled = true,
+    payout_pilot_driver_id = '1329f574-7068-4d02-b13b-8050505b87b1'
+where id = 1;
 select is(
   (public.begin_payout_send('1329f574-7068-4d02-b13b-8050505b87b1', false, 15725, '9297', 'ba_localshot', false)->>'action'),
   'blocked',

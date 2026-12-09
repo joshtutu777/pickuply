@@ -3,8 +3,9 @@ import "server-only";
 import type Stripe from "stripe";
 import { stripeArrivalLabel } from "@/lib/payments/earnings-timeline";
 import { chooseBankDestination } from "@/lib/payments/payout-allocate";
-import { classifyCreateFailure, openBankPayouts, runPayoutPass, type AccountView, type ExternalPayout, type PayoutIo } from "@/lib/payments/payout-run";
+import { classifyCreateFailure, openBankPayouts, payoutModes, runPayoutPass, type AccountView, type ExternalPayout, type PayoutIo } from "@/lib/payments/payout-run";
 import type { PayoutGate } from "@/lib/payments/payout-settle";
+import { currentStripeLivemode } from "@/lib/payments/payments-mode";
 import { getStripeForRecordedMode } from "@/lib/stripe";
 import { createServiceClient } from "@/lib/supabase/service";
 
@@ -155,7 +156,7 @@ function payoutIo(supabase: ServiceClient): PayoutIo {
         };
       }
     },
-    modes: () => [false, true],
+    modes: () => payoutModes(currentStripeLivemode()),
   };
 }
 
@@ -216,6 +217,21 @@ async function readAccount(stripe: Stripe, accountId: string): Promise<AccountVi
       openBankPayouts(pending.data, inTransit.data).map((payout) => describePayout(stripe, accountId, payout)),
     ),
   };
+}
+
+export async function readPilotBank(
+  accountId: string,
+  livemode: boolean,
+): Promise<{ bankName: string | null; last4: string } | null> {
+  try {
+    const stripe = getStripeForRecordedMode(livemode);
+    const account = await stripe.accounts.retrieve(accountId, { expand: ["external_accounts"] });
+    const choice = chooseDestination(account);
+    if (!choice.account) return null;
+    return { bankName: choice.account.bankName, last4: choice.account.last4 };
+  } catch {
+    return null;
+  }
 }
 
 function chooseDestination(account: Stripe.Account): {

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { checkReturnedFunds, recordOutsidePayment, recoverDeduction, recoverReversal, matchHistoricalPayout, releasePayoutBlock, resolvePayoutException, setAutomatedPayouts } from "@/app/admin/payouts/actions";
+import { checkReturnedFunds, recordOutsidePayment, recoverDeduction, recoverReversal, matchHistoricalPayout, releasePayoutBlock, resolvePayoutException, setAutomatedPayouts, setPayoutPilot } from "@/app/admin/payouts/actions";
 import { BackLink } from "@/components/back-link";
 import { LoadingMain } from "@/components/loading-main";
 import { IncludeTestData } from "@/components/admin/include-test-data";
@@ -12,6 +12,7 @@ import { earningsTransferSentence, formatEastern } from "@/lib/payments/payout-h
 import { formatCents } from "@/lib/money";
 import { arrivalDetail } from "@/lib/payments/earnings-timeline";
 import { payoutStatusLabel, returnReconciliationLabel } from "@/lib/payments/payout-allocate";
+import { readPilotBank } from "@/lib/payments/payouts";
 import { createClient } from "@/lib/supabase/server";
 
 export default function PayoutsPage({ searchParams }: PageProps<"/admin/payouts">) {
@@ -23,7 +24,7 @@ export default function PayoutsPage({ searchParams }: PageProps<"/admin/payouts"
 }
 
 async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payouts">["searchParams"] }) {
-  await requireAdmin("/admin/payouts");
+  const session = await requireAdmin("/admin/payouts");
   const query = await searchParams;
   const lane = await resolveTestLane(includeTestParam(query.includeTest));
   const supabase = await createClient();
@@ -40,13 +41,28 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
       .limit(25),
     supabase.from("drivers").select("profile_id, status").in("status", ["approved_new", "active", "paused"]),
     supabase.from("driver_connect_accounts").select("driver_id, payouts_enabled, disabled_reason").eq("livemode", currentStripeLivemode()),
-    supabase.from("platform_settings").select("automated_payouts_enabled").eq("id", 1).maybeSingle(),
+    supabase.from("platform_settings").select("automated_payouts_enabled, payout_pilot_driver_id").eq("id", 1).maybeSingle(),
     supabase.from("cron_job_runs").select("finished_at, ok, error_message").eq("job_name", "payouts").maybeSingle(),
     supabase.from("driver_bank_payouts").select("stripe_payout_id, driver_id, amount_cents, status, previous_status, arrival_date, destination_last4, destination_bank, failure_message, failure_balance_transaction, balance_transaction, return_funds_available, failed_at, automatic, source, initiated_at, created_at").order("created_at", { ascending: false }).limit(30),
     supabase.from("stripe_payout_claims").select("id, driver_id, amount_cents, state, failure_kind, failure_message, created_at").in("state", ["sending", "ambiguous", "failed"]).order("created_at", { ascending: false }).limit(30),
     supabase.from("payout_reconciliation_exceptions").select("id, driver_id, stripe_payout_id, amount_cents, reason, created_at, resolved_at").is("resolved_at", null).order("created_at", { ascending: false }).limit(30),
     supabase.rpc("admin_unpaid_earnings"),
   ]);
+  const pilotId = settings?.payout_pilot_driver_id ?? null;
+  const payoutsOn = Boolean(settings?.automated_payouts_enabled);
+  const [{ data: me }, { data: pilotChoices }, { data: pilotProfile }, { data: pilotAccount }] = await Promise.all([
+    supabase.from("profiles").select("is_test").eq("id", session.userId).maybeSingle(),
+    supabase.rpc("admin_payout_pilot_choices"),
+    pilotId
+      ? supabase.from("profiles").select("full_name").eq("id", pilotId).maybeSingle()
+      : Promise.resolve({ data: null as { full_name: string | null } | null }),
+    pilotId
+      ? supabase.from("driver_connect_accounts").select("stripe_account_id").eq("driver_id", pilotId).eq("livemode", currentStripeLivemode()).maybeSingle()
+      : Promise.resolve({ data: null as { stripe_account_id: string } | null }),
+  ]);
+  const pilotBank = pilotAccount?.stripe_account_id
+    ? await readPilotBank(pilotAccount.stripe_account_id, currentStripeLivemode())
+    : null;
   const readyAccounts = new Set((accounts ?? []).filter((account) => account.payouts_enabled).map((account) => account.driver_id));
   const entryJobs = [...new Set((entries ?? []).map((entry) => entry.job_id))];
   const driverIds = (drivers ?? []).map((driver) => driver.profile_id);
@@ -112,16 +128,44 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
       {query.saved === "1" ? <p className="mt-4">Saved.</p> : null}
       <section className="mt-6 rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
         <h2 className="text-2xl font-semibold">Automated bank payouts</h2>
-        <p className="mt-2">These payouts are {settings?.automated_payouts_enabled ? "on" : "off"}. Turning them off stops new bank payouts. Transfers, booking payments, and payout updates from Stripe keep running.</p>
+        <p className="mt-2">These payouts are {payoutsOn ? "on" : "off"}. Turning them off stops new bank payouts. Transfers, booking payments, and payout updates from Stripe keep running.</p>
         <p className="mt-2">Scheduler: {payoutRun ? `${payoutRun.ok ? "Succeeded" : "Failed"} ${new Date(payoutRun.finished_at).toLocaleString()}` : "No payout run has been recorded."}</p>
         {payoutRun && !payoutRun.ok && payoutRun.error_message ? <p className="text-danger">{payoutRun.error_message}</p> : null}
         <form action={setAutomatedPayouts} className="mt-3">
           <label className="flex min-h-12 items-center gap-2 font-semibold">
-            <input type="checkbox" name="enabled" defaultChecked={Boolean(settings?.automated_payouts_enabled)} />
+            <input type="checkbox" name="enabled" defaultChecked={payoutsOn} />
             Allow the 15-minute job to start standard bank payouts
           </label>
           <button type="submit" className="mt-2 inline-flex min-h-12 items-center font-semibold text-brand">Save payout switch</button>
         </form>
+        <h3 className="mt-4 text-xl font-semibold">Pilot driver</h3>
+        <p className="mt-2">Only the selected driver can be paid, and only while automated payouts are {payoutsOn ? "on" : "off"}. Choosing a driver does not turn payouts on.</p>
+        {pilotId ? (
+          <p className="mt-2">
+            {pilotProfile?.full_name || "Selected driver"}.{" "}
+            {pilotBank
+              ? `${pilotBank.bankName || "Bank"} ending ${pilotBank.last4}`
+              : pilotAccount?.stripe_account_id
+                ? "The bank account could not be read."
+                : "No bank account is on file for this payout mode."}
+          </p>
+        ) : (
+          <p className="mt-2">No pilot driver is selected. Nobody will be paid.</p>
+        )}
+        {me?.is_test ? <p className="mt-2">A test admin cannot choose the pilot driver.</p> : null}
+        {payoutsOn ? <p className="mt-2">Turn automated payouts off before changing the pilot driver.</p> : null}
+        {!me?.is_test && !payoutsOn ? (
+          <form action={setPayoutPilot} className="mt-3">
+            <label htmlFor="pilotDriver" className="font-semibold">Pilot driver</label>
+            <select id="pilotDriver" name="driverId" defaultValue={pilotId ?? ""} className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-paper px-4">
+              <option value="">Nobody</option>
+              {(pilotChoices ?? []).map((choice: { driver_id: string; full_name: string | null }) => (
+                <option key={choice.driver_id} value={choice.driver_id}>{choice.full_name || "Driver"}</option>
+              ))}
+            </select>
+            <button type="submit" className="mt-2 inline-flex min-h-12 items-center font-semibold text-brand">Save pilot driver</button>
+          </form>
+        ) : null}
       </section>
       <h2 className="mt-6 text-2xl font-semibold">Earnings waiting for a bank payout</h2>
       {(unpaid ?? []).filter((row: { is_test?: boolean; ledger_id: string; remaining_cents: number; payouts_enabled: boolean; disabled_reason: string | null }) => inTestLane(row.is_test === true, lane)).length === 0 ? <p className="mt-2">No transferred earnings are waiting.</p> : null}

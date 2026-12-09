@@ -103,6 +103,10 @@ select is(
   'the kill switch blocks a new payout'
 );
 
+update public.platform_settings
+set payout_pilot_driver_id = 'c1650000-0000-4000-8000-000000000002'
+where id = 1;
+
 select pg_temp.as_user('c1650000-0000-4000-8000-000000000003');
 set local role authenticated;
 select lives_ok($$select public.set_automated_payouts(true)$$, 'a real admin can turn payouts on');

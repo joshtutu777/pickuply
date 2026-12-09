@@ -60,6 +60,7 @@ import {
   reviewedBankPayoutsMigration,
   reviewedPayoutReturnsMigration,
   reviewedReturnedFundsMigration,
+  reviewedPayoutPilotMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -114,7 +115,8 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedConversationHistoryMigration || options?.conversationHistoryApplied !== true)
     .filter((path) => path !== reviewedBankPayoutsMigration || options?.bankPayoutsOff !== true)
     .filter((path) => path !== reviewedPayoutReturnsMigration || options?.payoutReturnsApplied !== true)
-    .filter((path) => path !== reviewedReturnedFundsMigration || options?.returnedFundsApplied !== true);
+    .filter((path) => path !== reviewedReturnedFundsMigration || options?.returnedFundsApplied !== true)
+    .filter((path) => path !== reviewedPayoutPilotMigration || options?.payoutPilotApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -941,8 +943,8 @@ test("the current production commit passes source and ancestry checks", { timeou
   const approved = loadApprovedRelease();
   const record = loadProductionRecord(policy);
   assert.ok(record, "production deployment could not be verified");
-  assert.equal(approved.sha, "0c55b87cb749b065b354a51c7fe7a098d33bcdd9");
-  assert.equal(approved.deploymentId, "dpl_4hQQnZTycC2m4SzdBijCnXxNHRiX");
+  assert.equal(approved.sha, "bf86c089bda6d483d72b7ade6d0c2590757dd2f4");
+  assert.equal(approved.deploymentId, "dpl_8vNipcnxquHTXRLaMSTRs5BYq8qW");
   assert.equal(record.sha, approved.sha);
   assert.equal(record.deploymentId, approved.deploymentId);
   const commit = readCommit(root, record.sha);
