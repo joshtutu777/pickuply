@@ -152,7 +152,7 @@ function bankHeading(status: EarningsTimelineInput["payoutStatus"]): string {
   if (status === "canceled") return "Bank payout canceled";
   if (status === "in_transit") return "On the way to your bank";
   if (status === "paid") return "Bank payout started";
-  if (status === "pending") return "Bank payout pending";
+  if (status === "pending") return "Standard payout initiated";
   return "Awaiting bank payout";
 }
 
@@ -176,7 +176,7 @@ function bankDetail(
     return "This bank payout was canceled before the bank posted it. The earnings stay in Stripe and are not a second payout.";
   }
   if (input.payoutStatus === "pending" || input.payoutStatus === "paid") {
-    return `The bank payout started${when(input.payoutInitiatedAt) ? ` ${when(input.payoutInitiatedAt)}` : ""}.${included} ${bank}`;
+    return `A standard payout started from the Stripe account${when(input.payoutInitiatedAt) ? ` ${when(input.payoutInitiatedAt)}` : ""}.${included} ${bank} Pickuply does not owe this amount again.`;
   }
   return "No bank payout has started. Money in the Stripe account is still not a bank deposit.";
 }

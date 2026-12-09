@@ -166,6 +166,7 @@ export const reviewedBankPayoutsMigration = "supabase/migrations/0165_driver_ban
 export const reviewedPayoutReturnsMigration = "supabase/migrations/0166_payout_returns.sql";
 export const reviewedReturnedFundsMigration = "supabase/migrations/0167_confirm_returned_funds.sql";
 export const reviewedPayoutPilotMigration = "supabase/migrations/0168_payout_pilot_restriction.sql";
+export const reviewedPayoutRolloutMigration = "supabase/migrations/0169_payout_rollout.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -199,7 +200,8 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedBankPayoutsMigration &&
       path !== reviewedPayoutReturnsMigration &&
       path !== reviewedReturnedFundsMigration &&
-      path !== reviewedPayoutPilotMigration,
+      path !== reviewedPayoutPilotMigration &&
+      path !== reviewedPayoutRolloutMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -267,6 +269,9 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   if (added.includes(reviewedPayoutPilotMigration) && options.payoutPilotApplied !== true) {
     failures.push(`new migration files block the release: ${reviewedPayoutPilotMigration}`);
+  }
+  if (added.includes(reviewedPayoutRolloutMigration) && options.payoutRolloutApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedPayoutRolloutMigration}`);
   }
   return failures;
 }
@@ -426,6 +431,7 @@ export function stageOneReleaseApplied(probe) {
     payoutReturnsApplied: probe?.returnsStatus === 200 && probe?.returnsIsArray === true,
     returnedFundsApplied: probe?.returnedFundsExposed === true,
     payoutPilotApplied: probe?.pilotStatus === 200 && probe?.pilotFunctionExposed === true,
+    payoutRolloutApplied: probe?.rolloutStatus === 200 && probe?.rolloutMode === "disabled" && probe?.rolloutFunctionExposed === true && probe?.automatedPayoutsEnabled === false,
   };
 }
 
@@ -474,6 +480,17 @@ export async function readStageOneApplied(env) {
       returnedFundsExposed: spec.status === 200 && specText.includes('"/rpc/confirm_returned_funds"'),
       pilotStatus: (await fetch(`${url}/rest/v1/platform_settings?select=payout_pilot_driver_id&id=eq.1`, { headers })).status,
       pilotFunctionExposed: spec.status === 200 && specText.includes('"/rpc/set_payout_pilot"'),
+      rolloutStatus: (await fetch(`${url}/rest/v1/platform_settings?select=payout_operating_mode&id=eq.1`, { headers })).status,
+      rolloutMode: await (async () => {
+        const response = await fetch(`${url}/rest/v1/platform_settings?select=payout_operating_mode&id=eq.1`, { headers });
+        try {
+          const rows = JSON.parse(await response.text());
+          return Array.isArray(rows) && rows.length === 1 ? rows[0].payout_operating_mode : null;
+        } catch {
+          return null;
+        }
+      })(),
+      rolloutFunctionExposed: spec.status === 200 && specText.includes('"/rpc/set_payout_operating_mode"'),
     });
   } catch {
     return absent;
@@ -661,6 +678,7 @@ export function evaluateRelease(input) {
           payoutReturnsApplied: input.payoutReturnsApplied === true,
           returnedFundsApplied: input.returnedFundsApplied === true,
           payoutPilotApplied: input.payoutPilotApplied === true,
+          payoutRolloutApplied: input.payoutRolloutApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -1050,6 +1068,7 @@ async function main() {
     payoutReturnsApplied: stageOne.payoutReturnsApplied,
     returnedFundsApplied: stageOne.returnedFundsApplied,
     payoutPilotApplied: stageOne.payoutPilotApplied,
+    payoutRolloutApplied: stageOne.payoutRolloutApplied,
     record,
     approved,
     previousApproved,

@@ -32,8 +32,14 @@ export const cronJobs = [
   {
     name: "payouts",
     label: "Driver bank payouts",
-    schedule: "Not scheduled",
+    schedule: "Every 15 minutes",
     route: "/api/cron/payouts",
+  },
+  {
+    name: "payout-recovery",
+    label: "Payout schedule recovery",
+    schedule: "Every 15 minutes",
+    route: "/api/cron/payout-recovery",
   },
   {
     name: "sms",

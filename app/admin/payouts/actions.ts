@@ -67,6 +67,28 @@ export async function setAutomatedPayouts(formData: FormData) {
   redirect("/admin/payouts?saved=1");
 }
 
+export async function setPayoutOperatingMode(formData: FormData) {
+  await connection();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_payout_operating_mode", {
+    target_mode: String(formData.get("mode") ?? ""),
+  });
+  if (error) back("The payout mode could not be changed.");
+  redirect("/admin/payouts?saved=1");
+}
+
+export async function setPayoutExclusion(formData: FormData) {
+  await connection();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_payout_exclusion", {
+    target_driver: String(formData.get("driverId") ?? ""),
+    excluded: formData.get("excluded") === "on",
+    reason: String(formData.get("reason") ?? ""),
+  });
+  if (error) back("That driver's payout exclusion could not be changed.");
+  redirect("/admin/payouts?saved=1");
+}
+
 export async function setPayoutPilot(formData: FormData) {
   await connection();
   const raw = String(formData.get("driverId") ?? "").trim();

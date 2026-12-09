@@ -3,6 +3,8 @@
 
 begin;
 
+update public.platform_settings set payout_operating_mode = 'pilot' where id = 1;
+
 create extension if not exists pgtap with schema extensions;
 set local search_path to public, extensions;
 select plan(31);

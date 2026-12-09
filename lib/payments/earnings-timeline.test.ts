@@ -121,7 +121,8 @@ test("a pending payout does not use a paid heading", () => {
     failureMessage: null,
     now: "2026-12-08T16:00:00Z",
   });
-  assert.equal(steps.find((step) => step.id === "initiated")?.label, "Bank payout pending");
+  assert.equal(steps.find((step) => step.id === "initiated")?.label, "Standard payout initiated");
+  assert.match(steps.find((step) => step.id === "initiated")?.detail ?? "", /does not owe this amount again/);
   assert.equal(steps.find((step) => step.id === "paid"), undefined);
   assert.match(arrivalDetail("2026-12-08"), /not a guaranteed time/);
 });

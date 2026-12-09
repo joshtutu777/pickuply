@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { checkReturnedFunds, recordOutsidePayment, recoverDeduction, recoverReversal, matchHistoricalPayout, releasePayoutBlock, resolvePayoutException, setAutomatedPayouts, setPayoutPilot } from "@/app/admin/payouts/actions";
+import { checkReturnedFunds, recordOutsidePayment, recoverDeduction, recoverReversal, matchHistoricalPayout, releasePayoutBlock, resolvePayoutException, setAutomatedPayouts, setPayoutExclusion, setPayoutOperatingMode, setPayoutPilot } from "@/app/admin/payouts/actions";
 import { BackLink } from "@/components/back-link";
 import { LoadingMain } from "@/components/loading-main";
 import { IncludeTestData } from "@/components/admin/include-test-data";
@@ -41,7 +41,7 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
       .limit(25),
     supabase.from("drivers").select("profile_id, status").in("status", ["approved_new", "active", "paused"]),
     supabase.from("driver_connect_accounts").select("driver_id, payouts_enabled, disabled_reason").eq("livemode", currentStripeLivemode()),
-    supabase.from("platform_settings").select("automated_payouts_enabled, payout_pilot_driver_id").eq("id", 1).maybeSingle(),
+    supabase.from("platform_settings").select("automated_payouts_enabled, payout_pilot_driver_id, payout_operating_mode, payout_scheduler_at, payout_recovery_at, payout_watchdog_at, payout_scheduler_stale").eq("id", 1).maybeSingle(),
     supabase.from("cron_job_runs").select("finished_at, ok, error_message").eq("job_name", "payouts").maybeSingle(),
     supabase.from("driver_bank_payouts").select("stripe_payout_id, driver_id, amount_cents, status, previous_status, arrival_date, destination_last4, destination_bank, failure_message, failure_balance_transaction, balance_transaction, return_funds_available, failed_at, automatic, source, initiated_at, created_at").order("created_at", { ascending: false }).limit(30),
     supabase.from("stripe_payout_claims").select("id, driver_id, amount_cents, state, failure_kind, failure_message, created_at").in("state", ["sending", "ambiguous", "failed"]).order("created_at", { ascending: false }).limit(30),
@@ -50,6 +50,25 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
   ]);
   const pilotId = settings?.payout_pilot_driver_id ?? null;
   const payoutsOn = Boolean(settings?.automated_payouts_enabled);
+  const payoutMode = settings?.payout_operating_mode === "pilot" || settings?.payout_operating_mode === "all" ? settings.payout_operating_mode : "disabled";
+  const [{ data: recoveryRun }, { data: summary }] = await Promise.all([
+    supabase.from("cron_job_runs").select("finished_at, ok, error_message").eq("job_name", "payout-recovery").maybeSingle(),
+    supabase.rpc("admin_payout_rollout_summary"),
+  ]);
+  const rollout = summary && typeof summary === "object" ? summary as {
+    connected_live?: number;
+    enrolled?: number;
+    awaiting_enrollment?: number;
+    excluded?: number;
+    needs_review?: number;
+    restore_pending?: number;
+    restore_deferred?: number;
+    pending_payouts?: number;
+    failed_payouts?: number;
+    exceptions?: number;
+    eligible?: number;
+    ineligible?: number;
+  } : {};
   const [{ data: me }, { data: pilotChoices }, { data: pilotProfile }, { data: pilotAccount }] = await Promise.all([
     supabase.from("profiles").select("is_test").eq("id", session.userId).maybeSingle(),
     supabase.rpc("admin_payout_pilot_choices"),
@@ -128,9 +147,23 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
       {query.saved === "1" ? <p className="mt-4">Saved.</p> : null}
       <section className="mt-6 rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
         <h2 className="text-2xl font-semibold">Automated bank payouts</h2>
-        <p className="mt-2">These payouts are {payoutsOn ? "on" : "off"}. Turning them off stops new bank payouts. Transfers, booking payments, and payout updates from Stripe keep running.</p>
-        <p className="mt-2">Scheduler: {payoutRun ? `${payoutRun.ok ? "Succeeded" : "Failed"} ${new Date(payoutRun.finished_at).toLocaleString()}` : "No payout run has been recorded."}</p>
+        <p className="mt-2">These payouts are {payoutsOn ? "on" : "off"}. The mode is {payoutMode === "all" ? "all eligible drivers" : payoutMode === "pilot" ? "one pilot driver" : "disabled"}. Turning them off stops new bank payouts. Transfers, booking payments, and payout updates from Stripe keep running.</p>
+        <p className="mt-2">Scheduler: {payoutRun ? `${payoutRun.ok ? "Succeeded" : "Failed"} ${new Date(payoutRun.finished_at).toLocaleString()}` : "No payout run has been recorded."}{settings?.payout_scheduler_stale ? " The last successful payout run is stale." : ""}</p>
+        <p className="mt-2">Recovery: {recoveryRun ? `${recoveryRun.ok ? "Succeeded" : "Failed"} ${new Date(recoveryRun.finished_at).toLocaleString()}` : "No recovery run has been recorded."}{settings?.payout_watchdog_at ? ` Database watch last ran ${new Date(settings.payout_watchdog_at).toLocaleString()}.` : " The database watch has not run yet."}</p>
+        <p className="mt-2">Live connected drivers: {rollout.connected_live ?? 0}. Eligible from Pickuply records: {rollout.eligible ?? 0}. Not eligible: {rollout.ineligible ?? 0}. Enrolled: {rollout.enrolled ?? 0}. Waiting to enroll: {rollout.awaiting_enrollment ?? 0}. Excluded: {rollout.excluded ?? 0}. Needs review: {rollout.needs_review ?? 0}. Waiting to restore a Stripe schedule: {(rollout.restore_pending ?? 0) + (rollout.restore_deferred ?? 0)}. Pending or in transit: {rollout.pending_payouts ?? 0}. Failed: {rollout.failed_payouts ?? 0}. Open exceptions: {rollout.exceptions ?? 0}.</p>
+        {me?.is_test ? <p className="mt-2">A test admin cannot change live payout settings.</p> : (
+          <form action={setPayoutOperatingMode} className="mt-3">
+            <label htmlFor="payoutMode" className="font-semibold">Operating mode</label>
+            <select id="payoutMode" name="mode" defaultValue={payoutMode} className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-paper px-4">
+              <option value="disabled">Disabled</option>
+              <option value="pilot">Single-driver pilot</option>
+              <option value="all">All eligible drivers</option>
+            </select>
+            <button type="submit" className="mt-2 inline-flex min-h-12 items-center font-semibold text-brand">Save payout mode</button>
+          </form>
+        )}
         {payoutRun && !payoutRun.ok && payoutRun.error_message ? <p className="text-danger">{payoutRun.error_message}</p> : null}
+        {me?.is_test ? null : (
         <form action={setAutomatedPayouts} className="mt-3">
           <label className="flex min-h-12 items-center gap-2 font-semibold">
             <input type="checkbox" name="enabled" defaultChecked={payoutsOn} />
@@ -138,6 +171,7 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
           </label>
           <button type="submit" className="mt-2 inline-flex min-h-12 items-center font-semibold text-brand">Save payout switch</button>
         </form>
+        )}
         <h3 className="mt-4 text-xl font-semibold">Pilot driver</h3>
         <p className="mt-2">Only the selected driver can be paid, and only while automated payouts are {payoutsOn ? "on" : "off"}. Choosing a driver does not turn payouts on.</p>
         {pilotId ? (
@@ -154,6 +188,24 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
         )}
         {me?.is_test ? <p className="mt-2">A test admin cannot choose the pilot driver.</p> : null}
         {payoutsOn ? <p className="mt-2">Turn automated payouts off before changing the pilot driver.</p> : null}
+        {!me?.is_test ? (
+          <form action={setPayoutExclusion} className="mt-4">
+            <label htmlFor="excludedDriver" className="font-semibold">Exclude a driver from managed payouts</label>
+            <select id="excludedDriver" name="driverId" className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-paper px-4">
+              <option value="">Choose a driver</option>
+              {(pilotChoices ?? []).map((choice: { driver_id: string; full_name: string | null }) => (
+                <option key={choice.driver_id} value={choice.driver_id}>{choice.full_name || "Driver"}</option>
+              ))}
+            </select>
+            <label htmlFor="exclusionReason" className="mt-2 block font-semibold">Reason</label>
+            <input id="exclusionReason" name="reason" className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-paper px-4" />
+            <label className="mt-2 flex min-h-12 items-center gap-2 font-semibold">
+              <input type="checkbox" name="excluded" defaultChecked />
+              Exclude this driver and restore the original Stripe schedule when it is safe
+            </label>
+            <button type="submit" className="mt-2 inline-flex min-h-12 items-center font-semibold text-brand">Save exclusion</button>
+          </form>
+        ) : null}
         {!me?.is_test && !payoutsOn ? (
           <form action={setPayoutPilot} className="mt-3">
             <label htmlFor="pilotDriver" className="font-semibold">Pilot driver</label>

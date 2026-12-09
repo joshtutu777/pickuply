@@ -61,6 +61,7 @@ import {
   reviewedPayoutReturnsMigration,
   reviewedReturnedFundsMigration,
   reviewedPayoutPilotMigration,
+  reviewedPayoutRolloutMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -116,7 +117,8 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedBankPayoutsMigration || options?.bankPayoutsOff !== true)
     .filter((path) => path !== reviewedPayoutReturnsMigration || options?.payoutReturnsApplied !== true)
     .filter((path) => path !== reviewedReturnedFundsMigration || options?.returnedFundsApplied !== true)
-    .filter((path) => path !== reviewedPayoutPilotMigration || options?.payoutPilotApplied !== true);
+    .filter((path) => path !== reviewedPayoutPilotMigration || options?.payoutPilotApplied !== true)
+    .filter((path) => path !== reviewedPayoutRolloutMigration || options?.payoutRolloutApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);

@@ -1,4 +1,5 @@
 import { payoutAmount, payoutFailureKind } from "./payout-allocate";
+import { runInBatches } from "./payout-rollout";
 import { decidePayout, isPayoutId, type PayoutGate } from "./payout-settle";
 
 /** Live payments scan live accounts only. The local sandbox scans test accounts only. */
@@ -237,13 +238,31 @@ export async function runPayoutPass(io: PayoutIo): Promise<PayoutPassResult> {
       if (outcome === "held") held += 1;
     }
     if (!enabled) continue;
-    const candidates = await io.candidates(livemode);
+    const candidates = (await io.candidates(livemode)).filter((candidate) => !busy.has(candidate.driverId));
+    const groups = new Map<string, PayoutCandidate[]>();
     for (const candidate of candidates) {
-      if (busy.has(candidate.driverId)) continue;
-      const outcome = await startPayout(io, livemode, candidate);
-      if (outcome === "created") created += 1;
-      if (outcome === "recorded") recorded += 1;
-      if (outcome === "held") held += 1;
+      const group = groups.get(candidate.driverId) ?? [];
+      group.push(candidate);
+      groups.set(candidate.driverId, group);
+    }
+    const batches = await runInBatches([...groups.values()], 3, async (group) => {
+      const outcomes: Array<"created" | "recorded" | "held" | "skipped"> = [];
+      for (const candidate of group) {
+        try {
+          outcomes.push(await startPayout(io, livemode, candidate));
+        } catch {
+          outcomes.push("held");
+        }
+      }
+      return outcomes;
+    });
+    for (const batch of batches) {
+      const outcomes = batch === "failed" ? ["held" as const] : batch;
+      for (const outcome of outcomes) {
+        if (outcome === "created") created += 1;
+        if (outcome === "recorded") recorded += 1;
+        if (outcome === "held") held += 1;
+      }
     }
   }
   return { enabled, created, recorded, held };

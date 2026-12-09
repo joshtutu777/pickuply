@@ -1,6 +1,6 @@
 # Driver bank payouts
 
-Automated standard bank payouts are off until a real admin turns them on at `/admin/payouts`. The 15-minute payout job does not move Pickuply's own money. It pays only the available balance in a driver's connected Stripe account, and only earnings that are already transferred, undisputed, and not already in a pending or paid payout.
+Automated standard bank payouts stay off until a real admin turns them on at `/admin/payouts`. The operating mode starts at disabled. Pilot mode can pay only the selected driver. Full mode can enroll eligible live drivers and pay them. A test admin cannot change either control. The 15-minute payout job does not move Pickuply's own money. It pays only the available balance in a driver's connected Stripe account, and only earnings that are already transferred, undisputed, and not already in a pending or paid payout. Full mode is not activated by deploying this release.
 
 A transfer into Stripe is not a bank deposit. The earnings screen says that in the timeline.
 
@@ -52,7 +52,7 @@ Turn the switch off on `/admin/payouts`. That stops new payouts. In-flight payou
 select cron.unschedule('pickuply-payouts');
 ```
 
-If accounts were moved to manual, set those accounts back to a daily Stripe schedule or the balance will sit in Stripe. Retrieve a pending payout before trying to cancel it. A failed cancel means it is still pending. Do not reverse a payout that already reached the bank from this rollback.
+Turning the switch off, or setting the mode to disabled, queues restoration for drivers who were enrolled. The recovery job puts back the schedule that was recorded before the account was switched to manual. It waits while a payout or payout attempt is still open. The database watch can see a stale scheduler without calling Stripe. It cannot change a Stripe schedule unless a separate Stripe secret is configured, and that secret is not part of this release. If the app itself is down, schedule restoration waits until the app or that separate secret can run. Retrieve a pending payout before trying to cancel it. A failed cancel means it is still pending. Do not reverse a payout that already reached the bank from this rollback.
 
 ## Notifications
 

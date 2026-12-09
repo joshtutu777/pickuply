@@ -56,7 +56,7 @@ export function nextPayoutStatus(current: string | null, incoming: string, retur
 }
 
 export function payoutStatusLabel(status: string | null, audience: "driver" | "admin" = "driver"): string {
-  if (status === "pending") return "Bank payout pending";
+  if (status === "pending") return audience === "admin" ? "Bank payout pending" : "Standard payout initiated";
   if (status === "in_transit") return audience === "admin" ? "On the way to the bank" : "On the way to your bank";
   if (status === "paid") return "Bank payout paid";
   if (status === "failed") return "Bank payout failed";

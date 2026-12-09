@@ -4,6 +4,7 @@ import type Stripe from "stripe";
 import { stripeArrivalLabel } from "@/lib/payments/earnings-timeline";
 import { chooseBankDestination } from "@/lib/payments/payout-allocate";
 import { classifyCreateFailure, collectPaged, payoutIdsNeedingRetrieval, payoutModes, reviewListedPayouts, runPayoutPass, type AccountView, type ExternalPayout, type ListedPayout, type PayoutIo } from "@/lib/payments/payout-run";
+import { enrollmentStep, isPayoutOperatingMode, payoutsMayStart, restoreDecision, runInBatches, scheduleMatches, scheduleUpdate, type ScheduleSnapshot } from "@/lib/payments/payout-rollout";
 import type { PayoutGate } from "@/lib/payments/payout-settle";
 import { currentStripeLivemode } from "@/lib/payments/payments-mode";
 import { getStripeForRecordedMode } from "@/lib/stripe";
@@ -13,6 +14,8 @@ type ServiceClient = ReturnType<typeof createServiceClient>;
 
 export async function sendReadyPayouts(): Promise<{ enabled: boolean; created: number; recorded: number; held: number }> {
   const supabase = createServiceClient();
+  await supabase.rpc("record_payout_scheduler_heartbeat");
+  await enrollEligibleDrivers(supabase);
   return runPayoutPass(payoutIo(supabase));
 }
 
@@ -413,4 +416,186 @@ export async function recordConnectedPayout(input: {
     };
   }
   await applyExternal(supabase, input.accountId, described);
+}
+
+async function readRollout(supabase: ServiceClient): Promise<{ enabled: boolean; mode: "disabled" | "pilot" | "all" }> {
+  const result = await supabase.from("platform_settings").select("automated_payouts_enabled, payout_operating_mode").eq("id", 1).maybeSingle();
+  const mode = result.data?.payout_operating_mode;
+  return {
+    enabled: result.data?.automated_payouts_enabled === true,
+    mode: typeof mode === "string" && isPayoutOperatingMode(mode) ? mode : "disabled",
+  };
+}
+
+async function readSchedule(stripe: Stripe, accountId: string): Promise<ScheduleSnapshot> {
+  const account = await stripe.accounts.retrieve(accountId);
+  const schedule = account.settings?.payouts?.schedule;
+  return {
+    interval: schedule?.interval ?? "",
+    delayDays: typeof schedule?.delay_days === "number" ? schedule.delay_days : null,
+  };
+}
+
+async function writeSchedule(stripe: Stripe, accountId: string, target: ScheduleSnapshot): Promise<void> {
+  const update = scheduleUpdate(target);
+  if (update.interval !== "manual" && update.interval !== "daily" && update.interval !== "weekly" && update.interval !== "monthly") {
+    throw new Error("The payout schedule could not be verified.");
+  }
+  const schedule: { interval: "manual" | "daily" | "weekly" | "monthly"; delay_days?: number } = {
+    interval: update.interval,
+  };
+  if (update.delayDays != null) schedule.delay_days = update.delayDays;
+  await stripe.accounts.update(accountId, { settings: { payouts: { schedule } } });
+}
+
+/** Full mode enrolls drivers whose history and payout state are clear. It does not repeat a schedule change. */
+export async function enrollEligibleDrivers(supabase: ServiceClient): Promise<{ enrolled: number; reviewed: number; skipped: number }> {
+  const rollout = await readRollout(supabase);
+  if (!payoutsMayStart(rollout.enabled, rollout.mode) || rollout.mode !== "all") {
+    return { enrolled: 0, reviewed: 0, skipped: 0 };
+  }
+  const livemode = currentStripeLivemode();
+  const queue = await supabase.rpc("payout_enrollment_queue", { target_livemode: livemode });
+  if (queue.error) return { enrolled: 0, reviewed: 0, skipped: 0 };
+  const rows = (queue.data ?? []) as Array<{
+    driver_id: string;
+    stripe_account_id: string;
+    state: string | null;
+    history_clear: boolean;
+    original_delay_days: number | null;
+    original_interval: string | null;
+  }>;
+  const outcomes = await runInBatches(rows, 3, async (row) => {
+    const stripe = getStripeForRecordedMode(livemode);
+    let account: AccountView;
+    try {
+      account = await readAccount(stripe, row.stripe_account_id);
+    } catch {
+      return "skipped" as const;
+    }
+    const state = row.state === "pending_schedule" || row.state === "restored" || row.state === "enrolled" || row.state === "excluded" || row.state === "needs_review" || row.state === "restore_deferred" || row.state === "restore_pending"
+      ? row.state
+      : null;
+    const step = enrollmentStep({
+      state,
+      stripeInterval: account.scheduleInterval,
+      historyClear: row.history_clear === true,
+      payoutOpen: account.pending.length > 0 || account.payoutCheck !== "confirmed",
+      safeguardsPass: account.payoutsEnabled && !account.disabledReason && !account.reviewReason && account.destination != null && account.sourceCount <= 1,
+    });
+    if (step === "review") {
+      await supabase.rpc("mark_payout_review", {
+        target_driver: row.driver_id,
+        reason: "A paid payout is not fully allocated. This driver stays on Stripe's own schedule.",
+      });
+      return "reviewed" as const;
+    }
+    if (step === "skip") return "skipped" as const;
+    const before = await readSchedule(stripe, row.stripe_account_id);
+    if (!before.interval) return "skipped" as const;
+    if (before.interval === "manual" && row.original_delay_days != null && before.delayDays !== row.original_delay_days) {
+      if (row.original_interval && row.original_interval !== "manual") {
+        await writeSchedule(stripe, row.stripe_account_id, { interval: row.original_interval, delayDays: row.original_delay_days });
+      }
+      await supabase.rpc("mark_payout_review", {
+        target_driver: row.driver_id,
+        reason: "The Stripe delay changed while the schedule was being switched to manual. The original schedule was requested again.",
+      });
+      return "reviewed" as const;
+    }
+    if (step === "save" || step === "update_stripe") {
+      const saved = await supabase.rpc("save_payout_enrollment", {
+        target_driver: row.driver_id,
+        target_livemode: livemode,
+        original_interval: before.interval,
+        original_delay: before.delayDays,
+      });
+      if (saved.error) return "skipped" as const;
+    }
+    if (before.interval !== "manual") {
+      await writeSchedule(stripe, row.stripe_account_id, { interval: "manual", delayDays: before.delayDays });
+      const after = await readSchedule(stripe, row.stripe_account_id);
+      if (!scheduleMatches(after, { interval: "manual", delayDays: before.delayDays })) {
+        await writeSchedule(stripe, row.stripe_account_id, before);
+        await supabase.rpc("mark_payout_review", {
+          target_driver: row.driver_id,
+          reason: "The Stripe schedule did not stay on the recorded delay. The original schedule was put back.",
+        });
+        return "reviewed" as const;
+      }
+    }
+    const completed = await supabase.rpc("complete_payout_enrollment", { target_driver: row.driver_id });
+    return completed.error ? "skipped" as const : "enrolled" as const;
+  });
+  return {
+    enrolled: outcomes.filter((item) => item === "enrolled").length,
+    reviewed: outcomes.filter((item) => item === "reviewed").length,
+    skipped: outcomes.filter((item) => item === "skipped" || item === "failed").length,
+  };
+}
+
+/** Restores original Stripe schedules when automation is off. An open payout stays deferred. */
+export async function restoreManagedSchedules(): Promise<{ restored: number; deferred: number }> {
+  const supabase = createServiceClient();
+  await supabase.rpc("record_payout_recovery_heartbeat");
+  const pending = await supabase
+    .from("driver_payout_enrollments")
+    .select("driver_id, livemode, state, original_interval, original_delay_days, restore_pending")
+    .eq("restore_pending", true)
+    .in("state", ["restore_pending", "restore_deferred", "excluded"]);
+  const rows = pending.data ?? [];
+  let restored = 0;
+  let deferred = 0;
+  for (const row of rows) {
+    const payouts = await supabase
+      .from("driver_bank_payouts")
+      .select("stripe_payout_id")
+      .eq("driver_id", row.driver_id)
+      .in("status", ["pending", "in_transit"])
+      .limit(1);
+    const claims = await supabase
+      .from("stripe_payout_claims")
+      .select("id")
+      .eq("driver_id", row.driver_id)
+      .in("state", ["open", "sending", "ambiguous"])
+      .limit(1);
+    const decision = restoreDecision({
+      restorePending: row.restore_pending === true,
+      payoutOpen: (payouts.data ?? []).length > 0,
+      claimOpen: (claims.data ?? []).length > 0,
+      stripeSecretConfigured: true,
+    });
+    if (decision === "defer") {
+      deferred += 1;
+      continue;
+    }
+    if (decision !== "restore") continue;
+    const account = await supabase
+      .from("driver_connect_accounts")
+      .select("stripe_account_id")
+      .eq("driver_id", row.driver_id)
+      .eq("livemode", row.livemode === true)
+      .maybeSingle();
+    if (!account.data?.stripe_account_id || !row.original_interval) {
+      deferred += 1;
+      continue;
+    }
+    try {
+      const stripe = getStripeForRecordedMode(row.livemode === true);
+      await writeSchedule(stripe, account.data.stripe_account_id, {
+        interval: row.original_interval,
+        delayDays: row.original_delay_days,
+      });
+      const after = await readSchedule(stripe, account.data.stripe_account_id);
+      if (!scheduleMatches(after, { interval: row.original_interval, delayDays: row.original_delay_days })) {
+        deferred += 1;
+        continue;
+      }
+      const saved = await supabase.rpc("mark_payout_restored", { target_driver: row.driver_id });
+      if (!saved.error) restored += 1;
+    } catch {
+      deferred += 1;
+    }
+  }
+  return { restored, deferred };
 }
