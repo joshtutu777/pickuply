@@ -2,6 +2,8 @@
 
 ## Stage 3 payout rollout, not activated (2026-12-09)
 
+Deployed commit `cf008248e9a479cc8d2581423076cd13ce7e4a7c` as production deployment `dpl_Ftx7AuFY6gtEJLnabyCakwk4Ghgf`. Hosted migration `0169_payout_rollout.sql` is applied. The operating mode is disabled and the emergency switch is off. A disabled scheduler run created nothing. The recovery run restored nobody and deferred the one open payout. The database watch and the recovery route are scheduled. Full mode was not turned on, and no live Stripe schedule was changed by this release.
+
 The payout controls now have three modes: disabled, one pilot driver, and all eligible drivers. The migration defaults to disabled and does not turn the emergency switch on. Disabled mode cannot start a payout. Pilot mode still pays only the selected driver. Full mode enrolls a driver only after the original Stripe schedule is saved, payout history is fully allocated, and there is no open payout, claim, dispute, or recovery. It then switches that one account to a manual interval and keeps the recorded delay. A later run does not write the schedule again. Production full mode skips test accounts. The local sandbox can still enroll test accounts.
 
 One driver's Stripe error does not stop the other drivers. The amount is still the smaller of the available Stripe balance and the unallocated transferred earnings. The payout is standard only. A confirmed paid payout does not block the next one. A real pending or in-transit payout does.
