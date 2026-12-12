@@ -2,7 +2,7 @@
 
 ## Support cases open from the queue (2026-12-12)
 
-The public support cards listed the requests that need a response, but the cards were not links, so a click did nothing. Each card now opens that case. The case page shows the conversation, the customer account, the job reference, and a link to a linked booking. A reply still emails a guest or alerts a signed-in customer, and the page shows whether the email or text was delivered. Resolving a case, or replying so it no longer needs an admin, removes it from the pending count on the next load. Existing cases were not deleted or resolved by this change.
+The public support cards listed the requests that need a response, but the cards were not links, so a click did nothing. Each card now opens that case. The case page shows the conversation, the customer account, the job reference, and a link to a linked booking. A reply still emails a guest or alerts a signed-in customer, and the page shows whether the email or text was delivered. Resolving a case, or replying so it no longer needs an admin, removes it from the pending count on the next load. Existing cases were not deleted or resolved by this change. Production is commit `b3c9196e91953d20384e5a93d03347a7b8f32a6e`, deployment `dpl_EpiR1yb6yy7rS97n6Bz3YrTVV9Jw`.
 
 ## Driver text pace (2026-12-12)
 
