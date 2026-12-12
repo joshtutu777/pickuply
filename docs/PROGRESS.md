@@ -2,7 +2,7 @@
 
 ## Driver text pace (2026-12-12)
 
-A new Atlanta request was texting drivers about one every twenty seconds because each short send rechecked every driver still waiting and reloaded the eligible list. The follow-up request then stopped with HTTP 508, so the rest waited for the five-minute job. Customer confirmations were already being delivered. One request now keeps sending until its time limit, a continuation no longer reloads drivers who are already queued, and the fallback job runs every minute. The carrier pace is unchanged. Opt-outs and unreachable numbers are unchanged. The first production deployment of the shorter check was `dpl_A9S4s8QbytrJNJPGS4C76b94fhha`.
+A new Atlanta request was texting drivers about one every twenty seconds because each short send rechecked every driver still waiting and reloaded the eligible list. The follow-up request then stopped with HTTP 508, so the rest waited for the five-minute job. Customer confirmations were already being delivered. One request now keeps sending until its time limit, a continuation no longer reloads drivers who are already queued, and the fallback job runs every minute. The carrier pace is unchanged. Opt-outs and unreachable numbers are unchanged. Production is commit `cef3f5466af478c6222ccf58c567b75f52dec2a0`, deployment `dpl_QQQdohvpWRtimfr3hc9rjuegUjnj`.
 
 ## Stage 3 full payout activation (2026-12-09)
 
