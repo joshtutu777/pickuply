@@ -1,5 +1,13 @@
 # Pickuply progress
 
+## Driver text pace (2026-12-12)
+
+A new Atlanta request was texting drivers about one every twenty seconds because each short send rechecked every driver still waiting and reloaded the eligible list. Customer confirmations were already being delivered. The send now leaves the rest of that list queued, still at the registered carrier pace, and a continuation no longer reloads drivers who are already queued. Opt-outs and unreachable numbers are unchanged.
+
+## Stage 3 full payout activation (2026-12-09)
+
+Full mode is on. The 02:45 UTC payout run enrolled 19 live drivers, saved each original schedule as daily with a 2-day delay, and switched only the interval to manual. The delay stayed at 2 days. No payout or transfer was created. Both Lawrence Harvers accounts are excluded and remain on daily schedules. Eleven drivers with past-due Stripe requirements were left on daily schedules. Pariz's $59.50 payout `po_1UkZwRDGm0M28Q4cWnEDRxNq` is still pending, and his schedule stays manual until it finishes. The recovery run after activation restored nobody.
+
 ## Stage 3 payout rollout, not activated (2026-12-09)
 
 Deployed commit `cf008248e9a479cc8d2581423076cd13ce7e4a7c` as production deployment `dpl_Ftx7AuFY6gtEJLnabyCakwk4Ghgf`. Hosted migration `0169_payout_rollout.sql` is applied. The operating mode is disabled and the emergency switch is off. A disabled scheduler run created nothing. The recovery run restored nobody and deferred the one open payout. The database watch and the recovery route are scheduled. Full mode was not turned on, and no live Stripe schedule was changed by this release.

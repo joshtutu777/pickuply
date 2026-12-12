@@ -1243,12 +1243,14 @@ async function sendSliceAndContinue(): Promise<{ sent: number; skipped: number; 
 /** Saves the driver outbox, then sends one paced slice after the response. The next slice is another request. */
 export async function beginSmsDrain(options?: { force?: boolean }): Promise<void> {
   const supabase = createServiceClient();
-  try {
-    await enqueueOpenDriverTexts(supabase);
-  } catch {
-    drainLog("enqueue_failed", "unknown");
-  }
+  // A continuation already has the outbox. Reloading every eligible driver on each slice
+  // was holding the broadcast far behind the carrier pace and repeating the same database reads.
   if (!options?.force) {
+    try {
+      await enqueueOpenDriverTexts(supabase);
+    } catch {
+      drainLog("enqueue_failed", "unknown");
+    }
     const last = await lastBulkSentAt(supabase).catch(() => null);
     if (bulkChainIsActive(last, Date.now())) return;
   }

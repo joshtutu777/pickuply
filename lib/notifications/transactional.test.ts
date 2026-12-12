@@ -359,13 +359,27 @@ test("one slice submits a few new-job texts and leaves the rest queued", async (
   const sent: string[] = [];
   const claimed = new Set<string>();
   const plans = Array.from({ length: 60 }, (_, index) => newJobPlan(index));
+  let checks = 0;
+  const reminder = {
+    ...newJobPlan(0),
+    dedupeKey: "sms:offer_reminder:job-1:customer",
+    kind: "offer_reminder",
+    profileId: "customer-1",
+    phone: "+15555550199",
+  };
   const io = fakeIo([], claimed, sent, async () => ({ ok: true, sid: "SM1", error: null }));
   io.pending = async () => plans.filter((plan) => !claimed.has(plan.dedupeKey));
-  io.jobOpen = async () => true;
+  io.timers = async () => [reminder].filter((plan) => !claimed.has(plan.dedupeKey));
+  io.jobOpen = async () => {
+    checks += 1;
+    return true;
+  };
   const result = await runTransactionalPass(io, new Date(start), clock);
   assert.equal(result.remaining, true);
-  assert.equal(result.sent, 3);
-  assert.equal(claimed.size, 3);
+  assert.equal(result.sent, 4);
+  assert.equal(claimed.size, 4);
+  assert.equal(checks, 4);
+  assert.equal(sent.at(-1), "+15555550199");
   assert.equal(shouldContinueDrain(result), true);
   assert.equal(shouldContinueDrain({ sent: 0, skipped: 0, failed: 0, remaining: true }), false);
   assert.equal(shouldContinueDrain({ sent: 0, skipped: 0, failed: 1, remaining: true }), true);

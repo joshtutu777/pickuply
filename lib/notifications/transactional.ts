@@ -714,6 +714,17 @@ const realtimeClock: TransactionalClock = {
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
 
+async function jobStillOpen(
+  io: TransactionalIo,
+  closedJobs: Set<string>,
+  jobId: string,
+): Promise<boolean> {
+  if (closedJobs.has(jobId)) return false;
+  const open = await io.jobOpen!(jobId);
+  if (!open) closedJobs.add(jobId);
+  return open;
+}
+
 /** Sends each planned text once. Critical texts go first. New-job texts keep the carrier pace and continue on the next pass. */
 export async function runTransactionalPass(
   io: TransactionalIo,
@@ -738,12 +749,21 @@ export async function runTransactionalPass(
   }
   items.sort((left, right) => transactionalRank(left.plan.kind) - transactionalRank(right.plan.kind));
   const deferred = new Set<string>();
+  const closedJobs = new Set<string>();
   const sliceStart = clock.now();
   let lastBulk = (await io.lastBulkSentAt?.()) ?? null;
+  let bulkPaused = false;
   for (const item of items) {
     const plan = item.plan;
     const bulk = isBulkTransactional(plan.kind) && plan.status === "queued";
-    if (bulk && plan.jobId && io.jobOpen && !(await io.jobOpen(plan.jobId))) {
+    // The carrier budget is already used. Leave the other driver texts queued and
+    // do not ask the database about each of them. Customer texts later in this list still go out.
+    if (bulk && bulkPaused) {
+      counts.remaining = true;
+      if (item.noticeId) deferred.add(item.noticeId);
+      continue;
+    }
+    if (bulk && plan.jobId && io.jobOpen && !(await jobStillOpen(io, closedJobs, plan.jobId))) {
       if (plan.alreadyClaimed) {
         await io.mark(plan.dedupeKey, "skipped", null, "job_unavailable").catch(() => undefined);
         counts.skipped += 1;
@@ -776,6 +796,7 @@ export async function runTransactionalPass(
       // Later texts stay in the outbox for the next request instead of holding this one open.
       if (sliceHasProgress && clock.now() + wait - sliceStart > sliceBudgetMs) {
         counts.remaining = true;
+        bulkPaused = true;
         if (item.noticeId) deferred.add(item.noticeId);
         continue;
       }
