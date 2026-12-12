@@ -33,8 +33,9 @@ import {
   planFollowup,
   planLifecycle,
   planNoOffer,
+  drainShouldContinue,
+  drainShouldHandOff,
   runTransactionalPass,
-  shouldContinueDrain,
   bulkChainIsActive,
   type AudienceMode,
   type BookingNotice,
@@ -1230,17 +1231,25 @@ async function continueDrain(): Promise<void> {
 }
 
 async function sendSliceAndContinue(): Promise<{ sent: number; skipped: number; failed: number }> {
+  const started = Date.now();
+  const totals = { sent: 0, skipped: 0, failed: 0 };
   try {
-    const result = await runTransactionalPass(createIo(createServiceClient()), new Date());
-    if (shouldContinueDrain(result)) await continueDrain();
-    return { sent: result.sent, skipped: result.skipped, failed: result.failed };
+    let result = { sent: 0, skipped: 0, failed: 0, remaining: false };
+    do {
+      result = await runTransactionalPass(createIo(createServiceClient()), new Date());
+      totals.sent += result.sent;
+      totals.skipped += result.skipped;
+      totals.failed += result.failed;
+    } while (drainShouldContinue(result, Date.now() - started));
+    if (drainShouldHandOff(result, Date.now() - started)) await continueDrain();
+    return totals;
   } catch {
     drainLog("pass_failed");
-    return { sent: 0, skipped: 0, failed: 0 };
+    return totals;
   }
 }
 
-/** Saves the driver outbox, then sends one paced slice after the response. The next slice is another request. */
+/** Saves the driver outbox, then keeps sending until this request's deadline. The next request starts only then. */
 export async function beginSmsDrain(options?: { force?: boolean }): Promise<void> {
   const supabase = createServiceClient();
   // A continuation already has the outbox. Reloading every eligible driver on each slice
@@ -1310,7 +1319,7 @@ export function scheduleMessageTexts(): void {
   }
 }
 
-/** Five-minute fallback. It does not start a second chain while one is already submitting. */
+/** One-minute fallback. It does not start a second chain while one is already submitting. */
 export async function runScheduledSmsDrain(): Promise<{ sent: number; skipped: number; failed: number }> {
   const supabase = createServiceClient();
   await dispatchDirectTexts();

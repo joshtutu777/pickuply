@@ -6,7 +6,7 @@
     },
     {
       "path": "/api/cron/sms",
-      "schedule": "*/5 * * * *"
+      "schedule": "* * * * *"
     },
     {
       "path": "/api/cron/notifications",

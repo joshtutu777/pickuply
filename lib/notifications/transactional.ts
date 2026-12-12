@@ -582,6 +582,19 @@ export function shouldContinueDrain(result: PassResult): boolean {
   return result.remaining && result.sent + result.skipped + result.failed > 0;
 }
 
+/** One request keeps the carrier pace until this deadline, then hands the rest to a new request. */
+export const drainDeadlineMs = 45_000;
+
+/** Stay in this request while the queue remains and the deadline has not been reached. */
+export function drainShouldContinue(result: PassResult, elapsedMs: number): boolean {
+  return shouldContinueDrain(result) && elapsedMs < drainDeadlineMs;
+}
+
+/** A self-call is rejected with HTTP 508 after a short chain, so the handoff happens only at the deadline. */
+export function drainShouldHandOff(result: PassResult, elapsedMs: number): boolean {
+  return shouldContinueDrain(result) && elapsedMs >= drainDeadlineMs;
+}
+
 export function bulkChainIsActive(lastSentAt: number | null, now: number): boolean {
   return lastSentAt != null && now - lastSentAt >= 0 && now - lastSentAt < chainActiveWindowMs;
 }

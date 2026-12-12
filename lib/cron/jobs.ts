@@ -44,7 +44,7 @@ export const cronJobs = [
   {
     name: "sms",
     label: "Admin texts",
-    schedule: "Every 5 minutes",
+    schedule: "Every minute",
     route: "/api/cron/sms",
   },
   {

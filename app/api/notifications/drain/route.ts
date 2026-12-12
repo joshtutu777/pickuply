@@ -4,7 +4,7 @@ import { beginSmsDrain } from "@/lib/notifications/transactional-send";
 
 export const maxDuration = 60;
 
-/** Continues a driver-text queue immediately. The five-minute schedule is only the fallback. */
+/** Continues a driver-text queue immediately. The one-minute schedule is only the fallback. */
 export async function POST(request: Request) {
   await connection();
   const secret = process.env.CRON_SECRET;

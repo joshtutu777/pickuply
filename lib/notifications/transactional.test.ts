@@ -9,6 +9,9 @@ import {
   bulkChainIsActive,
   bulkGapMs,
   bulkSubmissionMs,
+  drainDeadlineMs,
+  drainShouldContinue,
+  drainShouldHandOff,
   shouldContinueDrain,
   followupWindow,
   isBulkTransactional,
@@ -381,6 +384,10 @@ test("one slice submits a few new-job texts and leaves the rest queued", async (
   assert.equal(checks, 4);
   assert.equal(sent.at(-1), "+15555550199");
   assert.equal(shouldContinueDrain(result), true);
+  assert.equal(drainShouldContinue(result, drainDeadlineMs - 1), true);
+  assert.equal(drainShouldHandOff(result, drainDeadlineMs - 1), false);
+  assert.equal(drainShouldContinue(result, drainDeadlineMs), false);
+  assert.equal(drainShouldHandOff(result, drainDeadlineMs), true);
   assert.equal(shouldContinueDrain({ sent: 0, skipped: 0, failed: 0, remaining: true }), false);
   assert.equal(shouldContinueDrain({ sent: 0, skipped: 0, failed: 1, remaining: true }), true);
   assert.equal(bulkChainIsActive(start, start + 14_000), true);
