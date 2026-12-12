@@ -1,5 +1,9 @@
 # Pickuply progress
 
+## Support cases open from the queue (2026-12-12)
+
+The public support cards listed the requests that need a response, but the cards were not links, so a click did nothing. Each card now opens that case. The case page shows the conversation, the customer account, the job reference, and a link to a linked booking. A reply still emails a guest or alerts a signed-in customer, and the page shows whether the email or text was delivered. Resolving a case, or replying so it no longer needs an admin, removes it from the pending count on the next load. Existing cases were not deleted or resolved by this change.
+
 ## Driver text pace (2026-12-12)
 
 A new Atlanta request was texting drivers about one every twenty seconds because each short send rechecked every driver still waiting and reloaded the eligible list. The follow-up request then stopped with HTTP 508, so the rest waited for the five-minute job. Customer confirmations were already being delivered. One request now keeps sending until its time limit, a continuation no longer reloads drivers who are already queued, and the fallback job runs every minute. The carrier pace is unchanged. Opt-outs and unreachable numbers are unchanged. Production is commit `cef3f5466af478c6222ccf58c567b75f52dec2a0`, deployment `dpl_QQQdohvpWRtimfr3hc9rjuegUjnj`.

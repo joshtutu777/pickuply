@@ -22,6 +22,42 @@ export function supportStatusLabel(status: string): string {
   return "Open";
 }
 
+export function supportCasePath(id: string): string {
+  return `/admin/support/${id}`;
+}
+
+type ThreadMessage = { id: string; kind: string; body: string; created_at: string };
+
+/** The stored messages are the conversation. The opening request is shown when none were saved. */
+export function supportThread(opening: ThreadMessage, messages: ThreadMessage[] | null): ThreadMessage[] {
+  if (messages && messages.length > 0) return messages;
+  return [opening];
+}
+
+export function supportTextDeliveryLabel(status: string | null): string | null {
+  if (status === "delivered") return "Text delivered";
+  if (status === "accepted") return "Text accepted by the carrier";
+  if (status === "queued") return "Text waiting to send";
+  if (status === "failed" || status === "undelivered") return "Text was not delivered";
+  if (status === "skipped") return "Text was not sent";
+  return null;
+}
+
+export function supportEmailDeliveryLabel(action: string | null): string | null {
+  if (action === "support_email_sent") return "Email sent";
+  if (action === "support_email_not_sent") return "Email was not sent";
+  return null;
+}
+
+/** Admin reply texts use the message id as the last part of the dedupe key. */
+export function supportTextStatusForMessage(
+  messageId: string,
+  rows: { dedupeKey: string; status: string }[],
+): string | null {
+  const match = rows.find((row) => row.dedupeKey.endsWith(`:${messageId}`));
+  return supportTextDeliveryLabel(match?.status ?? null);
+}
+
 export function parseSupportRequest(input: {
   firstName: string;
   lastName: string;

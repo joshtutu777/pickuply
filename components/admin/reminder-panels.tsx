@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { setOfferReminderPause } from "@/app/admin/requests/reminder-actions";
 import { nextOfferReminder, offerReminderStages } from "@/lib/notifications/reminders";
+import { supportCasePath } from "@/lib/support/ticket";
 import { createClient } from "@/lib/supabase/server";
 
 type OfferRow = {
@@ -149,10 +151,10 @@ export async function SupportAttentionPanel() {
     request_id: row.ticket_id,
     case_number: row.reference,
   }));
-  return <AttentionList title="Public requests" rows={rows} />;
+  return <AttentionList title="Public requests" rows={rows} href={supportCasePath} />;
 }
 
-function AttentionList({ title, rows }: { title: string; rows: HelpRow[] }) {
+function AttentionList({ title, rows, href }: { title: string; rows: HelpRow[]; href: (id: string) => string }) {
   const waiting = rows.filter((row) => row.needs_admin);
   return (
     <section className="mt-6">
@@ -160,10 +162,13 @@ function AttentionList({ title, rows }: { title: string; rows: HelpRow[] }) {
       {rows.length === 0 ? <p className="mt-4 text-base text-muted">No support cases.</p> : null}
       <ul className="mt-4 grid gap-3">
         {rows.map((row) => (
-          <li key={row.request_id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-            <p className="font-semibold text-ink">#{row.case_number} · {row.requester_name ?? "Customer"} · {row.status}</p>
-            <p className="mt-1 text-sm text-muted">Latest reply {when(row.latest_reply_at)} · Waiting {row.waiting_minutes} min · Admin replied {when(row.last_admin_at)}</p>
-            <p className="mt-1 text-sm text-muted">Text {row.sms_status ?? "Not sent"}{row.escalation ? ` · Escalation ${row.escalation}` : ""}{row.needs_admin ? " · Needs an admin" : ""}</p>
+          <li key={row.request_id}>
+            <Link href={href(row.request_id)} className="block rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
+              <p className="font-semibold text-ink">#{row.case_number} · {row.requester_name ?? "Customer"} · {row.status}</p>
+              <p className="mt-1 text-sm text-muted">Latest reply {when(row.latest_reply_at)} · Waiting {row.waiting_minutes} min · Admin replied {when(row.last_admin_at)}</p>
+              <p className="mt-1 text-sm text-muted">Text {row.sms_status ?? "Not sent"}{row.escalation ? ` · Escalation ${row.escalation}` : ""}{row.needs_admin ? " · Needs an admin" : ""}</p>
+              <p className="mt-2 text-sm font-semibold text-brand">Open case</p>
+            </Link>
           </li>
         ))}
       </ul>
@@ -176,5 +181,5 @@ export async function HelpAttentionPanel() {
   const queue = await supabase.rpc("admin_help_attention");
   if (queue.error) return null;
   const rows = (queue.data ?? []) as HelpRow[];
-  return <AttentionList title="Help cases" rows={rows} />;
+  return <AttentionList title="Help cases" rows={rows} href={(id) => `/admin/help/${id}`} />;
 }
