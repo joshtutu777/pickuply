@@ -22,6 +22,7 @@ import {
   planScheduledAck,
   planSupportCase,
   planUnreadReminder,
+  type LowerOffer,
   type SupportParty,
 } from "@/lib/notifications/reminders";
 import {
@@ -217,7 +218,7 @@ async function loadReminderPlans(supabase: ServiceClient, settings: Transactiona
     const firstOffer = new Map<string, string>();
     const counts = new Map<string, number>();
     const lowest = new Map<string, number>();
-    const priced = new Map<string, { id: string; createdAt: string; totalCents: number }[]>();
+    const priced = new Map<string, LowerOffer[]>();
     for (const offer of offers.data ?? []) {
       const expired = Boolean(offer.expires_at && String(offer.expires_at) <= now.toISOString());
       const available = offer.status === "active" && !expired && !offer.unavailable_at && offer.needs_reconfirmation !== true;
