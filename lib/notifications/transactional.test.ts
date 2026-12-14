@@ -147,9 +147,9 @@ test("the customer gets one selection text that includes the payment step", () =
   const selected = planLifecycle(notice({ kind: "driver_confirmed" }), settings)[0];
   const payment = planLifecycle(notice({ kind: "payment_needed" }), settings)[0];
   const delivered = planLifecycle(notice({ kind: "delivered" }), settings)[0];
-  assert.match(selected?.body ?? "", /Authorize payment/);
-  assert.match(selected?.body ?? "", /https:\/\/pickuplyapp\.com\/account$/);
-  assert.equal(selected?.body.includes("/jobs/"), false);
+  assert.match(selected?.body ?? "", /not held until checkout finishes/);
+  assert.match(selected?.body ?? "", /https:\/\/pickuplyapp\.com\/jobs\/job-1/);
+  assert.match(selected?.body ?? "", /\$40/);
   assert.equal(payment?.status, "skipped");
   assert.equal(payment?.reason, "combined_with_driver_selected");
   assert.equal(delivered?.reason, "combined_with_completion");
@@ -200,6 +200,19 @@ test("ASAP reminders wait 10 and 20 minutes and do not fire after acknowledgment
   assert.equal(planNoOffer(quiet, settings, new Date("2026-11-26T18:14:00.000Z")), null);
   assert.equal(planNoOffer(quiet, settings, new Date("2026-11-26T18:16:00.000Z"))?.kind, "admin_no_offer");
   assert.equal(planNoOffer(job({ status: "open", offerCount: 1, createdAt: "2026-11-26T18:00:00.000Z" }), settings, now), null);
+  const scheduled = job({
+    status: "open",
+    urgency: "today",
+    offerCount: 0,
+    createdAt: "2026-11-26T18:00:00.000Z",
+    alertsEnabledAt: "2026-11-26T12:00:00.000Z",
+  });
+  assert.equal(planNoOffer(scheduled, settings, new Date("2026-11-26T19:00:00.000Z")), null);
+  assert.equal(planNoOffer(scheduled, settings, new Date("2026-11-26T20:00:00.000Z"))?.kind, "admin_no_offer");
+  assert.equal(
+    planNoOffer({ ...scheduled, alertsEnabledAt: "2026-11-26T19:00:00.000Z" }, settings, new Date("2026-11-26T21:00:00.000Z")),
+    null,
+  );
 });
 
 test("admin alerts do not use the pilot list, and a manual follow-up does", () => {

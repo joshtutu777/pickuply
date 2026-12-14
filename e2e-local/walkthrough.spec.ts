@@ -192,8 +192,8 @@ test("three people walk a pickup from signup through delivery", async ({ browser
       await customer.reload();
       await expect(customer.getByText(/New driver/)).toBeVisible();
       await expect(customer.getByText(/Total/)).toBeVisible();
-      await expect(customer.getByRole("button", { name: "Choose Walk" })).toBeVisible();
-      const choose = customer.getByRole("button", { name: "Choose Walk" });
+      await expect(customer.getByRole("button", { name: "Select & continue to payment" })).toBeVisible();
+      const choose = customer.getByRole("button", { name: "Select & continue to payment" });
       await choose.click();
       const chooseStarted = Date.now();
       let retriedChoose = false;
@@ -208,11 +208,9 @@ test("three people walk a pickup from signup through delivery", async ({ browser
         }
         return false;
       }, { timeout: 60_000, intervals: [1_000, 2_000, 2_000] }).toBe(true);
-      await customer.reload();
-      await expect(customer.getByRole("heading", { name: "Confirm Your Booking" })).toBeVisible({ timeout: 45_000 });
-      await expect(customer.getByText("You won't be charged until your item is delivered")).toBeVisible();
-      await customer.getByRole("button", { name: "Confirm booking" }).click();
-      await customer.waitForURL(/checkout\.stripe\.com/, { timeout: 60_000 });
+      if (!/checkout\.stripe\.com/.test(customer.url())) {
+        await customer.waitForURL(/checkout\.stripe\.com/, { timeout: 60_000 });
+      }
       const sessionId = new URL(customer.url()).pathname.split("/").find((part) => part.startsWith("cs_"));
       if (!sessionId) throw new Error("The Checkout page did not include a session id.");
       await confirmCheckout(sessionId);

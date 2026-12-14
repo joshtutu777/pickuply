@@ -173,7 +173,7 @@ test("quote is accepted, published, and claimed by one eligible driver", async (
   await customer.goto(`/jobs/${quoteJobId}`);
   await expect(customer.getByRole("heading", { name: "Driver assigned" })).toBeVisible();
   await expect(
-    customer.getByText("Confirm booking — your card is held, not charged, until your item is delivered."),
+    customer.getByText("Pay to hold this booking. Your card is not held until payment is confirmed."),
   ).toBeVisible();
 });
 

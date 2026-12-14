@@ -47,11 +47,14 @@ async function AdminFrame({ children }: { children: React.ReactNode }) {
     supabase.rpc("admin_phone_protection_ready"),
     supabase.rpc("admin_active_admin_count"),
   ]);
+  const { data: textRows } = await supabase.from("sms_threads").select("unread_count").gt("unread_count", 0);
+  const textUnread = (textRows ?? []).reduce((sum, row) => sum + Number(row.unread_count ?? 0), 0);
   const badges = {
     overview: needs.length,
     requests: needs.filter((item) => item.kind === "request" || item.kind === "quote").length,
     drivers: needs.filter((item) => item.kind === "driver").length,
     messages: messageUnread,
+    texts: textUnread,
     alerts: alertUnread ?? 0,
     feedback: feedbackNew ?? 0,
     support: 0,

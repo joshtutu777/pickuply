@@ -51,14 +51,14 @@ export function PaymentProtection({ place }: { place: "home" | "checkout" }) {
                 : "mt-1 text-base leading-snug font-medium text-ink"
             }
           >
-            Your card is only held, not charged. You pay after your items are delivered.
+            Your card is authorized when checkout finishes, and charged after delivery.
           </p>
           <p className={home ? "mt-1.5 text-[15px] leading-relaxed text-[#46544C] sm:text-base" : "mt-1 text-sm leading-relaxed text-muted"}>
             Secure payments powered by Stripe.
           </p>
           {home ? null : (
             <p className="mt-1 text-sm leading-relaxed text-muted">
-              Your card is securely authorized when you confirm your booking. Your pickup charge is collected after delivery, either when you confirm completion or automatically after 24 hours.
+              Nothing is held until Stripe confirms the card. The pickup charge is collected after delivery, either when you confirm completion or automatically after 24 hours.
             </p>
           )}
         </div>

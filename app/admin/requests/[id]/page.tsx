@@ -14,6 +14,8 @@ import { AdminOverride } from "@/components/admin/admin-override";
 import { BookingOperations } from "@/components/admin/booking-operations";
 import { RemoveFromMarketplace } from "@/components/admin/remove-from-marketplace";
 import { RequestOffers } from "@/components/admin/request-offers";
+import { BookingFunnel } from "@/components/admin/booking-funnel";
+import type { FunnelSnapshot } from "@/lib/jobs/booking-funnel";
 import { marketplaceRemovalMessage } from "@/lib/admin/marketplace-removal";
 import { DeliveryProof } from "@/components/admin/delivery-proof";
 import { AreaMap } from "@/components/maps/area-map";
@@ -118,6 +120,7 @@ async function RequestDetail({
       displayFullName({ firstName: row.first_name, lastName: row.last_name, fullName: row.full_name }) || "Driver",
     ]),
   );
+  const funnel = await supabase.rpc("admin_booking_funnel", { target_job: id });
   const offerTally = visibleOfferTally(
     job.status,
     tallyOffers(
@@ -152,6 +155,11 @@ async function RequestDetail({
       <p className="mt-2 text-base text-muted">
         {statusLabel(job.status)} · {job.pricing_method}
       </p>
+      {funnel.error ? (
+        <p className="mt-4 text-base text-muted">Booking steps appear after the database update is applied.</p>
+      ) : (
+        <BookingFunnel snapshot={(funnel.data ?? null) as FunnelSnapshot | null} />
+      )}
       {job.status === "open" ? (
         <form action={textEligibleDrivers} className="mt-4 space-y-3">
           <input type="hidden" name="jobId" value={job.id} />

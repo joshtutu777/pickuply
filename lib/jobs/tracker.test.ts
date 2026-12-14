@@ -154,7 +154,7 @@ test("customer tracking uses four milestones", () => {
   });
   assert.equal(awaiting.milestones.find((step) => step.id === "driver")?.state, "current");
   assert.equal(awaiting.milestones.find((step) => step.id === "pickup")?.state, "upcoming");
-  assert.match(awaiting.next, /card is held, not charged/);
+  assert.match(awaiting.next, /not held until payment is confirmed/);
 
   const failed = customerProgress({
     status: "assigned",

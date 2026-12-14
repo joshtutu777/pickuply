@@ -44,6 +44,11 @@ export type BookingNotice = {
   city: string | null;
   urgency: string;
   priceCents: number | null;
+  /** Lowest customer total currently available, including the card-processing fee. */
+  lowestCents?: number | null;
+  offerCount?: number;
+  /** When the customer must finish payment. */
+  dueAt?: string | null;
   earningsCents: number | null;
   /** Payout texts use this sentence. It does not include a bank account number. */
   text?: string | null;
@@ -63,6 +68,8 @@ export type TimerJob = {
   authorizedAt: string | null;
   acknowledged: boolean;
   offerCount: number;
+  /** Non-ASAP no-offer alerts start only for requests created after this time. */
+  alertsEnabledAt?: string | null;
   driverId: string | null;
   driver: {
     isTest: boolean;
@@ -304,29 +311,52 @@ function payoutText(notice: BookingNotice, site: string): string {
   return `${sentence} ${link(site, "/driver/earnings")}`;
 }
 
+function requestHref(site: string, jobId: string | null): string {
+  return link(site, jobId ? `/jobs/${jobId}` : "/account");
+}
+
+function offerPriceLine(notice: BookingNotice): string {
+  const count = notice.offerCount ?? 0;
+  const price = notice.lowestCents != null && notice.lowestCents > 0 ? formatCents(notice.lowestCents) : null;
+  if (price && count > 1) return ` The lowest total is ${price} from ${count} drivers.`;
+  if (price) return ` The total is ${price}.`;
+  if (count > 1) return ` ${count} drivers have offered.`;
+  return "";
+}
+
 function customerBody(notice: BookingNotice, site: string): { kind: string; body: string; reason: string | null } | null {
   const where = place(notice.city);
   const service = serviceLabel(notice.service);
-  const href = link(site, "/account");
+  const href = requestHref(site, notice.jobId);
+  const help = "Reply to this text if you want help.";
   if (notice.kind === "request_received") {
     return { kind: "request_received", body: `Pickuply received your ${service} request in ${where}. We will text you when a driver offers. ${href}`, reason: null };
   }
   if (notice.kind === "offer") {
-    return { kind: "offer", body: `A driver offered on your ${service} request in ${where}. Review it: ${href}`, reason: null };
+    return {
+      kind: "offer",
+      body: `A driver offered on your ${service} request in ${where}.${offerPriceLine(notice)} Choose a driver and continue to payment: ${href} ${help}`,
+      reason: null,
+    };
   }
   if (notice.kind === "driver_confirmed") {
+    const total = notice.priceCents != null && notice.priceCents > 0 ? ` The total is ${formatCents(notice.priceCents)}.` : "";
+    const dueAt = notice.dueAt ? new Date(notice.dueAt) : null;
+    const due = dueAt && !Number.isNaN(dueAt.getTime())
+      ? ` Pay by ${new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" }).format(dueAt)} to hold this driver.`
+      : "";
     return {
       kind: "driver_selected",
-      body: `You chose a driver for your ${service} request in ${where}. Authorize payment to hold the booking: ${href}`,
+      body: `You chose a driver for your ${service} request in ${where}.${total}${due} Your card is not held until checkout finishes: ${href} ${help}`,
       reason: null,
     };
   }
   if (notice.kind === "payment_needed") return { kind: "payment_needed", body: "", reason: "combined_with_driver_selected" };
   if (notice.kind === "payment_confirmed") {
-    return { kind: "payment_authorized", body: `Payment is authorized for your ${service} request in ${where}. Your driver can start. ${href}`, reason: null };
+    return { kind: "payment_authorized", body: `Payment is authorized for your ${service} request in ${where}. Your card is held and your driver can start. ${href}`, reason: null };
   }
   if (notice.kind === "payment_failed") {
-    return { kind: "payment_failed", body: `Payment was not approved for your ${service} request in ${where}. Try another card: ${href}`, reason: null };
+    return { kind: "payment_failed", body: `Payment was not approved for your ${service} request in ${where}. Nothing was held. Try another card: ${href} ${help}`, reason: null };
   }
   if (notice.kind === "en_route") return { kind: "en_route", body: `Your driver is on the way for the ${service} in ${where}. ${href}`, reason: null };
   if (notice.kind === "arrived") return { kind: "arrived", body: `Your driver arrived for the pickup in ${where}. ${href}`, reason: null };
@@ -336,7 +366,7 @@ function customerBody(notice: BookingNotice, site: string): { kind: string; body
     return { kind: "completed", body: `Your ${service} request in ${where} is complete. Your receipt is ready: ${link(site, `/jobs/${notice.jobId}`)}`, reason: null };
   }
   if (notice.kind === "cancelled") {
-    return { kind: "cancelled", body: `Your ${service} request in ${where} was cancelled. ${href}`, reason: null };
+    return { kind: "cancelled", body: `Your ${service} request in ${where} was cancelled. ${href} ${help}`, reason: null };
   }
   return null;
 }
@@ -484,15 +514,21 @@ function minutesAfter(iso: string | null, minutes: number, now: Date): boolean {
 }
 
 export function planNoOffer(job: TimerJob, settings: TransactionalSettings, now: Date): PlannedSms | null {
-  if (job.isTest || job.urgency !== "asap" || job.status !== "open" || job.offerCount > 0) return null;
-  if (!minutesAfter(job.createdAt, 15, now)) return null;
+  if (job.isTest || job.status !== "open" || job.offerCount > 0) return null;
+  if (job.urgency !== "asap") {
+    if (!job.alertsEnabledAt) return null;
+    if (new Date(job.createdAt).getTime() < new Date(job.alertsEnabledAt).getTime()) return null;
+  }
+  const wait = job.urgency === "asap" ? 15 : 120;
+  if (!minutesAfter(job.createdAt, wait, now)) return null;
+  const when = job.urgency === "asap" ? "15 minutes" : "2 hours";
   return adminGate(settings, false, {
     dedupeKey: `admin:no-offer:${job.id}`,
     sourceId: null,
     profileId: null,
     jobId: job.id,
     kind: "admin_no_offer",
-    body: `ASAP ${serviceLabel(job.service)} in ${place(job.city)} has no offer after 15 minutes.${money(job.priceCents)} ${link(settings.site, `/admin/requests/${job.id}`)}`,
+    body: `${job.urgency === "asap" ? "ASAP " : ""}${serviceLabel(job.service)} in ${place(job.city)} has no offer after ${when}.${money(job.priceCents)} ${link(settings.site, `/admin/requests/${job.id}`)}`,
   });
 }
 

@@ -167,6 +167,9 @@ export const reviewedPayoutReturnsMigration = "supabase/migrations/0166_payout_r
 export const reviewedReturnedFundsMigration = "supabase/migrations/0167_confirm_returned_funds.sql";
 export const reviewedPayoutPilotMigration = "supabase/migrations/0168_payout_pilot_restriction.sql";
 export const reviewedPayoutRolloutMigration = "supabase/migrations/0169_payout_rollout.sql";
+export const reviewedBookingConversionMigration = "supabase/migrations/0170_booking_conversion.sql";
+export const reviewedReleaseClearsPriceMigration = "supabase/migrations/0171_release_clears_price.sql";
+export const reviewedPaymentReminderClaimMigration = "supabase/migrations/0172_payment_reminder_claim.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -201,7 +204,10 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedPayoutReturnsMigration &&
       path !== reviewedReturnedFundsMigration &&
       path !== reviewedPayoutPilotMigration &&
-      path !== reviewedPayoutRolloutMigration,
+      path !== reviewedPayoutRolloutMigration &&
+      path !== reviewedBookingConversionMigration &&
+      path !== reviewedReleaseClearsPriceMigration &&
+      path !== reviewedPaymentReminderClaimMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -272,6 +278,15 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   if (added.includes(reviewedPayoutRolloutMigration) && options.payoutRolloutApplied !== true) {
     failures.push(`new migration files block the release: ${reviewedPayoutRolloutMigration}`);
+  }
+  if (added.includes(reviewedBookingConversionMigration) && options.bookingConversionApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedBookingConversionMigration}`);
+  }
+  if (added.includes(reviewedReleaseClearsPriceMigration) && options.bookingConversionApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedReleaseClearsPriceMigration}`);
+  }
+  if (added.includes(reviewedPaymentReminderClaimMigration) && options.bookingConversionApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedPaymentReminderClaimMigration}`);
   }
   return failures;
 }
@@ -422,6 +437,10 @@ export function readPayoutWaitRemoved(env) {
 
 export function readMessageControlsApplied(env) {
   return readReadyFunction(env, "message_controls_ready");
+}
+
+export function readBookingConversionApplied(env) {
+  return readReadyFunction(env, "booking_conversion_ready");
 }
 
 export function stageOneReleaseApplied(probe) {
@@ -679,6 +698,7 @@ export function evaluateRelease(input) {
           returnedFundsApplied: input.returnedFundsApplied === true,
           payoutPilotApplied: input.payoutPilotApplied === true,
           payoutRolloutApplied: input.payoutRolloutApplied === true,
+          bookingConversionApplied: input.bookingConversionApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -1037,6 +1057,7 @@ async function main() {
   const payoutWaitRemoved = await readPayoutWaitRemoved(env);
   const messageControlsApplied = await readMessageControlsApplied(env);
   const stageOne = await readStageOneApplied(env);
+  const bookingConversionApplied = await readBookingConversionApplied(env);
   const result = combineRelease(evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -1069,6 +1090,7 @@ async function main() {
     returnedFundsApplied: stageOne.returnedFundsApplied,
     payoutPilotApplied: stageOne.payoutPilotApplied,
     payoutRolloutApplied: stageOne.payoutRolloutApplied,
+    bookingConversionApplied,
     record,
     approved,
     previousApproved,

@@ -4,6 +4,8 @@ import type { BookingNotice, TimerJob, TransactionalSettings } from "./transacti
 import {
   nextOfferReminder,
   planDeliveryReminders,
+  lowerOfferChoice,
+  planLowerOffer,
   planOfferReminders,
   planPickupReminders,
   planScheduledAck,
@@ -56,6 +58,7 @@ function offerJob(overrides: Partial<OfferReminderJob> = {}): OfferReminderJob {
     paused: false,
     windowPassed: false,
     activeOfferCount: 2,
+    lowestCents: 6825,
     firstOfferAt: "2026-11-26T17:00:00.000Z",
     enabledAt: "2026-11-26T12:00:00.000Z",
     sentStages: [],
@@ -80,8 +83,9 @@ test("the first reminder waits 30 minutes and later offers do not restart it", (
   assert.equal(planOfferReminders(offerJob(), settings, new Date("2026-11-26T17:29:00.000Z")).length, 0);
   const due = planOfferReminders(offerJob({ activeOfferCount: 4 }), settings, afternoon);
   assert.equal(due.length, 1);
-  assert.match(due[0].body, /You have driver offers waiting/);
-  assert.match(due[0].body, /https:\/\/pickuplyapp\.com\/account$/);
+  assert.match(due[0].body, /continue to payment/);
+  assert.match(due[0].body, /https:\/\/pickuplyapp\.com\/jobs\/job-1/);
+  assert.match(due[0].body, /\$68\.25/);
   assert.equal(due[0].dedupeKey, "offer-reminder:job-1:30m");
 });
 
@@ -89,7 +93,7 @@ test("quiet hours defer every due reminder and morning sends only the latest", (
   assert.equal(planOfferReminders(offerJob(), settings, quietNight).length, 0);
   const morningPlans = planOfferReminders(offerJob(), settings, morning);
   assert.equal(morningPlans.filter((plan) => plan.status === "queued").length, 1);
-  assert.match(morningPlans.find((plan) => plan.status === "queued")?.body ?? "", /Still need your delivery/);
+  assert.match(morningPlans.find((plan) => plan.status === "queued")?.body ?? "", /still open/);
   assert.deepEqual(
     morningPlans.filter((plan) => plan.status === "skipped").map((plan) => plan.dedupeKey),
     ["offer-reminder:job-1:30m", "offer-reminder:job-1:2h"],
@@ -97,6 +101,62 @@ test("quiet hours defer every due reminder and morning sends only the latest", (
   const next = nextOfferReminder("2026-11-26T17:00:00.000Z", [], quietNight);
   assert.equal(next?.id, "30m");
   assert.notEqual(next?.at, "2026-11-26T17:30:00.000Z");
+});
+
+test("a lower price texts once, waits two hours, and ignores offers from before the alert was turned on", () => {
+  const offers = [
+    { id: "old", createdAt: "2026-11-26T16:00:00.000Z", totalCents: 10000 },
+    { id: "drop", createdAt: "2026-11-26T18:00:00.000Z", totalCents: 8000 },
+  ];
+  const now = new Date("2026-11-26T18:05:00.000Z");
+  assert.equal(lowerOfferChoice({ offers, sentIds: [], lastSentAt: null, enabledAt: "2026-11-26T17:00:00.000Z", now })?.id, "drop");
+  assert.equal(lowerOfferChoice({ offers, sentIds: [], lastSentAt: null, enabledAt: "2026-11-26T19:00:00.000Z", now }), null);
+  assert.equal(
+    lowerOfferChoice({ offers, sentIds: [], lastSentAt: "2026-11-26T17:30:00.000Z", enabledAt: "2026-11-26T12:00:00.000Z", now }),
+    null,
+  );
+  const plans = planLowerOffer({
+    jobId: "job-1",
+    status: "open",
+    paused: false,
+    windowPassed: false,
+    enabledAt: "2026-11-26T17:00:00.000Z",
+    offers,
+    sentIds: [],
+    lastSentAt: null,
+    activeCount: 2,
+    customer: customer(),
+    settings,
+    now,
+  });
+  assert.match(plans[0]?.body ?? "", /lower price/);
+  assert.match(plans[0]?.body ?? "", /\$80/);
+  assert.match(plans[0]?.body ?? "", /\/jobs\/job-1/);
+  const blocked = lowerOfferChoice({
+    offers: [
+      { id: "gone", createdAt: "2026-11-26T16:30:00.000Z", totalCents: 4000, available: false },
+      { id: "open", createdAt: "2026-11-26T17:30:00.000Z", totalCents: 9000, available: true },
+      { id: "better", createdAt: "2026-11-26T18:00:00.000Z", totalCents: 7000, available: true },
+    ],
+    sentIds: [],
+    lastSentAt: null,
+    enabledAt: "2026-11-26T17:00:00.000Z",
+    now,
+  });
+  assert.equal(blocked?.id, "better");
+  assert.equal(
+    lowerOfferChoice({
+      offers: [
+        { id: "still", createdAt: "2026-11-26T17:30:00.000Z", totalCents: 5000, available: true },
+        { id: "higher", createdAt: "2026-11-26T18:00:00.000Z", totalCents: 7000, available: true },
+      ],
+      sentIds: [],
+      lastSentAt: null,
+      enabledAt: "2026-11-26T17:00:00.000Z",
+      now,
+    }),
+    null,
+  );
 });
 
 test("a sent stage is not repeated and a pause stops the schedule", () => {

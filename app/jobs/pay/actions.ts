@@ -2,7 +2,6 @@
 
 import { connection } from "next/server";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { checkoutExpiresAt } from "@/lib/payments/checkout-expiry";
 import { checkoutFailureRecord, standardCheckoutParams } from "@/lib/payments/checkout-session";
 import { requestOrigin } from "@/lib/payments/connect";
@@ -34,10 +33,14 @@ type PreparedCheckout = {
 
 function checkoutError(message: string | undefined): string {
   const text = message ?? "";
-  for (const known of knownErrors) {
-    if (text.includes(known)) return known;
-  }
-  return "The card checkout could not be started.";
+  if (text.includes("the payment window has closed")) return "The payment window has closed. Choose a driver again to start a new one.";
+  if (text.includes("this job is not waiting for payment") || text.includes("payment is not due")) return "This request is not waiting for payment.";
+  if (text.includes("the price breakdown does not add up")) return "The price could not be confirmed. Please try again.";
+  if (text.includes("sign in required")) return "Sign in to continue to payment.";
+  if (text.includes("only the customer can pay")) return "Only the customer can pay for this request.";
+  if (text.includes("payment is on hold")) return "Payment is already in progress. Wait a moment and try again.";
+  if ([...knownErrors].some((known) => text.includes(known))) return "The card checkout could not be started. You can try again.";
+  return "The card checkout could not be started. You can try again.";
 }
 
 function logCheckoutFailure(jobId: string, attempt: number | null, operation: "create_session" | "save_session" | "resume_session" | "expire_session" | "wait_for_session", error?: unknown) {
@@ -65,26 +68,49 @@ function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function isRedirect(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "digest" in error && String((error as { digest?: unknown }).digest).startsWith("NEXT_REDIRECT");
+type CheckoutResult =
+  | { ok: true; url: string; attempt: number; totalCents: number; service: string; live: boolean }
+  | { ok: false; message: string };
+
+function failed(message: string): CheckoutResult {
+  return { ok: false, message };
 }
 
-export async function startCheckout(formData: FormData) {
+async function noteStep(jobId: string, event: string, detail: { reason?: string; attempt?: number } = {}) {
+  try {
+    const supabase = await createClient();
+    await supabase.rpc("record_booking_event", { target_job: jobId, event_name: event, detail });
+  } catch {
+    return;
+  }
+}
+
+export async function recordPaymentView(jobId: string) {
+  await connection();
+  if (!/^[0-9a-f-]{36}$/i.test(jobId)) return;
+  await noteStep(jobId, "payment_screen_viewed");
+}
+
+export async function startCheckout(formData: FormData): Promise<CheckoutResult> {
   await connection();
   const jobId = String(formData.get("jobId") ?? "");
   const origin = requestOrigin(await headers());
+  await noteStep(jobId, "checkout_clicked");
   if (
     newLiveChargeDecision({
       paymentsMode: paymentsMode(process.env.PAYMENTS_MODE),
       paidBookings: process.env.PAID_BOOKINGS_ENABLED,
     }) === "block"
   ) {
-    redirect(`/jobs/${jobId}?error=${encodeURIComponent(PAID_BOOKINGS_UNAVAILABLE)}`);
+    await noteStep(jobId, "checkout_failed", { reason: "payments_unavailable" });
+    return failed(PAID_BOOKINGS_UNAVAILABLE);
   }
   const supabase = await createClient();
   const prepared = await supabase.rpc("prepare_checkout", { target_job: jobId });
   if (prepared.error || !prepared.data) {
-    redirect(`/jobs/${jobId}?error=${encodeURIComponent(checkoutError(prepared.error?.message))}`);
+    const message = checkoutError(prepared.error?.message);
+    await noteStep(jobId, "checkout_failed", { reason: message });
+    return failed(message);
   }
 
   let row = prepared.data as PreparedCheckout;
@@ -112,7 +138,8 @@ export async function startCheckout(formData: FormData) {
     }
     if (!row.session_id) {
       logCheckoutFailure(jobId, row.attempt, "wait_for_session");
-      redirect(`/jobs/${jobId}?error=${encodeURIComponent("The card checkout could not be started.")}`);
+      await noteStep(jobId, "checkout_failed", { reason: "wait_for_session", attempt: row.attempt });
+      return failed("The card checkout could not be started. You can try again.");
     }
   }
 
@@ -130,27 +157,38 @@ export async function startCheckout(formData: FormData) {
         };
       }
       if (existing.status === "complete") {
-        redirect(`/jobs/${jobId}?paid=return`);
+        return {
+          ok: true,
+          url: `${origin}/jobs/${jobId}?paid=return`,
+          attempt: row.attempt,
+          totalCents: row.amount_cents,
+          service: typeof priced.data?.service === "string" ? priced.data.service : "",
+          live: existing.livemode,
+        };
       }
       if (existing.status !== "expired") {
         logCheckoutFailure(jobId, row.attempt, "resume_session");
-        redirect(`/jobs/${jobId}?error=${encodeURIComponent("The card checkout could not be started.")}`);
+        await noteStep(jobId, "checkout_failed", { reason: "resume_session", attempt: row.attempt });
+        return failed("The card checkout could not be started. You can try again.");
       }
       const advanced = await supabase.rpc("advance_expired_checkout", {
         target_job: jobId,
         stale_session: row.session_id,
       });
       if (advanced.error || !advanced.data) {
-        redirect(`/jobs/${jobId}?error=${encodeURIComponent(checkoutError(advanced.error?.message))}`);
+        const message = checkoutError(advanced.error?.message);
+        await noteStep(jobId, "checkout_failed", { reason: message, attempt: row.attempt });
+        return failed(message);
       }
       row = advanced.data as PreparedCheckout;
       if (row.in_flight || row.session_id) {
-        redirect(`/jobs/${jobId}?error=${encodeURIComponent("The card checkout could not be started.")}`);
+        await noteStep(jobId, "checkout_failed", { reason: "resume_session", attempt: row.attempt });
+        return failed("The card checkout could not be started. You can try again.");
       }
     } catch (error) {
-      if (isRedirect(error)) throw error;
       logCheckoutFailure(jobId, row.attempt, "resume_session", error);
-      redirect(`/jobs/${jobId}?error=${encodeURIComponent("The card checkout could not be started.")}`);
+      await noteStep(jobId, "checkout_failed", { reason: "resume_session", attempt: row.attempt });
+      return failed("The card checkout could not be started. You can try again.");
     }
   }
 
@@ -179,7 +217,8 @@ export async function startCheckout(formData: FormData) {
   } catch (error) {
     logCheckoutFailure(jobId, row.attempt, "create_session", error);
     await releaseClaim(jobId, row.attempt);
-    redirect(`/jobs/${jobId}?error=${encodeURIComponent("The card checkout could not be started.")}`);
+    await noteStep(jobId, "checkout_failed", { reason: "create_session", attempt: row.attempt });
+    return failed("The card checkout could not be started. You can try again.");
   }
 
   let saved = false;
@@ -208,8 +247,10 @@ export async function startCheckout(formData: FormData) {
       }
     }
     await releaseClaim(jobId, row.attempt);
-    redirect(`/jobs/${jobId}?error=${encodeURIComponent("The card checkout could not be started.")}`);
+    await noteStep(jobId, "checkout_failed", { reason: "save_session", attempt: row.attempt });
+    return failed("The card checkout could not be started. You can try again.");
   }
+  await noteStep(jobId, "checkout_session_created", { attempt: row.attempt });
   return {
     ok: true as const,
     url: sessionUrl,

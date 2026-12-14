@@ -69,7 +69,7 @@ test("local marketplace assignment does not charge or reveal the address", async
   await expect(fixedCard.getByText("Offer submitted successfully.")).toBeVisible();
 
   await customer.page.goto(`/jobs/${fixedId}`);
-  await customer.page.getByRole("button", { name: "Choose this driver" }).click();
+  await customer.page.getByRole("button", { name: "Select & continue to payment" }).click();
   await expect(customer.page.getByRole("heading", { name: "Driver assigned" })).toBeVisible();
 
   await driver.page.goto(`/driver/jobs/${fixedId}`);
@@ -123,7 +123,7 @@ test("local marketplace assignment does not charge or reveal the address", async
   await customer.page.goto(`/jobs/${fixedId}`);
   const progress = customer.page.getByRole("region", { name: "Job progress" });
   await expect(progress.getByLabel("Step 2 of 4: Driver Confirmed")).toBeVisible();
-  await expect(progress.getByText("Confirm booking — your card is held, not charged, until your item is delivered.")).toBeVisible();
+  await expect(progress.getByText("Pay to hold this booking. Your card is not held until payment is confirmed.")).toBeVisible();
   await progress.getByText("See full history").click();
   await expect(progress.getByRole("listitem").filter({ hasText: "Request received" })).toBeVisible();
 

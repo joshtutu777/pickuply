@@ -30,6 +30,7 @@ import {
   readCheckoutClaimApplied,
   readListingTextApplied,
   readPayoutWaitRemoved,
+  readBookingConversionApplied,
   readMessageControlsApplied,
   readStageOneApplied,
   stageOneReleaseApplied,
@@ -62,6 +63,9 @@ import {
   reviewedReturnedFundsMigration,
   reviewedPayoutPilotMigration,
   reviewedPayoutRolloutMigration,
+  reviewedBookingConversionMigration,
+  reviewedReleaseClearsPriceMigration,
+  reviewedPaymentReminderClaimMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -118,7 +122,10 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedPayoutReturnsMigration || options?.payoutReturnsApplied !== true)
     .filter((path) => path !== reviewedReturnedFundsMigration || options?.returnedFundsApplied !== true)
     .filter((path) => path !== reviewedPayoutPilotMigration || options?.payoutPilotApplied !== true)
-    .filter((path) => path !== reviewedPayoutRolloutMigration || options?.payoutRolloutApplied !== true);
+    .filter((path) => path !== reviewedPayoutRolloutMigration || options?.payoutRolloutApplied !== true)
+    .filter((path) => path !== reviewedBookingConversionMigration || options?.bookingConversionApplied !== true)
+    .filter((path) => path !== reviewedReleaseClearsPriceMigration || options?.bookingConversionApplied !== true)
+    .filter((path) => path !== reviewedPaymentReminderClaimMigration || options?.bookingConversionApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -945,8 +952,8 @@ test("the current production commit passes source and ancestry checks", { timeou
   const approved = loadApprovedRelease();
   const record = loadProductionRecord(policy);
   assert.ok(record, "production deployment could not be verified");
-  assert.equal(approved.sha, "cf008248e9a479cc8d2581423076cd13ce7e4a7c");
-  assert.equal(approved.deploymentId, "dpl_Ftx7AuFY6gtEJLnabyCakwk4Ghgf");
+  assert.equal(approved.sha, "b3c9196e91953d20384e5a93d03347a7b8f32a6e");
+  assert.equal(approved.deploymentId, "dpl_EpiR1yb6yy7rS97n6Bz3YrTVV9Jw");
   assert.equal(record.sha, approved.sha);
   assert.equal(record.deploymentId, approved.deploymentId);
   const commit = readCommit(root, record.sha);
@@ -979,6 +986,7 @@ test("the current production commit passes source and ancestry checks", { timeou
   const checkoutClaimApplied = await readCheckoutClaimApplied(env);
   const listingTextApplied = await readListingTextApplied(env);
   const payoutWaitRemoved = await readPayoutWaitRemoved(env);
+  const bookingConversionApplied = await readBookingConversionApplied(env);
   const messageControlsApplied = await readMessageControlsApplied(env);
   const stageOne = await readStageOneApplied(env);
   const gates = {
@@ -998,6 +1006,7 @@ test("the current production commit passes source and ancestry checks", { timeou
     checkoutClaimApplied,
     listingTextApplied,
     payoutWaitRemoved,
+    bookingConversionApplied,
     messageControlsApplied,
     ...stageOne,
   };

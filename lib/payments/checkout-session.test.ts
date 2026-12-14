@@ -122,7 +122,7 @@ test("a saved session is resumed, a fresh tap is shared, and a later tap starts 
   assert.match(claim, /release_checkout_claim/);
   assert.match(panel, /started\.current/);
   assert.match(panel, /disabled=\{starting\}/);
-  assert.match(panel, /Starting secure checkout\.\.\./);
+  assert.match(panel, /Opening secure checkout\.\.\./);
   assert.match(panel, /setStarting\(false\)/);
 });
 

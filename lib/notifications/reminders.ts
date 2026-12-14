@@ -1,4 +1,5 @@
 import { quietWindow } from "@/lib/communications/sms";
+import { formatCents } from "@/lib/money";
 import {
   awaitingConfirmation,
   confirmationAutoCompleteHours,
@@ -18,11 +19,14 @@ import {
 } from "@/lib/notifications/transactional";
 
 export const offerReminderStages = [
-  { id: "30m", minutes: 30, body: "Pickuply: You have driver offers waiting for your delivery request. Review and select a driver at " },
-  { id: "2h", minutes: 120, body: "Pickuply: Drivers have responded to your request. Review their offers and book your delivery at " },
-  { id: "12h", minutes: 720, body: "Pickuply: Still need your delivery? You have driver offers waiting. Review them at " },
-  { id: "24h", minutes: 1440, body: "Pickuply: Your delivery request still has active driver offers. If you need assistance, book at " },
+  { id: "30m", minutes: 30 },
+  { id: "2h", minutes: 120 },
+  { id: "12h", minutes: 720 },
+  { id: "24h", minutes: 1440 },
 ] as const;
+
+const lowerOfferCooldownMs = 2 * 60 * 60 * 1000;
+const lowerOfferLimit = 3;
 
 export type OfferReminderJob = {
   jobId: string;
@@ -30,6 +34,7 @@ export type OfferReminderJob = {
   paused: boolean;
   windowPassed: boolean;
   activeOfferCount: number;
+  lowestCents: number | null;
   firstOfferAt: string | null;
   enabledAt: string | null;
   sentStages: string[];
@@ -90,6 +95,57 @@ function accountLink(site: string, path: string): string {
   return `${site.replace(/\/$/, "")}${path}`;
 }
 
+function requestLink(site: string, jobId: string): string {
+  return accountLink(site, `/jobs/${jobId}`);
+}
+
+export function offerReminderText(stageId: string, input: { count: number; lowestCents: number | null; href: string }): string {
+  const count = input.count > 0 ? input.count : 1;
+  const drivers = count === 1 ? "1 driver offer" : `${count} driver offers`;
+  const price = input.lowestCents != null && input.lowestCents > 0 ? ` The lowest total is ${formatCents(input.lowestCents)}.` : "";
+  const help = "Reply to this text if you want help.";
+  if (stageId === "2h") {
+    return `Still deciding? ${drivers} are waiting.${price} Choosing one takes you to secure payment: ${input.href} ${help}`;
+  }
+  if (stageId === "12h") {
+    return `Your request is still open.${price} You can book whenever you're ready: ${input.href} ${help}`;
+  }
+  if (stageId === "24h") {
+    return `Last reminder for now. ${drivers} are still available.${price} ${input.href} ${help}`;
+  }
+  return `You have ${drivers} waiting.${price} Pick one and continue to payment: ${input.href} ${help}`;
+}
+
+export type LowerOffer = {
+  id: string;
+  createdAt: string;
+  totalCents: number;
+  /** Withdrawn, expired, and unavailable offers stay out of the price comparison. */
+  available?: boolean;
+};
+
+/** One text when a new available offer is cheaper than the offers the customer can still choose. */
+export function lowerOfferChoice(input: {
+  offers: LowerOffer[];
+  sentIds: string[];
+  lastSentAt: string | null;
+  enabledAt: string | null;
+  now: Date;
+}): LowerOffer | null {
+  if (!input.enabledAt || input.sentIds.length >= lowerOfferLimit) return null;
+  if (input.lastSentAt && input.now.getTime() - new Date(input.lastSentAt).getTime() < lowerOfferCooldownMs) return null;
+  const ordered = [...input.offers].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  let floor: number | null = null;
+  let choice: LowerOffer | null = null;
+  for (const offer of ordered) {
+    if (offer.available === false) continue;
+    const fresh = offer.createdAt >= input.enabledAt;
+    if (fresh && floor != null && offer.totalCents < floor && !input.sentIds.includes(offer.id)) choice = offer;
+    floor = floor == null ? offer.totalCents : Math.min(floor, offer.totalCents);
+  }
+  return choice;
+}
+
 function queued(plan: Omit<PlannedSms, "status" | "reason" | "phone"> & { phone: string | null }): PlannedSms {
   return { ...plan, phone: plan.phone, status: "queued", reason: null };
 }
@@ -119,8 +175,10 @@ export function planOfferReminders(job: OfferReminderJob, settings: Transactiona
   });
   if (due.length === 0) return [];
   if (!quietWindow(now).allowed) return [];
-  const href = accountLink(settings.site, "/account");
+  const href = requestLink(settings.site, job.jobId);
   const latest = due[due.length - 1];
+  const copyFor = (stageId: string) =>
+    offerReminderText(stageId, { count: job.activeOfferCount, lowestCents: job.lowestCents, href });
   const plans = due.slice(0, -1).map((stage) =>
     skipped(
       {
@@ -129,7 +187,7 @@ export function planOfferReminders(job: OfferReminderJob, settings: Transactiona
         profileId: job.customer.profileId,
         jobId: job.jobId,
         kind: "offer_reminder",
-        body: `${stage.body}${href}`,
+        body: copyFor(stage.id),
       },
       "consolidated",
     ),
@@ -141,10 +199,49 @@ export function planOfferReminders(job: OfferReminderJob, settings: Transactiona
     profileId: job.customer.profileId,
     jobId: job.jobId,
     kind: "offer_reminder",
-    body: `${latest.body}${href}`,
+    body: copyFor(latest.id),
   });
   if (!gated) return [];
   return [...plans, gated];
+}
+
+export function planLowerOffer(input: {
+  jobId: string;
+  status: string;
+  paused: boolean;
+  windowPassed: boolean;
+  enabledAt: string | null;
+  offers: LowerOffer[];
+  sentIds: string[];
+  lastSentAt: string | null;
+  activeCount: number;
+  customer: BookingNotice;
+  settings: TransactionalSettings;
+  now: Date;
+}): PlannedSms[] {
+  if (input.paused || input.status !== "open" || input.windowPassed) return [];
+  if (!quietWindow(input.now).allowed) return [];
+  const choice = lowerOfferChoice({
+    offers: input.offers,
+    sentIds: input.sentIds,
+    lastSentAt: input.lastSentAt,
+    enabledAt: input.enabledAt,
+    now: input.now,
+  });
+  if (!choice) return [];
+  const href = requestLink(input.settings.site, input.jobId);
+  const drivers = input.activeCount === 1 ? "1 driver" : `${input.activeCount} drivers`;
+  const body = `Good news — a lower price just came in. The lowest total is now ${formatCents(choice.totalCents)} from ${drivers}. ${href} Reply to this text if you want help.`;
+  const notice = { ...input.customer, kind: "offer_lower", role: "customer" as const, customerId: input.customer.profileId };
+  const gated = gateCustomer(notice, input.settings, {
+    dedupeKey: `offer-lower:${input.jobId}:${choice.id}`,
+    sourceId: null,
+    profileId: input.customer.profileId,
+    jobId: input.jobId,
+    kind: "offer_lower",
+    body,
+  });
+  return gated ? [gated] : [];
 }
 
 export function nextOfferReminder(firstOfferAt: string, sentStages: string[], now: Date): { id: string; at: string } | null {

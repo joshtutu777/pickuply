@@ -1500,7 +1500,7 @@ function ReviewStep({
         onChange={(value) => update("customerEmail", value)}
       />
       <p className="text-base leading-relaxed text-ink">
-        During this launch there is no cancellation, no-show, or rejected-item penalty. Your card is held when you confirm a booking and charged after delivery.{" "}
+        During this launch there is no cancellation, no-show, or rejected-item penalty. Your card is authorized when you finish payment, and charged after delivery.{" "}
         <Link href="/terms" className="font-semibold text-brand underline">
           Terms, fees, and prohibited items
         </Link>

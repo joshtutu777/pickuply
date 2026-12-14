@@ -26,7 +26,7 @@ test("an accepted quote uses the existing driver availability wording", () => {
   );
   assert.equal(
     quoteRequestCopy({ ...quote, status: "assigned", paymentStatus: "awaiting_payment" }),
-    "Confirm booking — your card is held, not charged, until your item is delivered.",
+    "Pay to hold this booking. Your card is not held until payment is confirmed.",
   );
   assert.equal(
     quoteRequestCopy({ ...quote, status: "assigned", paymentStatus: "authorized" }),

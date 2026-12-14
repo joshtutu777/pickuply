@@ -25,7 +25,7 @@ function NavLinks({
   current,
   showTestData,
 }: {
-  badges: { overview: number; requests: number; drivers: number; messages: number; alerts: number; feedback: number; support: number };
+  badges: { overview: number; requests: number; drivers: number; messages: number; texts: number; alerts: number; feedback: number; support: number };
   current: ReturnType<typeof adminNavCurrent>;
   showTestData: boolean;
 }) {
@@ -34,7 +34,7 @@ function NavLinks({
     <ul className="flex flex-col gap-1 p-3">
       {items.map((item) => {
         const count =
-          item.id === "overview" || item.id === "requests" || item.id === "drivers" || item.id === "messages" || item.id === "alerts" || item.id === "feedback" || item.id === "support"
+          item.id === "overview" || item.id === "requests" || item.id === "drivers" || item.id === "messages" || item.id === "texts" || item.id === "alerts" || item.id === "feedback" || item.id === "support"
             ? badges[item.id]
             : 0;
         const active = current === item.id;
@@ -167,7 +167,7 @@ export function AdminNav({
   badges,
   showTestData = false,
 }: {
-  badges: { overview: number; requests: number; drivers: number; messages: number; alerts: number; feedback: number; support: number };
+  badges: { overview: number; requests: number; drivers: number; messages: number; texts: number; alerts: number; feedback: number; support: number };
   showTestData?: boolean;
 }) {
   const pathname = usePathname();

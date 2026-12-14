@@ -263,7 +263,7 @@ function nextForCustomer(input: {
   if (input.status === "arrived") return "The driver has arrived at pickup.";
   if (input.status === "en_route") return "The driver is on the way to pickup.";
   if (input.status === "assigned" && !paid.has(input.paymentStatus ?? "")) {
-    return "Confirm booking — your card is held, not charged, until your item is delivered.";
+    return "Pay to hold this booking. Your card is not held until payment is confirmed.";
   }
   if (input.status === "assigned") return "The driver is confirmed and can head to the pickup.";
   if (input.status === "open" && input.pricingMethod === "quote") {

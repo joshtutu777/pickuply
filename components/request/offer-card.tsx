@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { PendingButton } from "@/components/pending-button";
 import { DriverPortrait } from "@/components/request/driver-portrait";
 import { formatCents } from "@/lib/money";
@@ -13,7 +14,7 @@ export type OfferSummary = {
   driver_earnings_cents: number;
   platform_fee_cents: number;
   service_fee_cents: number;
-  expires_at: string;
+  expires_at: string | null;
   viewed?: boolean;
   rating_avg?: number | null;
   review_count?: number | null;
@@ -45,23 +46,29 @@ export function OfferCard({
         </div>
       </div>
       <p>{offer.vehicle_label || "Vehicle"}</p>
-      <p>Offer {formatCents(offer.driver_earnings_cents + offer.platform_fee_cents)}</p>
-      <p>Card processing fee {formatCents(offer.service_fee_cents)}</p>
       <p className="font-semibold">Total {formatCents(offer.customer_total_cents)}</p>
+      {offer.service_fee_cents > 0 ? <p>Includes {formatCents(offer.service_fee_cents)} card processing</p> : null}
       {offer.outside_range ? <p>Outside your range</p> : null}
       {offer.reason ? <p>Reason: {offer.reason}</p> : null}
-      <p>Expires {new Date(offer.expires_at).toLocaleString()}</p>
+      {offerExpires(offer.expires_at)}
       <form action={action} className="mt-3">
         <input type="hidden" name="jobId" value={jobId} />
         <input type="hidden" name="offerId" value={offer.offer_id} />
         <PendingButton
-          idle={`Choose ${offer.driver_first_name || "this driver"}`}
-          pendingLabel="Saving"
-          className="inline-flex min-h-12 items-center justify-center rounded-full bg-brand px-6 font-semibold text-white"
+          idle="Select & continue to payment"
+          pendingLabel="Opening secure checkout"
+          className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-brand px-6 text-center font-semibold text-white"
         />
       </form>
     </article>
   );
+}
+
+function offerExpires(value: string | null): ReactNode {
+  if (!value) return null;
+  const at = new Date(value);
+  if (Number.isNaN(at.getTime())) return null;
+  return <p>Expires {at.toLocaleString()}</p>;
 }
 
 function driverReputation(offer: OfferSummary): string {

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { runCron } from "@/lib/cron/record";
 import { deliverPendingAlerts } from "@/lib/notifications/deliver";
 import { releaseHeldAuthorizations } from "@/lib/payments/capture";
+import { sendDuePaymentReminders } from "@/lib/payments/payment-recovery";
 import { stripeForJob } from "@/lib/payments/recorded-client";
 import { createServiceClient } from "@/lib/supabase/service";
 
@@ -56,6 +57,11 @@ export async function GET(request: Request) {
     }
 
     await releaseHeldAuthorizations();
+    try {
+      await sendDuePaymentReminders();
+    } catch {
+      // A text failure must not undo the release that already happened.
+    }
 
     const flagged = await supabase.rpc("flag_capture_windows");
     if (flagged.error) throw new Error("Capture windows could not be checked.");

@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { startCheckout } from "@/app/jobs/pay/actions";
+import { useEffect, useRef, useState } from "react";
+import { recordPaymentView, startCheckout } from "@/app/jobs/pay/actions";
 import { pushConversion } from "@/components/analytics/analytics-root";
 import { PaymentProtection } from "@/components/payments/payment-protection";
 import { checkoutConversion } from "@/lib/analytics/tracking";
@@ -35,7 +35,12 @@ export function PayPanel({
   isTest?: boolean;
 }) {
   const [starting, setStarting] = useState(false);
+  const [error, setError] = useState("");
   const started = useRef(false);
+  useEffect(() => {
+    if (!windowOpen) return;
+    void recordPaymentView(jobId);
+  }, [jobId, windowOpen]);
   const offerCents = driverPayCents + platformFeeCents;
   const additionalCents = totalCents - offerCents - serviceFeeCents;
   const balanced = additionalCents >= 0 && offerCents + serviceFeeCents + additionalCents === totalCents;
@@ -56,24 +61,23 @@ export function PayPanel({
           <p>Booking confirmed. {formatCents(totalCents)} is held on your card and charged only after delivery.</p>
         ) : windowOpen ? (
           <>
-            <p>{minutesLeft} minutes left to pay.</p>
+            <p>{minutesLeft} minutes left to pay. Your card is not held until checkout finishes.</p>
             {paymentStatus === "failed" ? <p>The card was declined. You can try again.</p> : null}
             {returning ? <p>Stripe is confirming the card. This page updates when the hold is approved.</p> : null}
-            <p>
-              Confirm your booking. Your card will be authorized now and charged after delivery is completed under
-              Pickuply&apos;s payment policy.
-            </p>
+            <p>Your card is authorized when Stripe confirms checkout, and charged after delivery.</p>
             <form
               className="grid gap-3"
               action={async (formData) => {
                 if (started.current) return;
                 started.current = true;
                 setStarting(true);
+                setError("");
                 try {
                   const result = await startCheckout(formData);
                   if (!result?.ok || !result.url.startsWith("https://")) {
                     started.current = false;
                     setStarting(false);
+                    setError(result && !result.ok ? result.message : "The card checkout could not be started. You can try again.");
                     return;
                   }
                   try {
@@ -123,8 +127,9 @@ export function PayPanel({
                 aria-busy={starting}
                 className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-brand px-6 text-center font-semibold text-white disabled:opacity-70 sm:w-auto"
               >
-                {starting ? "Starting secure checkout..." : "Confirm booking"}
+                {starting ? "Opening secure checkout..." : "Continue to payment"}
               </button>
+              {error ? <p role="alert" className="text-base text-danger">{error}</p> : null}
               <p className="mt-2 text-base text-muted">You won&apos;t be charged until your item is delivered</p>
             </form>
           </>

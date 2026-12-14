@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { replyToSms } from "@/app/admin/sms/actions";
@@ -40,8 +41,20 @@ async function Thread({
   const query = await searchParams;
   const supabase = await createClient();
   await supabase.rpc("admin_mark_sms_read", { target: threadId });
-  const thread = await supabase.from("sms_threads").select("id, phone, contact_name, contact_role, opted_out, profile_id").eq("id", threadId).maybeSingle();
-  if (!thread.data) notFound();
+  const withRequest = await supabase.from("sms_threads").select("id, phone, contact_name, contact_role, opted_out, profile_id, job_id").eq("id", threadId).maybeSingle();
+  const fallback = withRequest.error
+    ? await supabase.from("sms_threads").select("id, phone, contact_name, contact_role, opted_out, profile_id").eq("id", threadId).maybeSingle()
+    : null;
+  const thread = (withRequest.data ?? fallback?.data) as {
+    id: string;
+    phone: string;
+    contact_name: string | null;
+    contact_role: string | null;
+    opted_out: boolean;
+    profile_id: string | null;
+    job_id?: string | null;
+  } | null;
+  if (!thread) notFound();
   const messages = await supabase
     .from("sms_messages")
     .select("id, direction, body, status, failure_reason, created_at, sent_at, delivered_at")
@@ -53,10 +66,22 @@ async function Thread({
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
       <p className="text-sm font-semibold tracking-wide text-brand uppercase">Admin</p>
-      <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-ink">{thread.data.contact_name ?? "Unknown number"}</h1>
+      <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-ink">{thread.contact_name ?? "Unknown number"}</h1>
       <p className="mt-2 text-base text-muted">
-        {formatUsPhone(thread.data.phone) ?? "Hidden number"} · {thread.data.profile_id ? thread.data.contact_role ?? "Account" : "No Pickuply account"}
-        {thread.data.opted_out ? " · Opted out" : ""}
+        {formatUsPhone(thread.phone) ?? "Hidden number"} · {thread.profile_id ? thread.contact_role ?? "Account" : "No Pickuply account"}
+        {thread.opted_out ? " · Opted out" : ""}
+      </p>
+      <p className="mt-3 flex flex-wrap gap-4">
+        {thread.profile_id ? (
+          <Link href={`/admin/customers/${thread.profile_id}`} className="inline-flex min-h-12 items-center font-semibold text-brand">
+            Open customer
+          </Link>
+        ) : null}
+        {thread.job_id ? (
+          <Link href={`/admin/requests/${thread.job_id}`} className="inline-flex min-h-12 items-center font-semibold text-brand">
+            Open the linked request
+          </Link>
+        ) : null}
       </p>
       <SmsSectionNav current="inbox" />
       {typeof query.error === "string" ? <p role="alert" className="mt-4 text-base text-danger">{query.error}</p> : null}
@@ -72,11 +97,11 @@ async function Thread({
           </li>
         ))}
       </ol>
-      {thread.data.opted_out ? (
+      {thread.opted_out ? (
         <p className="mt-6 text-base text-ink">This person opted out, so a reply cannot be sent.</p>
       ) : (
         <form action={replyToSms} className="mt-6 grid gap-3">
-          <input type="hidden" name="thread" value={thread.data.id} />
+          <input type="hidden" name="thread" value={thread.id} />
           <label className="font-semibold text-ink">
             Reply
             <textarea name="body" required maxLength={500} className={`${field} min-h-28 py-3`} />

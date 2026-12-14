@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { chooseOffer } from "@/app/jobs/offer-actions";
+import { selectAndPay } from "@/app/jobs/offer-actions";
 import { OfferCard, type OfferSummary } from "@/components/request/offer-card";
 import { createClient } from "@/lib/supabase/client";
 
@@ -56,7 +56,7 @@ export function OfferChoices({ jobId, offers }: { jobId: string; offers: OfferSu
       <h2 className="text-lg font-semibold text-ink">Offers</h2>
       <p className="text-base text-muted">Choosing one assigns that driver. Nothing is charged yet.</p>
       {offers.map((offer) => (
-        <OfferCard key={offer.offer_id} jobId={jobId} offer={offer} action={chooseOffer} />
+        <OfferCard key={offer.offer_id} jobId={jobId} offer={offer} action={selectAndPay} />
       ))}
     </section>
   );

@@ -16,6 +16,7 @@ import {
 } from "@/lib/notifications/message-sms";
 import {
   planDeliveryReminders,
+  planLowerOffer,
   planOfferReminders,
   planPickupReminders,
   planScheduledAck,
@@ -66,6 +67,8 @@ type JobRow = {
   preferred_date: string | null;
   pricing_method: string;
   offer_cents: number | null;
+  price_cents?: number | null;
+  payment_due_at?: string | null;
   driver_pay_cents: number | null;
   is_test: boolean;
   status: string;
@@ -136,7 +139,7 @@ async function loadJobs(supabase: ServiceClient, ids: string[]): Promise<Map<str
   if (unique.length === 0) return jobs;
   const { data } = await supabase
     .from("jobs")
-    .select("id, service, pickup_area, preferred_date, pricing_method, offer_cents, driver_pay_cents, is_test, status, customer_id, assigned_driver_id, created_at")
+    .select("id, service, pickup_area, preferred_date, pricing_method, offer_cents, price_cents, payment_due_at, driver_pay_cents, is_test, status, customer_id, assigned_driver_id, created_at")
     .in("id", unique);
   for (const row of data ?? []) jobs.set(row.id as string, row as JobRow);
   return jobs;
@@ -191,6 +194,8 @@ function deliveryWindowPassed(preferred: string | null, pickupEnd: string | null
 async function loadReminderPlans(supabase: ServiceClient, settings: TransactionalSettings, now: Date): Promise<PlannedSms[]> {
   const probe = await supabase.from("platform_settings").select("reminder_schedules_enabled_at").eq("id", 1).maybeSingle();
   const enabledAt = probe.error ? null : ((probe.data?.reminder_schedules_enabled_at as string | null) ?? null);
+  const priceProbe = await supabase.from("platform_settings").select("offer_price_alerts_enabled_at").eq("id", 1).maybeSingle();
+  const priceAlertsAt = priceProbe.error ? null : ((priceProbe.data?.offer_price_alerts_enabled_at as string | null) ?? null);
   if (!enabledAt) return [];
   const plans: PlannedSms[] = [];
   const open = await supabase
@@ -203,48 +208,83 @@ async function loadReminderPlans(supabase: ServiceClient, settings: Transactiona
     const jobs = open.data ?? [];
     const ids = jobs.map((row) => row.id as string);
     const offers = ids.length
-      ? await supabase.from("job_offers").select("job_id, created_at, status, expires_at").in("job_id", ids).eq("status", "active")
+      ? await supabase.from("job_offers").select("id, job_id, created_at, status, expires_at, unavailable_at, needs_reconfirmation, customer_total_cents").in("job_id", ids)
       : { data: [] };
     const sent = ids.length
-      ? await supabase.from("transactional_sms").select("job_id, dedupe_key").in("job_id", ids).eq("kind", "offer_reminder")
+      ? await supabase.from("transactional_sms").select("job_id, dedupe_key, created_at").in("job_id", ids).in("kind", ["offer_reminder", "offer_lower"])
       : { data: [] };
     const people = await loadPeople(supabase, jobs.map((row) => row.customer_id as string));
     const firstOffer = new Map<string, string>();
     const counts = new Map<string, number>();
+    const lowest = new Map<string, number>();
+    const priced = new Map<string, { id: string; createdAt: string; totalCents: number }[]>();
     for (const offer of offers.data ?? []) {
-      if (offer.expires_at && String(offer.expires_at) <= now.toISOString()) continue;
+      const expired = Boolean(offer.expires_at && String(offer.expires_at) <= now.toISOString());
+      const available = offer.status === "active" && !expired && !offer.unavailable_at && offer.needs_reconfirmation !== true;
       const id = offer.job_id as string;
-      counts.set(id, (counts.get(id) ?? 0) + 1);
       const created = String(offer.created_at);
-      if (!firstOffer.has(id) || created < (firstOffer.get(id) as string)) firstOffer.set(id, created);
+      const total = typeof offer.customer_total_cents === "number" ? offer.customer_total_cents : null;
+      if (available) {
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+        if (!firstOffer.has(id) || created < (firstOffer.get(id) as string)) firstOffer.set(id, created);
+        if (total != null) {
+          const current = lowest.get(id);
+          if (current == null || total < current) lowest.set(id, total);
+        }
+      }
+      if (total == null) continue;
+      const list = priced.get(id) ?? [];
+      list.push({ id: offer.id as string, createdAt: created, totalCents: total, available });
+      priced.set(id, list);
     }
     for (const row of jobs) {
       const person = people.get(row.customer_id as string);
       if (!person) continue;
-      const stages = (sent.data ?? [])
-        .filter((item) => item.job_id === row.id)
-        .map((item) => String(item.dedupe_key).split(":").pop() ?? "");
+      const jobId = row.id as string;
+      const reminderRows = (sent.data ?? []).filter((item) => item.job_id === jobId && String(item.dedupe_key).startsWith("offer-reminder:"));
+      const lowerRows = (sent.data ?? []).filter((item) => item.job_id === jobId && String(item.dedupe_key).startsWith("offer-lower:"));
+      const stages = reminderRows.map((item) => String(item.dedupe_key).split(":").pop() ?? "");
+      const windowPassed = deliveryWindowPassed(
+        row.preferred_date as string | null,
+        row.scheduled_pickup_end as string | null,
+        row.quote_expires_at as string | null,
+        now,
+      );
+      const customer = asNotice(person, row.customer_id as string, jobId, row.service as string, cityFromArea(row.pickup_area as string | null));
       plans.push(
         ...planOfferReminders(
           {
-            jobId: row.id as string,
+            jobId,
             status: row.status as string,
             paused: Boolean(row.offer_reminders_paused_at),
-            windowPassed: deliveryWindowPassed(
-              row.preferred_date as string | null,
-              row.scheduled_pickup_end as string | null,
-              row.quote_expires_at as string | null,
-              now,
-            ),
-            activeOfferCount: counts.get(row.id as string) ?? 0,
-            firstOfferAt: firstOffer.get(row.id as string) ?? null,
+            windowPassed,
+            activeOfferCount: counts.get(jobId) ?? 0,
+            lowestCents: lowest.get(jobId) ?? null,
+            firstOfferAt: firstOffer.get(jobId) ?? null,
             enabledAt,
             sentStages: stages,
-            customer: asNotice(person, row.customer_id as string, row.id as string, row.service as string, cityFromArea(row.pickup_area as string | null)),
+            customer,
           },
           settings,
           now,
         ),
+        ...planLowerOffer({
+          jobId,
+          status: row.status as string,
+          paused: Boolean(row.offer_reminders_paused_at),
+          windowPassed,
+          enabledAt: priceAlertsAt,
+          offers: priced.get(jobId) ?? [],
+          sentIds: lowerRows.map((item) => String(item.dedupe_key).split(":").pop() ?? ""),
+          lastSentAt: lowerRows.reduce<string | null>((latest, item) => {
+            const at = String(item.created_at ?? "");
+            return !latest || at > latest ? at : latest;
+          }, null),
+          activeCount: counts.get(jobId) ?? 0,
+          customer,
+          settings,
+          now,
+        }),
       );
     }
   }
@@ -620,7 +660,8 @@ function toNotice(
     service: job.service,
     city: cityFromArea(job.pickup_area),
     urgency: job.preferred_date ?? "",
-    priceCents: job.offer_cents,
+    priceCents: job.price_cents ?? job.offer_cents,
+    dueAt: job.payment_due_at ?? null,
     earningsCents: earnings,
     createdAt: row.created_at,
     checkedAt: null,
@@ -683,6 +724,24 @@ function createIo(supabase: ServiceClient): TransactionalIo {
         marketplaceRemovalIds(supabase, jobIds),
       ]);
       const current = await this.settings();
+      const offerIds = [...new Set(rows.map((row) => row.job_id as string).filter(Boolean))];
+      const offerStats = new Map<string, { count: number; lowest: number | null }>();
+      if (offerIds.length > 0) {
+        const { data: activeOffers } = await supabase
+          .from("job_offers")
+          .select("job_id, customer_total_cents, expires_at")
+          .in("job_id", offerIds)
+          .eq("status", "active");
+        for (const offer of activeOffers ?? []) {
+          if (offer.expires_at && String(offer.expires_at) <= new Date().toISOString()) continue;
+          const id = offer.job_id as string;
+          const total = typeof offer.customer_total_cents === "number" ? offer.customer_total_cents : null;
+          const currentStat = offerStats.get(id) ?? { count: 0, lowest: null };
+          currentStat.count += 1;
+          if (total != null && (currentStat.lowest == null || total < currentStat.lowest)) currentStat.lowest = total;
+          offerStats.set(id, currentStat);
+        }
+      }
       const booking = rows.flatMap((row) => {
         const jobId = row.job_id as string;
         const notice = toNotice(
@@ -692,7 +751,13 @@ function createIo(supabase: ServiceClient): TransactionalIo {
           current.platformBps,
           removed.has(jobId),
         );
-        return notice ? [notice] : [];
+        if (!notice) return [];
+        const stats = offerStats.get(jobId);
+        if (notice.kind === "offer" && stats) {
+          notice.offerCount = stats.count;
+          notice.lowestCents = stats.lowest;
+        }
+        return [notice];
       });
       const payoutNotices = payouts.flatMap((row) => {
         const person = people.get(row.profile_id as string);
@@ -728,15 +793,17 @@ function createIo(supabase: ServiceClient): TransactionalIo {
       const current = await this.settings();
       const plans: PlannedSms[] = [];
       const offerCutoff = new Date(now.getTime() - 15 * 60_000).toISOString();
+      const priceProbe = await supabase.from("platform_settings").select("offer_price_alerts_enabled_at").eq("id", 1).maybeSingle();
+      const alertsEnabledAt = priceProbe.error ? null : ((priceProbe.data?.offer_price_alerts_enabled_at as string | null) ?? null);
       const { data: openJobs } = await supabase
         .from("jobs")
         .select("id, service, pickup_area, preferred_date, pricing_method, offer_cents, driver_pay_cents, is_test, status, customer_id, assigned_driver_id, created_at")
         .eq("status", "open")
-        .eq("preferred_date", "asap")
         .eq("is_test", false)
         .gte("created_at", enabledAt)
         .lte("created_at", offerCutoff)
-        .limit(20);
+        .order("created_at", { ascending: false })
+        .limit(40);
       const openIds = (openJobs ?? []).map((row) => row.id as string);
       const offerCounts = new Map<string, number>();
       if (openIds.length > 0) {
@@ -761,6 +828,7 @@ function createIo(supabase: ServiceClient): TransactionalIo {
             authorizedAt: null,
             acknowledged: false,
             offerCount: offerCounts.get(job.id) ?? 0,
+            alertsEnabledAt,
             driverId: null,
             driver: null,
           },

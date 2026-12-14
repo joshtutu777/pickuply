@@ -47,9 +47,9 @@ test("an offer card shows the picture beside the driver and keeps the choice", (
   );
   assert.match(html, /src="https:\/\/example.com\/profile.jpg"/);
   assert.match(html, /Alex/);
-  assert.match(html, /Choose Alex/);
+  assert.match(html, /Select &amp; continue to payment/);
   assert.match(html, /Total/);
-  assert.match(html, /Card processing fee/);
+  assert.match(html, /Includes/);
   assert.equal(html.includes("phone"), false);
 
   const fallback = renderToStaticMarkup(
@@ -57,5 +57,5 @@ test("an offer card shows the picture beside the driver and keeps the choice", (
   );
   assert.match(fallback, />A</);
   assert.equal(fallback.includes("<img"), false);
-  assert.match(fallback, /Choose Alex/);
+  assert.match(fallback, /Select &amp; continue to payment/);
 });

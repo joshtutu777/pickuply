@@ -254,7 +254,7 @@ export function LandingPage({ blog = null, account, proof }: { blog?: ReactNode;
               icon="chat"
             />
             <Step n="3" title="You choose who to book" text="See the full price first. Nothing is booked until you choose." icon="person" />
-            <Step n="4" title="Charged after delivery" text="Your card is held at booking and charged once your item arrives." icon="card" />
+            <Step n="4" title="Charged after delivery" text="Your card is authorized when you pay, and charged once your item arrives." icon="card" />
           </ol>
           <div className="flex flex-wrap items-center gap-6 rounded-[22px] border border-[#E4DED2] bg-[#FFFDF8] p-6">
             <GeorgiaMap />
