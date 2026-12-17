@@ -1,8 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { siteLockBlocks } from "@/lib/auth/site-lock";
+import { hostBlocked, siteLockBlocks } from "@/lib/auth/site-lock";
 import { updateSession } from "@/lib/supabase/proxy";
 
 export async function proxy(request: NextRequest) {
+  if (
+    hostBlocked({
+      allowed: process.env.ALLOWED_HOSTS,
+      host: request.headers.get("host") ?? request.nextUrl.host,
+      pathname: request.nextUrl.pathname,
+    })
+  ) {
+    return new NextResponse(null, { status: 404 });
+  }
   if (
     siteLockBlocks({
       lock: process.env.SITE_LOCK,

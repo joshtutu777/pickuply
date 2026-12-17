@@ -1,5 +1,9 @@
 # Pickuply progress
 
+## Production settings prepared on DigitalOcean, DNS unchanged (2026-12-17)
+
+The locked DigitalOcean app is receiving the production server and browser settings. `SCHEDULER_ENABLED` stays unset. `ALLOWED_HOSTS` limits the app to pickuplyapp.com and www.pickuplyapp.com, so the temporary address stays closed after the lock is removed. Health checks and the local scheduler address stay open. DNS has not moved.
+
 ## Scheduler lease applied, container still off (2026-12-17)
 
 Migrations `0173_scheduler_lease.sql`, `0174_scheduler_lease_guard.sql`, and `0175_scheduler_health_http.sql` are on the hosted database. They add the lease table, the claim and release functions, and a health read. They do not change job rows, payments, or the existing timers. The service role cannot update the lease table directly. Four simultaneous claims produced one winner, a dead owner kept the lease until it expired, and a direct update was rejected. The table was emptied afterward. `SCHEDULER_ENABLED` stays unset. The container is prepared to run only texts and replacement authorization, because notifications and funnel cleanup already run from the database and the current Vercel deployment does not take a lease.
