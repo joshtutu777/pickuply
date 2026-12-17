@@ -1,5 +1,17 @@
 # Pickuply progress
 
+## Scheduler lease applied, container still off (2026-12-17)
+
+Migrations `0173_scheduler_lease.sql`, `0174_scheduler_lease_guard.sql`, and `0175_scheduler_health_http.sql` are on the hosted database. They add the lease table, the claim and release functions, and a health read. They do not change job rows, payments, or the existing timers. The service role cannot update the lease table directly. Four simultaneous claims produced one winner, a dead owner kept the lease until it expired, and a direct update was rejected. The table was emptied afterward. `SCHEDULER_ENABLED` stays unset. The container is prepared to run only texts and replacement authorization, because notifications and funnel cleanup already run from the database and the current Vercel deployment does not take a lease.
+
+## In-container scheduler, not activated (2026-12-17)
+
+The DigitalOcean app remains one $12 container. `SCHEDULER_ENABLED` is unset, so the new supervisor does not call any job. The supervisor can run the four schedules that Vercel runs: texts every minute, notifications and replacement authorization every five minutes, and funnel cleanup in the 04:00 UTC window. Payment deadlines, delivery capture, driver transfers, bank payouts, and payout recovery stay on the hosted database schedule. Each route takes an atomic database lease when migration `0173_scheduler_lease.sql` is applied. That migration is not applied. A missing lease function keeps today's behavior. A held lease skips the overlapping call. Stripe capture, transfer, payout, replacement authorization, and payment-deadline cancellation keep their own idempotency keys. Quiet hours remain 8:00 a.m. to 9:00 p.m. Eastern, including the daylight-saving change. A `SITE_LOCK` value can close a temporary host except for `/api/health`. It is unset, and the current DigitalOcean deployment does not contain this lock yet.
+
+## Fairburn quote repair (2026-12-13)
+
+Fairburn `75cb9dd8-2956-4ce8-a9e4-74b1d629874e` was rechecked before the repair. It was open, unpaid, and had no assigned driver. Christopher's $68.25 offer was still chosen and Pariz's $105.00 offer was still declined. Both drivers were active, online, not suspended, and the offers were not withdrawn, expired, or waiting for reconfirmation. Those two offers are active again. David's $86.47 offer was already active and was not changed. The saved booking total of $68.25, including driver pay, platform fee, and service fee, was cleared. The 15% commission rate stored on the request was left as the rate, not a dollar total. No text was sent. The other five December requests were not changed. No genuine request has been created since production deployment `dpl_BsGCTPR3DUTKZMXss3AKrvq2WXb3`.
+
 ## Booking validation (2026-12-13)
 
 The isolated local Stripe test stack authorized a card and captured nothing. A declined card can be retried, an abandoned checkout can be started again, a payment that arrives after the window closes is released, and two selections at the same time produce one assignment. The reminder scheduler processed due, no-consent, and expired reminders once and did not send a second copy. A withdrawn or unavailable offer no longer blocks a lower-price text.

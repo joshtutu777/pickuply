@@ -1,6 +1,8 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
 import { cronErrorText } from "@/lib/cron/errors";
+import { claimSchedulerLease, leaseSecondsFor, releaseSchedulerLease } from "@/lib/cron/lease";
 import type { CronJobName } from "@/lib/cron/jobs";
 import { createServiceClient } from "@/lib/supabase/service";
 import { NextResponse } from "next/server";
@@ -32,6 +34,11 @@ export async function runCron(
   work: () => Promise<Record<string, unknown>>,
 ): Promise<NextResponse> {
   const startedAt = new Date().toISOString();
+  const owner = randomUUID();
+  const ttl = leaseSecondsFor(job);
+  if (ttl == null) return NextResponse.json({ ok: false }, { status: 500 });
+  const claim = await claimSchedulerLease(job, owner, ttl);
+  if (claim === "held") return NextResponse.json({ ok: true, skipped: "lease" });
   try {
     const body = await work();
     await recordCronRun({ job, startedAt, ok: true, error: null });
@@ -40,5 +47,7 @@ export async function runCron(
     const message = cronErrorText(error, process.env.CRON_SECRET);
     await recordCronRun({ job, startedAt, ok: false, error: message });
     return NextResponse.json({ ok: false }, { status: 500 });
+  } finally {
+    if (claim === "claimed") await releaseSchedulerLease(job, owner);
   }
 }
