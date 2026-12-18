@@ -53,7 +53,7 @@ export function placeLabel(area: string | null, kind: "pickup" | "dropoff"): str
 
 export function tripDistanceLabel(miles: number | null): string {
   const value = miles == null ? null : Number(miles);
-  if (value == null || !Number.isFinite(value)) return "Trip distance not listed";
+  if (value == null || !Number.isFinite(value) || value <= 0) return "Trip distance not listed";
   return `${value} mi trip`;
 }
 

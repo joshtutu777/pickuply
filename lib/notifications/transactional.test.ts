@@ -415,6 +415,7 @@ test("one slice submits a few new-job texts and leaves the rest queued", async (
     assignedAuthorized: false,
     upcomingPickups: false,
     pendingMessages: false,
+    otherDue: false,
   };
   assert.equal(smsMinuteIsIdle(quiet), true);
   assert.equal(smsMinuteIsIdle({ ...quiet, assignedAuthorized: true }), false);

@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { BackLink } from "@/components/back-link";
 import { OfferChoices, type OfferSummary } from "@/components/request/offer-choices";
 import { PayPanel } from "@/components/request/pay-panel";
+import { BookingConfirmed } from "@/components/request/booking-confirmed";
 import { DeliveryArrivedCard } from "@/components/account/delivery-arrived";
 import { ItemDecision } from "@/components/request/item-decision";
 import { JobStatusWatch } from "@/components/request/job-status-watch";
@@ -75,6 +76,8 @@ async function JobEntry({
   let livePayment = false;
   let checkoutAttempt = 0;
   let testJob = false;
+  let bookingThreadId: string | null = null;
+  const paymentConfirmed = ["authorized", "paid", "captured"].includes(job.payment_status ?? "");
   try {
     const supabase = await createClient();
     const testRow = await supabase.from("jobs").select("is_test").eq("id", id).maybeSingle();
@@ -97,6 +100,10 @@ async function JobEntry({
             photoUrl: await signDriverPhoto(supabase, driver_photo_path ?? null),
           })),
         );
+      }
+      if (query.paid === "return" && paymentConfirmed) {
+        const thread = await supabase.rpc("job_thread", { target_job: id });
+        bookingThreadId = typeof thread.data === "string" ? thread.data : null;
       }
       const details = await supabase.rpc("open_detail_request", { target_job: id });
       if (details.data && typeof details.data === "object") {
@@ -132,6 +139,9 @@ async function JobEntry({
     <>
       <ScrollOnValue value={`${job.status}:${job.payment_status ?? ""}`} />
       {session?.role === "customer" ? <JobStatusWatch jobId={id} status={job.status} /> : null}
+      {session?.role === "customer" && query.paid === "return" && paymentConfirmed ? (
+        <BookingConfirmed jobId={id} driverName={driver?.firstName ?? null} threadId={bookingThreadId} />
+      ) : null}
       <div className="mx-auto w-full max-w-xl px-4 pt-4">
         <BackLink href="/account/jobs" label="Jobs" />
       </div>

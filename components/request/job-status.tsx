@@ -115,10 +115,20 @@ export function JobStatus({
       {driver ? (
         <p className="text-base text-ink">
           Driver: {driver.firstName}{" "}
-          <a href="#messages" className="inline-flex min-h-12 items-center font-semibold text-brand">
-            Chat
-          </a>
+          {booked && ["authorized", "paid", "captured"].includes(job.payment_status ?? "") ? null : (
+            <a href="#messages" className="inline-flex min-h-12 items-center font-semibold text-brand">
+              Chat
+            </a>
+          )}
         </p>
+      ) : null}
+      {driver && booked && ["authorized", "paid", "captured"].includes(job.payment_status ?? "") ? (
+        <a
+          href="#messages"
+          className="mt-3 inline-flex min-h-14 w-full items-center justify-center rounded-full bg-brand px-4 text-base font-semibold text-white"
+        >
+          Message {driver.firstName}
+        </a>
       ) : null}
       {stage && job.status !== "completed" ? <p className="mt-1 text-base font-semibold text-ink">{stage}</p> : null}
       {job.status === "assigned" && !["authorized", "paid", "captured"].includes(job.payment_status ?? "") ? (

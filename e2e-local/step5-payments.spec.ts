@@ -842,6 +842,71 @@ test("admin returned funds and conversation history stay isolated", async ({ bro
   }
 });
 
+test("a confirmed booking sends one optional detail message and leaves the price alone", async ({ browser }) => {
+  const session = await paidJob(browser, "4242424242424242", people.customer);
+  const page = session.customer.page;
+  const booking = `select status || '|' || coalesce(price_cents::text, 'none') || '|' || coalesce(payment_status, 'none') from public.jobs where id = '${session.jobId}'`;
+  const before = localSql(booking).trim();
+  await page.goto(`/jobs/${session.jobId}?paid=return`);
+  const dialog = page.getByRole("dialog", { name: "Booking confirmed" });
+  await expect(dialog).toBeVisible();
+  const send = dialog.getByRole("button", { name: "Send message" });
+  await expect(send).toBeDisabled();
+  await dialog.getByRole("button", { name: "Not now" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(localSql(booking).trim()).toBe(before);
+  await page.evaluate((jobId) => sessionStorage.removeItem(`pickuply-booking-chat:${jobId}`), session.jobId);
+  await page.goto(`/jobs/${session.jobId}?paid=return`);
+  await expect(dialog).toBeVisible();
+  const box = dialog.getByRole("textbox", { name: "Message to your driver" });
+  const template = await box.inputValue();
+  expect(template).toContain("Pickup address:");
+  expect(template).not.toContain("30168");
+  await box.fill(template.replace("Pickup address:", "Pickup address: 100 Main Street"));
+  await expect(send).toBeEnabled();
+  let posts = 0;
+  await page.route(/\/api\/messages\/[0-9a-f-]+$/i, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    posts += 1;
+    if (posts === 1) {
+      return route.fulfill({ status: 400, contentType: "application/json", body: "{\"ok\":false}" });
+    }
+    if (posts === 2) await new Promise((resolve) => setTimeout(resolve, 700));
+    return route.continue();
+  });
+  await send.click();
+  await expect(dialog.getByText("That message could not be sent. You can try again.")).toBeVisible();
+  expect(localSql(booking).trim()).toBe(before);
+  await page.evaluate(() => {
+    const button = [...document.querySelectorAll('[role="dialog"] button')].find((item) =>
+      item.textContent?.includes("Send message"),
+    );
+    if (!(button instanceof HTMLButtonElement)) return;
+    button.click();
+    button.click();
+  });
+  await expect(dialog).toHaveCount(0, { timeout: 20_000 });
+  await expect(page).toHaveURL(/#messages/);
+  await expect(page.getByText("100 Main Street")).toBeVisible();
+  expect(posts).toBe(2);
+  expect(localSql(booking).trim()).toBe(before);
+  const saved = localSql(
+    `select count(*) from public.messages message join public.message_threads thread on thread.id = message.thread_id where thread.job_id = '${session.jobId}' and message.body like '%100 Main Street%'`,
+  ).trim();
+  expect(saved).toBe("1");
+  const notice = localSql(
+    `select case when settings.message_sms_enabled_at is null then 'off' else 'on' end || '|' || (select count(*)::text from public.transactional_sms sms where sms.job_id = '${session.jobId}' and sms.kind = 'message_alert') from public.platform_settings settings where settings.id = 1`,
+  ).trim();
+  if (notice.startsWith("on|")) expect(Number(notice.slice(3))).toBeGreaterThan(0);
+  await session.driver.page.goto(`/driver/jobs/${session.jobId}`);
+  await expect(session.driver.page.getByText("100 Main Street")).toBeVisible();
+  await expect(session.driver.page.getByText("Confirm the pickup and drop-off")).toBeVisible();
+  expect(localSql(booking).trim()).toBe(before);
+  await session.customer.context.close();
+  await session.driver.context.close();
+  await session.admin.context.close();
+});
+
 async function paidJob(browser: Browser, card: string, customer: Person, expectAuthorized = true) {
   const session = await assignedJob(browser, "driver", customer);
   await session.customer.page.getByRole("button", { name: "Continue to payment" }).click();

@@ -644,6 +644,7 @@ export type SmsIdleSignals = {
   assignedAuthorized: boolean;
   upcomingPickups: boolean;
   pendingMessages: boolean;
+  otherDue: boolean;
 };
 
 /**
@@ -659,7 +660,8 @@ export function smsMinuteIsIdle(signals: SmsIdleSignals): boolean {
     signals.openJobs ||
     signals.assignedAuthorized ||
     signals.upcomingPickups ||
-    signals.pendingMessages
+    signals.pendingMessages ||
+    signals.otherDue
   );
 }
 

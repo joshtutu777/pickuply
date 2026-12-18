@@ -97,6 +97,15 @@ function emptyWindow(): AlertWindow {
   return { anchorAt: null, keys: new Set() };
 }
 
+test("a booking detail message still queues the driver's existing message alert", () => {
+  const plan = planMessageAlert(alert());
+  assert.equal(plan?.status, "queued");
+  assert.equal(plan?.profileId, "driver-1");
+  assert.equal(plan?.kind, "message_alert");
+  assert.match(plan?.body ?? "", /Your customer sent you a message/);
+  assert.equal(plan?.body, messageAlertBody("driver", settings.site));
+});
+
 test("a customer message to an assigned driver is queued for the driver", () => {
   const plan = planMessageAlert(alert());
   assert.equal(plan?.status, "queued");

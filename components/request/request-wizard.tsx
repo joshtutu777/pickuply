@@ -41,7 +41,7 @@ import { UploadPicker } from "@/components/upload-picker";
 import { createClient } from "@/lib/supabase/client";
 import { emptyDraft, type RequestDraft } from "@/lib/types";
 import { requestEmailError } from "@/lib/validation/email";
-import { validateStep, valueWarning, type FieldErrors } from "@/lib/validation/request";
+import { sameZipCityWarning, validateStep, valueWarning, type FieldErrors } from "@/lib/validation/request";
 import { CheckField, RadioCards, TextAreaField, TextField, YesNo } from "./fields";
 
 type Preview = { id: string; url: string };
@@ -844,7 +844,12 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
               autoComplete="address-level2"
               value={draft.pickupCity}
               error={errors.pickupCity}
-              onChange={(value) => update("pickupCity", value)}
+              onChange={(value) => {
+                update("pickupCity", value);
+                update("pickupVerified", false);
+                update("pickupLat", null);
+                update("pickupLng", null);
+              }}
             />
             <TextField
               label="Pickup ZIP"
@@ -909,7 +914,12 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
                   autoComplete="address-level2"
                   value={draft.dropoffCity}
                   error={errors.dropoffCity}
-                  onChange={(value) => update("dropoffCity", value)}
+                  onChange={(value) => {
+                    update("dropoffCity", value);
+                    update("dropoffVerified", false);
+                    update("dropoffLat", null);
+                    update("dropoffLng", null);
+                  }}
                 />
                 <TextField
                   label="Drop-off ZIP"
@@ -918,7 +928,12 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
                   autoComplete="postal-code"
                   value={draft.dropoffZip}
                   error={errors.dropoffZip}
-                  onChange={(value) => update("dropoffZip", value)}
+                  onChange={(value) => {
+                    update("dropoffZip", value);
+                    update("dropoffVerified", false);
+                    update("dropoffLat", null);
+                    update("dropoffLng", null);
+                  }}
                 />
               </>
             ) : (
@@ -942,6 +957,9 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
                     }
               }
             />
+            {sameZipCityWarning(draft) ? (
+              <p className="text-base text-ink">{sameZipCityWarning(draft)}</p>
+            ) : null}
             <RadioCards
               legend="Stairs at pickup"
               name="stairsPickup"

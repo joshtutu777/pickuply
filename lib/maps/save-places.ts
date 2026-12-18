@@ -40,10 +40,11 @@ export async function saveJobPlaces(jobId: string, places: JobPlaces): Promise<v
       ? { lat: places.dropoffLat, lng: places.dropoffLng }
       : null;
   const trip = await measureTrip(from, to);
+  const miles = trip.miles != null && Number.isFinite(trip.miles) && trip.miles > 0 ? trip.miles : null;
   await supabase.rpc("set_job_trip_miles", {
     job_id: jobId,
-    miles: trip.miles,
-    source: trip.source,
+    miles,
+    source: miles == null ? null : trip.source,
   });
 }
 

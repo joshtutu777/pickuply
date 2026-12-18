@@ -5,14 +5,14 @@ import { AdminNav } from "@/components/admin/admin-nav";
 import { AdminAutoRefresh, AdminDocumentTitle } from "@/components/admin/admin-refresh";
 import { LoadingMain } from "@/components/loading-main";
 import { adminTabTitle } from "@/lib/admin/ops";
-import { loadAdminDashboard } from "@/lib/admin/load";
+import { loadAdminBadgeCounts } from "@/lib/admin/load";
 import { resolveTestLane } from "@/lib/admin/test-lane-server";
 import { createClient } from "@/lib/supabase/server";
 
 export async function generateMetadata(): Promise<Metadata> {
   const lane = await resolveTestLane(false);
-  const data = await loadAdminDashboard(lane);
-  const count = data.error ? 0 : data.counts.needsAction;
+  const data = await loadAdminBadgeCounts(lane);
+  const count = data.error ? 0 : data.needsAction;
   return { title: { absolute: adminTabTitle(count) } };
 }
 
@@ -26,9 +26,8 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
 
 async function AdminFrame({ children }: { children: React.ReactNode }) {
   const lane = await resolveTestLane(false);
-  const data = await loadAdminDashboard(lane);
-  const needs = data.error ? [] : data.needs;
-  const title = adminTabTitle(needs.length);
+  const data = await loadAdminBadgeCounts(lane);
+  const title = adminTabTitle(data.error ? 0 : data.needsAction);
   const supabase = await createClient();
   const { data: threads } = await supabase.rpc("admin_open_threads");
   const messageUnread = ((threads ?? []) as { unread?: number }[]).reduce(
@@ -50,9 +49,9 @@ async function AdminFrame({ children }: { children: React.ReactNode }) {
   const { data: textRows } = await supabase.from("sms_threads").select("unread_count").gt("unread_count", 0);
   const textUnread = (textRows ?? []).reduce((sum, row) => sum + Number(row.unread_count ?? 0), 0);
   const badges = {
-    overview: needs.length,
-    requests: needs.filter((item) => item.kind === "request" || item.kind === "quote").length,
-    drivers: needs.filter((item) => item.kind === "driver").length,
+    overview: data.error ? 0 : data.needsAction,
+    requests: data.error ? 0 : data.requests,
+    drivers: data.error ? 0 : data.drivers,
     messages: messageUnread,
     texts: textUnread,
     alerts: alertUnread ?? 0,

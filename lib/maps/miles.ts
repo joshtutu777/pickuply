@@ -18,8 +18,16 @@ export function straightMiles(
   return earth * 2 * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
+/** A rounded zero is not a reliable delivery estimate. */
+export function tripMilesAreReliable(miles: number | null): boolean {
+  if (miles == null) return false;
+  const value = Number(miles);
+  if (!Number.isFinite(value)) return false;
+  return roundHalfMile(value) > 0;
+}
+
 export function tripLabel(miles: number | null, source: string | null): string {
-  if (miles == null || !source) return "—";
+  if (!tripMilesAreReliable(miles) || !source) return "—";
   const rounded = roundHalfMile(Number(miles));
   if (source === "driving") return `${rounded} driving miles`;
   return `${rounded} straight-line miles`;

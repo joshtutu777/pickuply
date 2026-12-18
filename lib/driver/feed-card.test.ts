@@ -45,6 +45,7 @@ test("places, distance, vehicle, helper, and pickup time stay readable", () => {
   assert.equal(routeLabel("30305", null), "30305 to No drop-off");
   assert.equal(tripDistanceLabel(12.5), "12.5 mi trip");
   assert.equal(tripDistanceLabel(null), "Trip distance not listed");
+  assert.equal(tripDistanceLabel(0), "Trip distance not listed");
   assert.equal(fromYouLabel(3.2), "About 3 mi from you");
   assert.equal(fromYouLabel(0), "About 0 mi from you");
   assert.equal(fromYouLabel(null), "Distance from you not listed");

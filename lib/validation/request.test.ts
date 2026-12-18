@@ -4,7 +4,7 @@ import test from "node:test";
 import { fees } from "../constants";
 import { emptyDraft } from "../types";
 import { driverApplyEmailError, profileEmailError, requestEmailError } from "./email";
-import { validateStep } from "./request";
+import { sameZipCityWarning, validateStep } from "./request";
 
 test("quote pricing needs no amount", () => {
   const draft = emptyDraft("delivery");
@@ -142,4 +142,16 @@ test("terms must be accepted on review", () => {
   assert.match(validateStep("verify", draft).agreedToTerms ?? "", /Agree/);
   draft.agreedToTerms = true;
   assert.equal(validateStep("verify", draft).agreedToTerms, undefined);
+});
+
+test("the same ZIP for two cities is a warning, not a blocked request", () => {
+  const draft = emptyDraft("delivery");
+  draft.pickupCity = "Atlanta";
+  draft.pickupZip = "30013";
+  draft.dropoffCity = "Conyers";
+  draft.dropoffZip = "30013";
+  assert.match(sameZipCityWarning(draft) ?? "", /reliable distance/);
+  assert.equal(validateStep("where", { ...draft, pickupStreet: "1 Main", dropoffStreet: "2 Main", preferredDate: "asap" }).pickupZip, undefined);
+  draft.dropoffCity = "Atlanta";
+  assert.equal(sameZipCityWarning(draft), null);
 });

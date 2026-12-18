@@ -222,3 +222,21 @@ export function valueWarning(draft: RequestDraft): string | null {
   if (cents == null || !needsValueApproval(cents)) return null;
   return valueApprovalWarning;
 }
+
+/** Same ZIP with two city names cannot produce a reliable centroid distance. */
+export function sameZipCityWarning(draft: {
+  service: string;
+  pickupCity: string;
+  pickupZip: string;
+  dropoffCity: string;
+  dropoffZip: string;
+}): string | null {
+  if (draft.service === "junk") return null;
+  const pickupZip = draft.pickupZip.replace(/\D/g, "").slice(0, 5);
+  const dropoffZip = draft.dropoffZip.replace(/\D/g, "").slice(0, 5);
+  if (pickupZip.length !== 5 || pickupZip !== dropoffZip) return null;
+  const pickupCity = draft.pickupCity.trim().toLowerCase();
+  const dropoffCity = draft.dropoffCity.trim().toLowerCase();
+  if (!pickupCity || !dropoffCity || pickupCity === dropoffCity) return null;
+  return "Those cities do not share a reliable distance for this ZIP. Check both addresses. The trip length stays blank until the locations can be measured.";
+}

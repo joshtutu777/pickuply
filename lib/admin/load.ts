@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { inTestLane, type TestLane } from "@/lib/admin/test-lane";
 import { coverageSummary } from "@/lib/driver/coverage";
+import { adminNavBadges } from "@/lib/admin/badges";
 import { requireAdmin } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -206,6 +207,111 @@ export const loadAdminDashboard = cache(async function loadAdminDashboard(lane: 
       needs,
       now,
     };
+  } catch {
+    return { error: true };
+  }
+});
+
+export type AdminBadgeResult =
+  | { error: false; needsAction: number; requests: number; drivers: number }
+  | { error: true };
+
+/** Counts for the admin navigation. This does not load the request list, photos, or audit rows. */
+export const loadAdminBadgeCounts = cache(async function loadAdminBadgeCounts(
+  lane: TestLane = "real",
+): Promise<AdminBadgeResult> {
+  await requireAdmin("/admin");
+  const now = Date.now();
+  try {
+    const supabase = await createClient();
+    let jobsRequest = supabase
+      .from("jobs")
+      .select("id, status, created_at, quote_expires_at, payment_status, payment_due_at, detail_request, is_test")
+      .order("created_at", { ascending: false })
+      .limit(2000);
+    if (lane !== "all") jobsRequest = jobsRequest.eq("is_test", lane === "test");
+    const [jobsResult, driversResult] = await Promise.all([
+      jobsRequest,
+      supabase.from("drivers").select("profile_id, status, home_city, created_at").eq("status", "pending_review").limit(2000),
+    ]);
+    if (jobsResult.error || driversResult.error) return { error: true };
+
+    const jobRows = jobsResult.data ?? [];
+    const openIds = jobRows.filter((job) => job.status === "open").map((job) => job.id);
+    const timedIds = jobRows.filter((job) => job.status === "open" || job.status === "quoted").map((job) => job.id);
+    const driverIds = (driversResult.data ?? []).map((driver) => driver.profile_id);
+    const [offersResult, eventsResult, profilesResult] = await Promise.all([
+      openIds.length > 0
+        ? supabase.from("job_offers").select("job_id").in("job_id", openIds)
+        : Promise.resolve({ data: [] as { job_id: string }[], error: null }),
+      timedIds.length > 0
+        ? supabase
+            .from("job_events")
+            .select("job_id, created_at, data")
+            .eq("type", "status")
+            .in("job_id", timedIds)
+            .order("created_at", { ascending: false })
+        : Promise.resolve({ data: [] as { job_id: string; created_at: string; data: unknown }[], error: null }),
+      driverIds.length > 0
+        ? supabase.from("profiles").select("id, is_test").in("id", driverIds)
+        : Promise.resolve({ data: [] as { id: string; is_test: boolean }[], error: null }),
+    ]);
+    if (offersResult.error || eventsResult.error || profilesResult.error) return { error: true };
+
+    const offerCounts = new Map<string, number>();
+    for (const offer of offersResult.data ?? []) {
+      offerCounts.set(offer.job_id, (offerCounts.get(offer.job_id) ?? 0) + 1);
+    }
+    const openedAt = new Map<string, string>();
+    const quotedAt = new Map<string, string>();
+    for (const event of eventsResult.data ?? []) {
+      const to = event.data && typeof event.data === "object" && "to" in event.data ? event.data.to : null;
+      if (to === "open" && !openedAt.has(event.job_id)) openedAt.set(event.job_id, event.created_at);
+      if (to === "quoted" && !quotedAt.has(event.job_id)) quotedAt.set(event.job_id, event.created_at);
+    }
+    const testByProfile = new Map((profilesResult.data ?? []).map((profile) => [profile.id, Boolean(profile.is_test)]));
+
+    const jobs: AdminJob[] = jobRows.map((job) => ({
+      id: job.id,
+      service: "",
+      status: job.status,
+      createdAt: job.created_at,
+      pricingMethod: "",
+      pickupArea: "",
+      zoneId: null,
+      paymentStatus: job.payment_status,
+      paymentDueAt: job.payment_due_at,
+      quoteExpiresAt: job.quote_expires_at,
+      assignedDriverId: null,
+      customerId: null,
+      preferredDate: "",
+      itemValueCents: null,
+      offerCents: null,
+      budgetMinCents: null,
+      budgetMaxCents: null,
+      priceCents: null,
+      openedAt: openedAt.get(job.id) ?? null,
+      quotedAt: quotedAt.get(job.id) ?? null,
+      offerCount: offerCounts.get(job.id) ?? 0,
+      hasRequestPhotos: false,
+      overThousand: false,
+      specialty: false,
+      detailsOpen: detailRequestOpen(job.detail_request),
+    }));
+    const drivers: AdminDriver[] = (driversResult.data ?? [])
+      .filter((driver) => inTestLane(testByProfile.get(driver.profile_id) ?? false, lane))
+      .map((driver) => ({
+        id: driver.profile_id,
+        status: driver.status,
+        homeCity: driver.home_city,
+        zoneId: null,
+        online: false,
+        licenseExpires: null,
+        insuranceExpires: null,
+        createdAt: driver.created_at,
+        name: null,
+      }));
+    return { error: false, ...adminNavBadges(jobs, drivers, now) };
   } catch {
     return { error: true };
   }

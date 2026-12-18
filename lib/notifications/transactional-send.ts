@@ -40,14 +40,15 @@ import {
   runTransactionalPass,
   bulkChainIsActive,
   smsMinuteIsIdle,
-  type SmsIdleSignals,
   type AudienceMode,
   type BookingNotice,
   type PlannedSms,
+  type SmsIdleSignals,
   type TimerJob,
   type TransactionalIo,
   type TransactionalSettings,
 } from "@/lib/notifications/transactional";
+import { assignedAckDue, pickupReminderDue } from "@/lib/notifications/sms-due";
 
 type ServiceClient = ReturnType<typeof createServiceClient>;
 
@@ -1423,7 +1424,7 @@ export async function smsDrainIsIdle(supabase: ServiceClient): Promise<boolean |
   const messageMarker = await supabase.from("platform_settings").select("message_sms_enabled_at").eq("id", 1).maybeSingle();
   if (messageMarker.error) return null;
   const messageTextsOn = Boolean(messageMarker.data?.message_sms_enabled_at);
-  const [openJobs, assignedAuthorized, uncheckedNotices, payoutNotices, upcomingPickups, pendingMessages] =
+  const [openJobs, assignedAuthorized, uncheckedNotices, payoutNotices, upcomingPickups, pendingMessages, otherDue] =
     await Promise.all([
       hasRow(
         supabase
@@ -1434,15 +1435,7 @@ export async function smsDrainIsIdle(supabase: ServiceClient): Promise<boolean |
           .gte("created_at", enabledAt)
           .limit(1),
       ),
-      hasRow(
-        supabase
-          .from("jobs")
-          .select("id")
-          .eq("status", "assigned")
-          .eq("is_test", false)
-          .in("payment_status", ["authorized", "paid", "captured"])
-          .limit(1),
-      ),
+      assignedAckWorkDue(supabase, enabledAt),
       hasRow(
         supabase
           .from("notifications")
@@ -1462,17 +1455,7 @@ export async function smsDrainIsIdle(supabase: ServiceClient): Promise<boolean |
           .in("kind", ["payout_initiated", "payout_paid", "payout_failed"])
           .limit(1),
       ),
-      hasRow(
-        supabase
-          .from("jobs")
-          .select("id")
-          .in("status", ["assigned", "en_route", "arrived"])
-          .eq("is_test", false)
-          .is("pickup_confirmed_at", null)
-          .in("payment_status", ["authorized", "paid"])
-          .not("scheduled_pickup_start", "is", null)
-          .limit(1),
-      ),
+      pickupWorkDue(supabase),
       messageTextsOn
         ? hasRow(
             supabase
@@ -1484,8 +1467,9 @@ export async function smsDrainIsIdle(supabase: ServiceClient): Promise<boolean |
               .limit(1),
           )
         : Promise.resolve(false),
+      otherReminderWorkDue(supabase),
     ]);
-  const flags = [openJobs, assignedAuthorized, uncheckedNotices, payoutNotices, upcomingPickups, pendingMessages];
+  const flags = [openJobs, assignedAuthorized, uncheckedNotices, payoutNotices, upcomingPickups, pendingMessages, otherDue];
   if (flags.some((flag) => flag === null)) return null;
   return smsMinuteIsIdle({
     textsEnabled: true,
@@ -1495,7 +1479,128 @@ export async function smsDrainIsIdle(supabase: ServiceClient): Promise<boolean |
     uncheckedNotices: uncheckedNotices === true || payoutNotices === true,
     upcomingPickups: upcomingPickups === true,
     pendingMessages: pendingMessages === true,
+    otherDue: otherDue === true,
   });
+}
+
+async function assignedAckWorkDue(supabase: ServiceClient, enabledAt: string): Promise<boolean | null> {
+  const jobs = await supabase
+    .from("jobs")
+    .select("id, preferred_date, payment_status, assigned_driver_id")
+    .eq("status", "assigned")
+    .eq("is_test", false)
+    .in("payment_status", ["authorized", "paid", "captured"])
+    .limit(200);
+  if (jobs.error) return null;
+  const rows = jobs.data ?? [];
+  if (rows.length === 0) return false;
+  if (rows.length === 200) return null;
+  const ids = rows.map((row) => row.id as string);
+  const schedule = await supabase.from("platform_settings").select("reminder_schedules_enabled_at").eq("id", 1).maybeSingle();
+  if (schedule.error) return null;
+  const scheduledEnabledAt = (schedule.data?.reminder_schedules_enabled_at as string | null) ?? null;
+  const [events, texts] = await Promise.all([
+    supabase.from("job_events").select("job_id, type, created_at").in("job_id", ids).in("type", ["payment_authorized", "driver_acknowledged"]),
+    supabase.from("transactional_sms").select("dedupe_key").in("job_id", ids).in("kind", ["ack_reminder", "admin_no_ack"]),
+  ]);
+  if (events.error || texts.error) return null;
+  const keys = new Set((texts.data ?? []).map((row) => row.dedupe_key as string));
+  const now = Date.now();
+  for (const row of rows) {
+    const jobEvents = (events.data ?? []).filter((event) => event.job_id === row.id);
+    const authorizedAt = jobEvents
+      .filter((event) => event.type === "payment_authorized")
+      .map((event) => String(event.created_at))
+      .sort()
+      .at(-1) ?? null;
+    const driverId = (row.assigned_driver_id as string | null) ?? null;
+    if (
+      assignedAckDue({
+        urgency: (row.preferred_date as string) ?? "",
+        paymentStatus: (row.payment_status as string | null) ?? null,
+        authorizedAt,
+        acknowledged: jobEvents.some((event) => event.type === "driver_acknowledged"),
+        driverId,
+        enabledAt,
+        scheduledEnabledAt,
+        now,
+        driverKeyPresent: driverId ? keys.has(`ack-reminder:${row.id}:${driverId}`) : true,
+        adminKeyPresent: keys.has(`admin:no-ack:${row.id}`),
+      })
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function pickupWorkDue(supabase: ServiceClient): Promise<boolean | null> {
+  const schedule = await supabase.from("platform_settings").select("reminder_schedules_enabled_at").eq("id", 1).maybeSingle();
+  if (schedule.error) return null;
+  const enabledAt = (schedule.data?.reminder_schedules_enabled_at as string | null) ?? null;
+  if (!enabledAt) return false;
+  const jobs = await supabase
+    .from("jobs")
+    .select("id, scheduled_pickup_start")
+    .in("status", ["assigned", "en_route", "arrived"])
+    .eq("is_test", false)
+    .is("pickup_confirmed_at", null)
+    .in("payment_status", ["authorized", "paid"])
+    .not("scheduled_pickup_start", "is", null)
+    .limit(200);
+  if (jobs.error) return null;
+  const rows = jobs.data ?? [];
+  if (rows.length === 0) return false;
+  if (rows.length === 200) return null;
+  const ids = rows.map((row) => row.id as string);
+  const texts = await supabase
+    .from("transactional_sms")
+    .select("job_id, dedupe_key, kind")
+    .in("job_id", ids)
+    .in("kind", ["pickup_upcoming", "pickup_missed", "pickup_urgent", "admin_pickup_late"]);
+  if (texts.error) return null;
+  const now = Date.now();
+  for (const row of rows) {
+    const sent = new Set(
+      (texts.data ?? [])
+        .filter((item) => item.job_id === row.id)
+        .map((item) => (item.kind === "admin_pickup_late" ? "admin" : String(item.dedupe_key).split(":").pop() ?? "")),
+    );
+    if (pickupReminderDue({ pickupAt: row.scheduled_pickup_start as string, enabledAt, now, sent })) return true;
+  }
+  return false;
+}
+
+/** Delivery and support reminders are not covered by the assigned-booking check. */
+async function otherReminderWorkDue(supabase: ServiceClient): Promise<boolean | null> {
+  const schedule = await supabase.from("platform_settings").select("reminder_schedules_enabled_at").eq("id", 1).maybeSingle();
+  if (schedule.error) return null;
+  const enabledAt = (schedule.data?.reminder_schedules_enabled_at as string | null) ?? null;
+  if (!enabledAt) return false;
+  const [delivered, help, tickets] = await Promise.all([
+    hasRow(
+      supabase
+        .from("jobs")
+        .select("id")
+        .eq("status", "delivered")
+        .is("customer_confirmed_at", null)
+        .eq("is_test", false)
+        .gte("delivered_at", enabledAt)
+        .limit(1),
+    ),
+    hasRow(supabase.from("help_requests").select("id").gte("updated_at", enabledAt).neq("status", "resolved").limit(1)),
+    hasRow(
+      supabase
+        .from("support_tickets")
+        .select("id")
+        .gte("updated_at", enabledAt)
+        .not("status", "in", "(resolved,closed)")
+        .eq("is_test", false)
+        .limit(1),
+    ),
+  ]);
+  if (delivered === null || help === null || tickets === null) return null;
+  return delivered || help || tickets;
 }
 
 function idleSignals(partial: Pick<SmsIdleSignals, "textsEnabled" | "queued">): SmsIdleSignals {
@@ -1507,6 +1612,7 @@ function idleSignals(partial: Pick<SmsIdleSignals, "textsEnabled" | "queued">): 
     assignedAuthorized: false,
     upcomingPickups: false,
     pendingMessages: false,
+    otherDue: false,
   };
 }
 

@@ -141,6 +141,14 @@ async function DriverJob({
       {retired ? <p className="mt-3 text-base text-ink">This job is closed.</p> : null}
       {!retired && next.nextStatus ? (
         <div className="sticky top-2 z-10 mt-3 grid gap-3 rounded-3xl bg-paper p-3 ring-1 ring-line">
+          {next.nextStatus === "en_route" ? (
+            <p className="text-base text-ink">
+              Confirm the pickup and drop-off, the time, the item, the vehicle, and loading help with the customer before you start.{" "}
+              <a href="#messages" className="font-semibold text-brand">
+                Message the customer
+              </a>
+            </p>
+          ) : null}
           <AdvanceButton jobId={job.id} nextStatus={next.nextStatus} label={next.label} />
           {needsProof ? (
             <ProofForm jobId={job.id} locationEnabled={Boolean(settings?.proof_location_enabled)} defaultStage={proofStage} />
@@ -328,7 +336,7 @@ async function DriverJob({
       <DetailsFold title="Photos">
         <ProofGallery jobId={job.id} />
       </DetailsFold>
-      <DetailsFold title="Messages">
+      <DetailsFold title="Messages" open={job.status === "assigned"}>
         <div id="messages">
           <JobMessages jobId={job.id} showQuickReplies />
         </div>
