@@ -3,6 +3,7 @@ import { homeFor } from "@/lib/auth/mode";
 import { readMode } from "@/lib/auth/mode-cookie";
 import { getOptionalSession } from "@/lib/auth/session";
 import { cityFromArea } from "@/lib/jobs/next-action";
+import { messageUnreadCount } from "@/lib/messages/unread-count";
 import { createClient } from "@/lib/supabase/server";
 import { SiteHeader } from "@/components/site-header";
 import { CustomerOfferWatch } from "@/components/account/offer-watch";
@@ -25,14 +26,10 @@ export async function HeaderSession() {
   const session = await getOptionalSession();
   if (!session) return <SiteHeader state={{ status: "signed-out" }} />;
   const supabase = await createClient();
-  const [{ count }, inbox] = await Promise.all([
+  const [{ count }, messageUnread] = await Promise.all([
     supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null),
-    supabase.rpc("my_inbox"),
+    messageUnreadCount(supabase),
   ]);
-  const messageUnread = ((inbox.data ?? []) as { unread?: number }[]).reduce(
-    (sum, row) => sum + Number(row.unread ?? 0),
-    0,
-  );
   const mode = await readMode();
   const { data: driver } = await supabase
     .from("drivers")

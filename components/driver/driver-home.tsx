@@ -23,6 +23,7 @@ import {
   type StoredOffer,
 } from "@/lib/driver/feed-card";
 import { createClient } from "@/lib/supabase/client";
+import { pollInterval } from "@/lib/ui/poll-backoff";
 
 type FeedJob = {
   id: string;
@@ -273,9 +274,15 @@ export function DriverHome({
     const start = window.setTimeout(() => {
       void loadFeed();
     }, 0);
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void loadFeed();
-    }, 20000);
+    let realtimeReady = false;
+    let pollTimer = 0;
+    const schedulePoll = () => {
+      pollTimer = window.setTimeout(() => {
+        if (document.visibilityState === "visible") void loadFeed();
+        schedulePoll();
+      }, pollInterval(realtimeReady, 60_000, 20_000));
+    };
+    schedulePoll();
     const refreshIfVisible = () => {
       if (document.visibilityState === "visible") void loadFeed();
     };
@@ -283,15 +290,18 @@ export function DriverHome({
     window.addEventListener("online", refreshIfVisible);
     window.addEventListener("focus", refreshIfVisible);
     const supabase = createClient();
+    // The signal row has no driver id. Eligibility is still applied when the feed reloads.
     const channel = supabase
       .channel(`driver-feed-${userId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "job_feed_signals" }, () => {
         void loadFeed();
       })
-      .subscribe();
+      .subscribe((status) => {
+        realtimeReady = status === "SUBSCRIBED";
+      });
     return () => {
       window.clearTimeout(start);
-      window.clearInterval(timer);
+      window.clearTimeout(pollTimer);
       document.removeEventListener("visibilitychange", refreshIfVisible);
       window.removeEventListener("online", refreshIfVisible);
       window.removeEventListener("focus", refreshIfVisible);

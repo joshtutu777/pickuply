@@ -6,8 +6,24 @@ import { useRouter } from "next/navigation";
 export function AdminAutoRefresh() {
   const router = useRouter();
   useEffect(() => {
-    const timer = window.setInterval(() => router.refresh(), 30_000);
-    return () => window.clearInterval(timer);
+    let timer = 0;
+    const refreshIfVisible = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        refreshIfVisible();
+        schedule();
+      }, 30_000);
+    };
+    document.addEventListener("visibilitychange", refreshIfVisible);
+    window.addEventListener("focus", refreshIfVisible);
+    schedule();
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refreshIfVisible);
+      window.removeEventListener("focus", refreshIfVisible);
+    };
   }, [router]);
   return null;
 }

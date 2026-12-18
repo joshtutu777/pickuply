@@ -2,16 +2,8 @@
   "ignoreCommand": "node -e \"process.exit(process.env.VERCEL_ENV === 'preview' ? 0 : 1)\"",
   "crons": [
     {
-      "path": "/api/cron/funnel-retention",
-      "schedule": "0 4 * * *"
-    },
-    {
       "path": "/api/cron/sms",
       "schedule": "* * * * *"
-    },
-    {
-      "path": "/api/cron/notifications",
-      "schedule": "*/5 * * * *"
     },
     {
       "path": "/api/cron/replacement-authorization",

@@ -2,6 +2,7 @@ import { homeFor } from "@/lib/auth/mode";
 import { readMode } from "@/lib/auth/mode-cookie";
 import { getOptionalSession } from "@/lib/auth/session";
 import { BottomNav } from "@/components/mobile/bottom-nav";
+import { messageUnreadCount } from "@/lib/messages/unread-count";
 import { createClient } from "@/lib/supabase/server";
 
 export async function MobileFrame() {
@@ -12,11 +13,11 @@ export async function MobileFrame() {
   let surface: "customer" | "driver" | "admin" | null = session?.role ?? null;
   if (session) {
     const supabase = await createClient();
-    const [{ data }, alerts] = await Promise.all([
-      supabase.rpc("my_inbox"),
+    const [unread, alerts] = await Promise.all([
+      messageUnreadCount(supabase),
       supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null),
     ]);
-    messageUnread = ((data ?? []) as { unread?: number }[]).reduce((sum, row) => sum + Number(row.unread ?? 0), 0);
+    messageUnread = unread;
     alertUnread = alerts.count ?? 0;
     const mode = await readMode();
     const { data: driver } = await supabase.from("drivers").select("profile_id").eq("profile_id", session.userId).maybeSingle();

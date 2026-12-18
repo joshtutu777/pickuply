@@ -39,6 +39,8 @@ import {
   drainShouldHandOff,
   runTransactionalPass,
   bulkChainIsActive,
+  smsMinuteIsIdle,
+  type SmsIdleSignals,
   type AudienceMode,
   type BookingNotice,
   type PlannedSms,
@@ -1388,9 +1390,134 @@ export function scheduleMessageTexts(): void {
   }
 }
 
+type IdleQuery = PromiseLike<{ data: unknown; error: { message: string } | null }>;
+
+async function hasRow(query: IdleQuery): Promise<boolean | null> {
+  try {
+    const { data, error } = await query;
+    if (error) return null;
+    return Array.isArray(data) && data.length > 0;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True only when the minute text job has nothing to send or mark.
+ * A probe error returns null so the caller keeps the full path.
+ * Campaign sends stay in dispatchDueSms and are not decided here.
+ */
+export async function smsDrainIsIdle(supabase: ServiceClient): Promise<boolean | null> {
+  let settings: TransactionalSettings;
+  try {
+    settings = await createIo(supabase).settings();
+  } catch {
+    return null;
+  }
+  const queued = await hasRow(
+    supabase.from("transactional_sms").select("id").eq("status", "queued").limit(1),
+  );
+  if (queued === null) return null;
+  if (!settings.enabledAt) return smsMinuteIsIdle(idleSignals({ textsEnabled: false, queued }));
+  const enabledAt = settings.enabledAt;
+  const messageMarker = await supabase.from("platform_settings").select("message_sms_enabled_at").eq("id", 1).maybeSingle();
+  if (messageMarker.error) return null;
+  const messageTextsOn = Boolean(messageMarker.data?.message_sms_enabled_at);
+  const [openJobs, assignedAuthorized, uncheckedNotices, payoutNotices, upcomingPickups, pendingMessages] =
+    await Promise.all([
+      hasRow(
+        supabase
+          .from("jobs")
+          .select("id")
+          .eq("status", "open")
+          .eq("is_test", false)
+          .gte("created_at", enabledAt)
+          .limit(1),
+      ),
+      hasRow(
+        supabase
+          .from("jobs")
+          .select("id")
+          .eq("status", "assigned")
+          .eq("is_test", false)
+          .in("payment_status", ["authorized", "paid", "captured"])
+          .limit(1),
+      ),
+      hasRow(
+        supabase
+          .from("notifications")
+          .select("id")
+          .gte("created_at", enabledAt)
+          .is("transactional_checked_at", null)
+          .not("job_id", "is", null)
+          .neq("kind", "new_job")
+          .limit(1),
+      ),
+      hasRow(
+        supabase
+          .from("notifications")
+          .select("id")
+          .gte("created_at", enabledAt)
+          .is("transactional_checked_at", null)
+          .in("kind", ["payout_initiated", "payout_paid", "payout_failed"])
+          .limit(1),
+      ),
+      hasRow(
+        supabase
+          .from("jobs")
+          .select("id")
+          .in("status", ["assigned", "en_route", "arrived"])
+          .eq("is_test", false)
+          .is("pickup_confirmed_at", null)
+          .in("payment_status", ["authorized", "paid"])
+          .not("scheduled_pickup_start", "is", null)
+          .limit(1),
+      ),
+      messageTextsOn
+        ? hasRow(
+            supabase
+              .from("messages")
+              .select("id")
+              .is("deleted_at", null)
+              .gte("created_at", new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString())
+              .lte("created_at", new Date(Date.now() - 30 * 60 * 1000).toISOString())
+              .limit(1),
+          )
+        : Promise.resolve(false),
+    ]);
+  const flags = [openJobs, assignedAuthorized, uncheckedNotices, payoutNotices, upcomingPickups, pendingMessages];
+  if (flags.some((flag) => flag === null)) return null;
+  return smsMinuteIsIdle({
+    textsEnabled: true,
+    queued,
+    openJobs: openJobs === true,
+    assignedAuthorized: assignedAuthorized === true,
+    uncheckedNotices: uncheckedNotices === true || payoutNotices === true,
+    upcomingPickups: upcomingPickups === true,
+    pendingMessages: pendingMessages === true,
+  });
+}
+
+function idleSignals(partial: Pick<SmsIdleSignals, "textsEnabled" | "queued">): SmsIdleSignals {
+  return {
+    textsEnabled: partial.textsEnabled,
+    queued: partial.queued,
+    uncheckedNotices: false,
+    openJobs: false,
+    assignedAuthorized: false,
+    upcomingPickups: false,
+    pendingMessages: false,
+  };
+}
+
 /** One-minute fallback. It does not start a second chain while one is already submitting. */
 export async function runScheduledSmsDrain(): Promise<{ sent: number; skipped: number; failed: number }> {
   const supabase = createServiceClient();
+  try {
+    if (await smsDrainIsIdle(supabase)) return { sent: 0, skipped: 0, failed: 0 };
+  } catch {
+    // A failed idle check keeps the full sender so a waiting text is not skipped.
+  }
   await dispatchDirectTexts();
   try {
     await enqueueOpenDriverTexts(supabase);

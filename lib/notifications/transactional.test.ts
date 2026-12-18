@@ -7,6 +7,7 @@ import {
   planAckReminder,
   planAdminAck,
   bulkChainIsActive,
+  smsMinuteIsIdle,
   bulkGapMs,
   bulkSubmissionMs,
   drainDeadlineMs,
@@ -406,6 +407,21 @@ test("one slice submits a few new-job texts and leaves the rest queued", async (
   assert.equal(bulkChainIsActive(start, start + 14_000), true);
   assert.equal(bulkChainIsActive(start, start + 15_000), false);
   assert.equal(bulkChainIsActive(null, start), false);
+  const quiet = {
+    textsEnabled: true,
+    queued: false,
+    uncheckedNotices: false,
+    openJobs: false,
+    assignedAuthorized: false,
+    upcomingPickups: false,
+    pendingMessages: false,
+  };
+  assert.equal(smsMinuteIsIdle(quiet), true);
+  assert.equal(smsMinuteIsIdle({ ...quiet, assignedAuthorized: true }), false);
+  assert.equal(smsMinuteIsIdle({ ...quiet, queued: true }), false);
+  assert.equal(smsMinuteIsIdle({ ...quiet, textsEnabled: false, queued: true }), false);
+  assert.equal(smsMinuteIsIdle({ ...quiet, textsEnabled: false }), true);
+  assert.equal(smsMinuteIsIdle({ ...quiet, pendingMessages: true }), false);
 });
 
 test("a fresh slice still submits when the carrier gap is longer than the slice", async () => {

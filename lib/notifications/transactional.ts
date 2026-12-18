@@ -635,6 +635,34 @@ export function bulkChainIsActive(lastSentAt: number | null, now: number): boole
   return lastSentAt != null && now - lastSentAt >= 0 && now - lastSentAt < chainActiveWindowMs;
 }
 
+/** Signals from the same places the minute text job reads. A true value means a text may still be due. */
+export type SmsIdleSignals = {
+  textsEnabled: boolean;
+  queued: boolean;
+  uncheckedNotices: boolean;
+  openJobs: boolean;
+  assignedAuthorized: boolean;
+  upcomingPickups: boolean;
+  pendingMessages: boolean;
+};
+
+/**
+ * The minute job can return before the driver match only when every source it sends from is empty.
+ * A queued row still runs, including when texts are switched off, so those rows are marked skipped.
+ * Assigned paid bookings stay on the full path so acknowledgement and pickup texts still go out.
+ */
+export function smsMinuteIsIdle(signals: SmsIdleSignals): boolean {
+  if (signals.queued) return false;
+  if (!signals.textsEnabled) return true;
+  return !(
+    signals.uncheckedNotices ||
+    signals.openJobs ||
+    signals.assignedAuthorized ||
+    signals.upcomingPickups ||
+    signals.pendingMessages
+  );
+}
+
 export const followupWindowMs = 15 * 60 * 1000;
 
 export function followupWindow(now: Date): string {

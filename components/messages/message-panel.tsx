@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { containsContact } from "@/lib/messages/contact";
+import { startVisiblePoll } from "@/lib/ui/visible-poll";
 import { UploadPicker } from "@/components/upload-picker";
 import { compressImage, imageAccept } from "@/lib/photos";
 import { isPdf, sniffImage } from "@/lib/images/sniff";
@@ -107,13 +108,13 @@ export function MessagePanel({
   }
 
   useEffect(() => {
-    const timer = window.setInterval(async () => {
+    return startVisiblePoll(10_000, async () => {
       const response = await fetch(`/api/messages/${threadId}`);
-      if (!response.ok) return;
+      if (!response.ok) return false;
       const payload = (await response.json()) as { messages?: ChatMessage[] };
       if (payload.messages) setMessages(payload.messages);
-    }, 10000);
-    return () => window.clearInterval(timer);
+      return true;
+    });
   }, [threadId]);
 
   async function send(event: FormEvent) {

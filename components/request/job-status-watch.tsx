@@ -3,6 +3,8 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { pollInterval, realtimeEqualityFilter } from "@/lib/ui/poll-backoff";
+import { startVisiblePoll } from "@/lib/ui/visible-poll";
 
 /** Reload this job when its status changes, including a driver delivery update. */
 export function JobStatusWatch({ jobId, status }: { jobId: string; status: string }) {
@@ -21,33 +23,33 @@ export function JobStatusWatch({ jobId, status }: { jobId: string; status: strin
       timer = window.setTimeout(() => router.refresh(), 300);
     };
     const check = async () => {
-      const { data } = await supabase.from("jobs").select("status").eq("id", jobId).maybeSingle();
-      if (!data?.status || data.status === seen.current) return;
-      seen.current = data.status;
-      refresh();
+      const { data, error } = await supabase.from("jobs").select("status").eq("id", jobId).maybeSingle();
+      if (error) return false;
+      if (data?.status && data.status !== seen.current) {
+        seen.current = data.status;
+        refresh();
+      }
+      return true;
     };
-    const channel = supabase
-      .channel(`job-status-${jobId}`)
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "jobs", filter: `id=eq.${jobId}` },
-        refresh,
-      )
-      .subscribe();
-    const poll = window.setInterval(() => {
-      if (document.visibilityState === "visible") void check();
-    }, 4000);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void check();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", onVisible);
+    let realtimeReady = false;
+    const statusFilter = realtimeEqualityFilter("id", jobId);
+    const channel = statusFilter
+      ? supabase
+          .channel(`job-status-${jobId}`)
+          .on(
+            "postgres_changes",
+            { event: "UPDATE", schema: "public", table: "jobs", filter: statusFilter },
+            refresh,
+          )
+          .subscribe((status) => {
+            realtimeReady = status === "SUBSCRIBED";
+          })
+      : null;
+    const stopPoll = startVisiblePoll(() => pollInterval(realtimeReady, 30_000, 4_000), check, 4_000);
     return () => {
       window.clearTimeout(timer);
-      window.clearInterval(poll);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", onVisible);
-      void supabase.removeChannel(channel);
+      stopPoll();
+      if (channel) void supabase.removeChannel(channel);
     };
   }, [jobId, router]);
 

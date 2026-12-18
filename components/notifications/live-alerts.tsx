@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/client";
 import { pushTrackingEvent } from "@/components/analytics/analytics-root";
 import { notificationEvent } from "@/lib/analytics/tracking";
 import { alertAllowed, claimAlert, shouldPlaySound, type AlertPrefs } from "@/lib/notifications/live-alert";
+import { pollInterval, realtimeEqualityFilter } from "@/lib/ui/poll-backoff";
+import { startVisiblePoll } from "@/lib/ui/visible-poll";
 import { readAlertPrefs } from "@/lib/notifications/alert-prefs";
 
 type AlertRow = { id: string; kind: string; title: string; body: string; href: string };
@@ -109,27 +111,43 @@ export function LiveAlerts() {
       }
     }
 
-    const start = window.setTimeout(() => void look(), 0);
-    const poll = window.setInterval(() => {
-      if (document.visibilityState === "visible") void look();
-    }, 25000);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void look();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", onVisible);
-    const channel = supabase
-      .channel("live-alerts")
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications" }, () => {
-        void look();
-      })
-      .subscribe();
+    let realtimeReady = false;
+    let stopped = false;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    const stopPoll = startVisiblePoll(
+      () => pollInterval(realtimeReady, 60_000, 25_000),
+      async () => {
+        try {
+          await look();
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      0,
+    );
+    void supabase.auth.getUser().then(({ data }) => {
+      if (stopped) return;
+      const userId = data.user?.id ?? "";
+      const filter = realtimeEqualityFilter("profile_id", userId);
+      if (!filter) return;
+      channel = supabase
+        .channel(`live-alerts-${userId}`)
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "notifications", filter },
+          () => {
+            void look();
+          },
+        )
+        .subscribe((status) => {
+          realtimeReady = status === "SUBSCRIBED";
+        });
+    });
     return () => {
-      window.clearTimeout(start);
-      window.clearInterval(poll);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", onVisible);
-      void supabase.removeChannel(channel);
+      stopped = true;
+      stopPoll();
+      if (channel) void supabase.removeChannel(channel);
     };
   }, [router]);
 

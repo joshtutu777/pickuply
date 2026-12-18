@@ -11,6 +11,7 @@ import {
   type AttachmentKind,
 } from "@/lib/admin/message-files";
 import { containsContact } from "@/lib/messages/contact";
+import { startVisiblePoll } from "@/lib/ui/visible-poll";
 import { sniffImage, isPdf } from "@/lib/images/sniff";
 import { compressImage, imageAccept } from "@/lib/photos";
 import { createClient } from "@/lib/supabase/client";
@@ -67,11 +68,11 @@ export function AdminConversation({
   }, [initialMessages, initialFiles]);
 
   useEffect(() => {
-    const timer = window.setInterval(async () => {
+    return startVisiblePoll(10_000, async () => {
       const response = await fetch(`/api/messages/${threadId}`);
-      if (!response.ok) return;
+      if (!response.ok) return false;
       const payload = (await response.json()) as { messages?: AdminChatMessage[] };
-      if (!payload.messages) return;
+      if (!payload.messages) return true;
       const incoming = payload.messages;
       let changed = false;
       setMessages((current) => {
@@ -81,8 +82,8 @@ export function AdminConversation({
         return incoming;
       });
       if (changed) router.refresh();
-    }, 10000);
-    return () => window.clearInterval(timer);
+      return true;
+    });
   }, [router, threadId]);
 
   useEffect(() => {
