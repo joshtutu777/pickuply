@@ -1,6 +1,28 @@
 {
   "repository": "joshtutu777/pickuply",
   "branch": "main",
-  "sha": "1f7c4060f695a2cec4436bdd90e9669c95c719e6",
-  "deploymentId": "dpl_BsGCTPR3DUTKZMXss3AKrvq2WXb3"
+  "sha": "5ef222e893efee4adfdf1f1d1c82767d9e91374e",
+  "deploymentId": "dpl_AcProMutAiuUppRbyBc2iZVBs8jB",
+  "migration": "0176 applied. The unread and queued-text indexes and my_message_unread_count() are in place. pickuply-cron-history is scheduled at 15 7 * * * and has not deleted rows.",
+  "tests": "615 passed, 1 skipped, typecheck passed, and the production build passed before this deployment.",
+  "scheduler": {
+    "vercel": [
+      "/api/cron/sms * * * * *",
+      "/api/cron/replacement-authorization */5 * * * *"
+    ],
+    "database": [
+      "pickuply-notifications */5 * * * *",
+      "pickuply-funnel-retention 0 4 * * *",
+      "pickuply-payment-deadlines */5 * * * *",
+      "pickuply-auto-complete */15 * * * *",
+      "pickuply-transfers */15 * * * *",
+      "pickuply-payouts */15 * * * *",
+      "pickuply-payout-recovery 8,23,38,53 * * * *",
+      "pickuply-payout-watchdog 3,18,33,48 * * * *",
+      "pickuply-cron-history 15 7 * * *"
+    ],
+    "digitalocean": "Site lock remains on and SCHEDULER_ENABLED remains unset."
+  },
+  "rollbackDeploymentId": "dpl_BsGCTPR3DUTKZMXss3AKrvq2WXb3",
+  "uploadedMetadataSha": "ba8edbd73a82be108d7814a2423ffed76a17d414"
 }

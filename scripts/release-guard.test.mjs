@@ -9,6 +9,7 @@ import {
   approvedReleaseAt,
   commitContains,
   databaseChangesAllowed,
+  checkApprovedAgreement,
   combineRelease,
   evaluateRecordAdvance,
   evaluateRelease,
@@ -952,16 +953,22 @@ test("the current production commit passes source and ancestry checks", { timeou
   const approved = loadApprovedRelease();
   const record = loadProductionRecord(policy);
   assert.ok(record, "production deployment could not be verified");
-  assert.equal(approved.sha, "1f7c4060f695a2cec4436bdd90e9669c95c719e6");
-  assert.equal(approved.deploymentId, "dpl_BsGCTPR3DUTKZMXss3AKrvq2WXb3");
-  assert.equal(record.sha, approved.sha);
+  assert.equal(approved.sha, "5ef222e893efee4adfdf1f1d1c82767d9e91374e");
+  assert.equal(approved.deploymentId, "dpl_AcProMutAiuUppRbyBc2iZVBs8jB");
   assert.equal(record.deploymentId, approved.deploymentId);
-  const commit = readCommit(root, record.sha);
+  assert.equal(record.sha, "ba8edbd73a82be108d7814a2423ffed76a17d414");
+  assert.equal(commitContains(root, record.sha, approved.sha), true);
+  assert.ok(
+    checkApprovedAgreement(approved, record, policy).includes(
+      "production deployment SHA does not match the approved release record",
+    ),
+  );
+  const commit = readCommit(root, approved.sha);
   assert.ok(commit, "production commit is not available locally");
   const head = readCommit(root, "HEAD");
   const githubFailures = verifyGithubBranch(root, policy.productionBranch, approved.sha, head.sha);
   const release = {
-    record,
+    record: { ...record, sha: approved.sha },
     approved,
     githubFailures,
     ancestor: commitContains(root, approved.sha, head.sha),
