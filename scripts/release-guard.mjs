@@ -170,6 +170,7 @@ export const reviewedPayoutRolloutMigration = "supabase/migrations/0169_payout_r
 export const reviewedBookingConversionMigration = "supabase/migrations/0170_booking_conversion.sql";
 export const reviewedReleaseClearsPriceMigration = "supabase/migrations/0171_release_clears_price.sql";
 export const reviewedPaymentReminderClaimMigration = "supabase/migrations/0172_payment_reminder_claim.sql";
+export const reviewedReliableTripMilesMigration = "supabase/migrations/0177_reliable_trip_miles.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -207,7 +208,8 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedPayoutRolloutMigration &&
       path !== reviewedBookingConversionMigration &&
       path !== reviewedReleaseClearsPriceMigration &&
-      path !== reviewedPaymentReminderClaimMigration,
+      path !== reviewedPaymentReminderClaimMigration &&
+      path !== reviewedReliableTripMilesMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -287,6 +289,9 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   if (added.includes(reviewedPaymentReminderClaimMigration) && options.bookingConversionApplied !== true) {
     failures.push(`new migration files block the release: ${reviewedPaymentReminderClaimMigration}`);
+  }
+  if (added.includes(reviewedReliableTripMilesMigration) && options.reliableTripMilesApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedReliableTripMilesMigration}`);
   }
   return failures;
 }
@@ -441,6 +446,10 @@ export function readMessageControlsApplied(env) {
 
 export function readBookingConversionApplied(env) {
   return readReadyFunction(env, "booking_conversion_ready");
+}
+
+export function readReliableTripMilesApplied(env) {
+  return readReadyFunction(env, "reliable_trip_miles_ready");
 }
 
 export function stageOneReleaseApplied(probe) {
@@ -699,6 +708,7 @@ export function evaluateRelease(input) {
           payoutPilotApplied: input.payoutPilotApplied === true,
           payoutRolloutApplied: input.payoutRolloutApplied === true,
           bookingConversionApplied: input.bookingConversionApplied === true,
+          reliableTripMilesApplied: input.reliableTripMilesApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -1058,6 +1068,7 @@ async function main() {
   const messageControlsApplied = await readMessageControlsApplied(env);
   const stageOne = await readStageOneApplied(env);
   const bookingConversionApplied = await readBookingConversionApplied(env);
+  const reliableTripMilesApplied = await readReliableTripMilesApplied(env);
   const result = combineRelease(evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -1091,6 +1102,7 @@ async function main() {
     payoutPilotApplied: stageOne.payoutPilotApplied,
     payoutRolloutApplied: stageOne.payoutRolloutApplied,
     bookingConversionApplied,
+    reliableTripMilesApplied,
     record,
     approved,
     previousApproved,

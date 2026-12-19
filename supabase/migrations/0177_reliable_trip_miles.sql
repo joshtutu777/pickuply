@@ -1,7 +1,7 @@
 -- A rounded zero is not a reliable trip distance.
 -- The same ZIP on both ends is a centroid collision, not a measured trip.
 -- Verified street coordinates that are actually apart still store a distance.
--- Do not apply this file until the owner approves it.
+-- Apply this file only after the owner approves it.
 
 create or replace function public.set_job_trip_miles(job_id uuid, miles numeric, source text)
 returns void
@@ -74,3 +74,25 @@ $$;
 
 revoke all on function public.set_job_trip_miles(uuid, numeric, text) from public, anon;
 grant execute on function public.set_job_trip_miles(uuid, numeric, text) to authenticated;
+
+create or replace function public.reliable_trip_miles_ready()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname = 'set_job_trip_miles'
+      and pg_get_function_identity_arguments(p.oid) = 'job_id uuid, miles numeric, source text'
+      and pg_get_functiondef(p.oid) like '%stored := null%'
+      and pg_get_functiondef(p.oid) like '%pickup_zip%'
+  );
+$$;
+
+revoke all on function public.reliable_trip_miles_ready() from public, anon, authenticated;
+grant execute on function public.reliable_trip_miles_ready() to service_role;

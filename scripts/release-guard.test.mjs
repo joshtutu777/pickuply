@@ -32,6 +32,7 @@ import {
   readListingTextApplied,
   readPayoutWaitRemoved,
   readBookingConversionApplied,
+  readReliableTripMilesApplied,
   readMessageControlsApplied,
   readStageOneApplied,
   stageOneReleaseApplied,
@@ -67,6 +68,7 @@ import {
   reviewedBookingConversionMigration,
   reviewedReleaseClearsPriceMigration,
   reviewedPaymentReminderClaimMigration,
+  reviewedReliableTripMilesMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -126,7 +128,8 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedPayoutRolloutMigration || options?.payoutRolloutApplied !== true)
     .filter((path) => path !== reviewedBookingConversionMigration || options?.bookingConversionApplied !== true)
     .filter((path) => path !== reviewedReleaseClearsPriceMigration || options?.bookingConversionApplied !== true)
-    .filter((path) => path !== reviewedPaymentReminderClaimMigration || options?.bookingConversionApplied !== true);
+    .filter((path) => path !== reviewedPaymentReminderClaimMigration || options?.bookingConversionApplied !== true)
+    .filter((path) => path !== reviewedReliableTripMilesMigration || options?.reliableTripMilesApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -953,16 +956,20 @@ test("the current production commit passes source and ancestry checks", { timeou
   const approved = loadApprovedRelease();
   const record = loadProductionRecord(policy);
   assert.ok(record, "production deployment could not be verified");
-  assert.equal(approved.sha, "5ef222e893efee4adfdf1f1d1c82767d9e91374e");
-  assert.equal(approved.deploymentId, "dpl_AcProMutAiuUppRbyBc2iZVBs8jB");
   assert.equal(record.deploymentId, approved.deploymentId);
-  assert.equal(record.sha, "ba8edbd73a82be108d7814a2423ffed76a17d414");
-  assert.equal(commitContains(root, record.sha, approved.sha), true);
-  assert.ok(
-    checkApprovedAgreement(approved, record, policy).includes(
-      "production deployment SHA does not match the approved release record",
-    ),
-  );
+  if (record.sha === "ba8edbd73a82be108d7814a2423ffed76a17d414") {
+    assert.equal(approved.sha, "5ef222e893efee4adfdf1f1d1c82767d9e91374e");
+    assert.equal(approved.deploymentId, "dpl_AcProMutAiuUppRbyBc2iZVBs8jB");
+    assert.equal(commitContains(root, record.sha, approved.sha), true);
+    assert.ok(
+      checkApprovedAgreement(approved, record, policy).includes(
+        "production deployment SHA does not match the approved release record",
+      ),
+    );
+  } else {
+    assert.equal(record.sha, approved.sha);
+    assert.deepEqual(checkApprovedAgreement(approved, record, policy), []);
+  }
   const commit = readCommit(root, approved.sha);
   assert.ok(commit, "production commit is not available locally");
   const head = readCommit(root, "HEAD");
@@ -994,6 +1001,7 @@ test("the current production commit passes source and ancestry checks", { timeou
   const listingTextApplied = await readListingTextApplied(env);
   const payoutWaitRemoved = await readPayoutWaitRemoved(env);
   const bookingConversionApplied = await readBookingConversionApplied(env);
+  const reliableTripMilesApplied = await readReliableTripMilesApplied(env);
   const messageControlsApplied = await readMessageControlsApplied(env);
   const stageOne = await readStageOneApplied(env);
   const gates = {
@@ -1014,6 +1022,7 @@ test("the current production commit passes source and ancestry checks", { timeou
     listingTextApplied,
     payoutWaitRemoved,
     bookingConversionApplied,
+    reliableTripMilesApplied,
     messageControlsApplied,
     ...stageOne,
   };
