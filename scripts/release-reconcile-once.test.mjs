@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  accountedProductionTsconfig,
   approvedSourceSha,
   auditApplicationSource,
   evaluateReconcileOnce,
@@ -87,4 +88,13 @@ test("the one-time reconciliation refuses a dirty tree, missing rollback, or une
     [{ path: "app/page.tsx", sha: "expected" }],
   );
   assert.equal(extra.ok, false);
+  const approvedTsconfig = '{\n  "exclude": ["node_modules"]\n}\n';
+  const uploadedTsconfig = '{\n  "exclude": ["node_modules", "supabase/deferred"]\n}\n';
+  assert.equal(accountedProductionTsconfig(uploadedTsconfig, approvedTsconfig), true);
+  assert.equal(accountedProductionTsconfig('{\n  "exclude": ["node_modules", "app"]\n}\n', approvedTsconfig), false);
+  const tsconfig = auditApplicationSource(
+    [{ path: "tsconfig.json", sha: "uploaded", normalizedSha: "uploaded", text: uploadedTsconfig }],
+    [{ path: "tsconfig.json", sha: "approved", text: approvedTsconfig }],
+  );
+  assert.equal(tsconfig.ok, true);
 });

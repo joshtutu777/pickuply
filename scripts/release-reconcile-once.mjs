@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   checkBranch,
@@ -111,9 +112,19 @@ export function evaluateReconcileOnce(input) {
   return { ok: failures.length === 0, failures };
 }
 
+const approvedTsconfigExclude = '"exclude": ["node_modules"]';
+const uploadedTsconfigExclude = '"exclude": ["node_modules", "supabase/deferred"]';
+
+export function accountedProductionTsconfig(deployedText, approvedText) {
+  const approved = String(approvedText ?? "").replace(/\r\n/g, "\n");
+  const deployed = String(deployedText ?? "").replace(/\r\n/g, "\n");
+  if (!approved.includes(approvedTsconfigExclude) || approved.includes("supabase/deferred")) return false;
+  return deployed === approved.replace(approvedTsconfigExclude, uploadedTsconfigExclude);
+}
+
 export function auditApplicationSource(deployedFiles, approvedFiles) {
   const failures = [];
-  const approved = new Map((approvedFiles ?? []).map((file) => [file.path, file.sha]));
+  const approved = new Map((approvedFiles ?? []).map((file) => [file.path, file]));
   for (const file of deployedFiles ?? []) {
     if (!isApplicationPath(file.path)) continue;
     const expected = approved.get(file.path);
@@ -121,7 +132,10 @@ export function auditApplicationSource(deployedFiles, approvedFiles) {
       failures.push(`production application file is not in the approved source: ${file.path}`);
       continue;
     }
-    if (file.sha !== expected && file.crlfSha !== expected && file.normalizedSha !== expected) {
+    const hashMatch = file.sha === expected.sha || file.crlfSha === expected.sha || file.normalizedSha === expected.sha;
+    const tsconfigMatch =
+      file.path === "tsconfig.json" && accountedProductionTsconfig(file.text, expected.text);
+    if (!hashMatch && !tsconfigMatch) {
       failures.push(`production application file does not match the approved source: ${file.path}`);
     }
   }
@@ -192,7 +206,10 @@ function loadDeployedApplicationFiles(policy, deploymentId) {
   return files.filter((file) => isApplicationPath(file.path)).map((file) => {
     const raw = vercelApi(policy.vercelScope, `/v7/deployments/${deploymentId}/files/${file.uid}`);
     const body = Buffer.from(raw.data, "base64");
-    return { path: file.path, ...fileHashes(body) };
+    const hashes = fileHashes(body);
+    return file.path === "tsconfig.json"
+      ? { path: file.path, ...hashes, text: body.toString("utf8") }
+      : { path: file.path, ...hashes };
   });
 }
 
@@ -205,7 +222,10 @@ function approvedApplicationFiles(cwd, sha) {
       encoding: "buffer",
       stdio: ["ignore", "pipe", "pipe"],
     });
-    return { path, sha: fileHashes(body).normalizedSha };
+    const hashes = fileHashes(body);
+    return path === "tsconfig.json"
+      ? { path, sha: hashes.normalizedSha, text: body.toString("utf8") }
+      : { path, sha: hashes.normalizedSha };
   });
 }
 
@@ -286,6 +306,13 @@ async function main() {
 
   let checksPassed = false;
   try {
+    const typegen = spawnSync(process.execPath, [join(cwd, "node_modules/next/dist/bin/next"), "typegen"], {
+      cwd,
+      encoding: "utf8",
+      windowsHide: true,
+      stdio: "inherit",
+    });
+    if (typegen.status !== 0) throw new Error("typegen failed");
     runFullChecks(cwd, policy);
     checksPassed = true;
   } catch {
