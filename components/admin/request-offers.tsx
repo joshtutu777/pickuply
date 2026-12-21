@@ -9,10 +9,12 @@ import {
   type OfferBucket,
   type OfferTally,
 } from "@/lib/admin/ops";
+import { PersonLink } from "@/components/admin/person-link";
 import { formatCents } from "@/lib/money";
 
 export type AdminOfferView = {
   id: string;
+  driverId: string;
   driverName: string;
   kind: string;
   status: string;
@@ -81,7 +83,9 @@ function OfferGroup({ title, offers, now }: { title: string; offers: AdminOfferV
       <ul className="mt-3 space-y-3">
         {offers.map((offer) => (
           <li key={offer.id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-            <p className="text-lg font-semibold text-ink">{offer.driverName}</p>
+            <p className="text-lg font-semibold text-ink">
+              <PersonLink id={offer.driverId} role="driver" name={offer.driverName} fallback="Driver" />
+            </p>
             <p className="text-base text-ink">{offerKindLabel(offer.kind)}</p>
             <p className="text-base text-ink">Offer amount {money(offer.offerAmountCents)}</p>
             <p className="text-base text-ink">Customer total {money(offer.customerTotalCents)}</p>

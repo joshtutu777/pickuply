@@ -78,6 +78,7 @@ type JobRow = {
   status: string;
   customer_id: string;
   assigned_driver_id: string | null;
+  customer_confirmed_at: string | null;
   created_at: string;
 };
 
@@ -143,7 +144,7 @@ async function loadJobs(supabase: ServiceClient, ids: string[]): Promise<Map<str
   if (unique.length === 0) return jobs;
   const { data } = await supabase
     .from("jobs")
-    .select("id, service, pickup_area, preferred_date, pricing_method, offer_cents, price_cents, payment_due_at, driver_pay_cents, is_test, status, customer_id, assigned_driver_id, created_at")
+    .select("id, service, pickup_area, preferred_date, pricing_method, offer_cents, price_cents, payment_due_at, driver_pay_cents, is_test, status, customer_id, assigned_driver_id, customer_confirmed_at, created_at")
     .in("id", unique);
   for (const row of data ?? []) jobs.set(row.id as string, row as JobRow);
   return jobs;
@@ -666,6 +667,8 @@ function toNotice(
     urgency: job.preferred_date ?? "",
     priceCents: job.price_cents ?? job.offer_cents,
     dueAt: job.payment_due_at ?? null,
+    jobStatus: job.status,
+    customerConfirmedAt: job.customer_confirmed_at,
     earningsCents: earnings,
     createdAt: row.created_at,
     checkedAt: null,
@@ -1055,6 +1058,15 @@ function createIo(supabase: ServiceClient): TransactionalIo {
       return Boolean(data?.[0]?.opted_out_at);
     },
     async beforeSend(plan) {
+      if (plan.kind === "delivered" && plan.jobId) {
+        const { data: job, error } = await supabase
+          .from("jobs")
+          .select("status, customer_confirmed_at")
+          .eq("id", plan.jobId)
+          .maybeSingle();
+        if (error) throw new Error("recheck failed");
+        if (!job || job.status !== "delivered" || job.customer_confirmed_at) return "already_completed";
+      }
       if (plan.kind !== "message_alert" && plan.kind !== "unread_message") return null;
       return directDispatchBlock(supabase, plan.dedupeKey, plan.kind);
     },

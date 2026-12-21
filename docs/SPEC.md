@@ -210,6 +210,8 @@ Customer saved addresses live on the customer profile. A driver sees a street on
 
 Admin driver list and driver review show the same summary, for example “Austell, Smyrna +25 mi”. On an open job, admin sees the active drivers whose coverage includes that pickup and can assign one. The driver list can be filtered the same way.
 
+Admin customer and driver search looks through every matching account, not only the current page. It matches a first name, last name, full name, email, or phone. Matching ignores capital letters, extra spaces, and phone punctuation. Results show the name, email, phone, and account status, and they keep pagination and the existing filters. In admin, a customer or driver name opens that account’s admin profile. Customers and drivers do not get those links. A missing account is shown as unavailable.
+
 Every driver except a removed driver can open the feed. A customer block still hides that customer's jobs. A blocked profile sees nothing. Drivers who are not active yet see the feed their coverage allows and cannot accept. The database says “Finish setup to accept jobs.” A vehicle that does not match stays on the card with its actions off, and the database rejects the accept. Active drivers can accept, offer, and counter. Legacy `approved_new` rows still need an invitation before they can accept. Drivers may browse while Offline. Accepting or offering requires Online.
 
 Cards show the service, the vehicle the job needs, one or two people, stairs, trip miles, and the rounded miles from the driver's home ZIP centroid.
@@ -435,15 +437,17 @@ Built locally on 2026-10-22. Alerts are stored in the app, push is ready when VA
 | Request submitted | ✔ confirmation | | ✔ new request |
 | Quote sent | ✔ text with link | | |
 | Job published | | ✔ eligible Online drivers (push + text fallback) | |
-| Job assigned | ✔ driver info | ✔ confirmation | ✔ |
+| Job assigned | ✔ driver info | ✔ confirmation, then a separate trip-instructions text | ✔ |
 | No driver after 20 min | | | ✔ alert |
 | Status changes | ✔ | | |
 | Item loaded | ✔ item is loaded; the driver continues | | |
-| Delivered or junk removed | ✔ confirm or report an issue | | |
+| Delivered or junk removed | ✔ confirm or report an issue, including a confirmation text with the booking link | | |
 | New message | ✔ | ✔ | |
 | Report filed | | ✔ (if about them) | ✔ (text for high/critical) |
 | Payout marked paid | | ✔ | |
 | Document expiring in 30 days | | ✔ | ✔ |
+
+After a driver is selected, that driver also gets a separate instructions text: “Pickuply: Update every delivery stage in the app, upload required photos, mark delivery complete, and ask the customer to confirm receipt to finalize payment.” The driver still cannot start until payment is authorized or paid. When the driver marks delivery complete, the customer gets: “Your Pickuply driver has marked your delivery as complete. Please confirm receipt in the app to finalize your transaction:” followed by the booking link. That confirmation text is skipped when the customer has already confirmed or the booking is no longer waiting. Pickuply does not confirm delivery for the customer. Each of these texts is recorded once in the existing text log.
 
 Push uses Web Push (VAPID). On iPhone, push works only after "Add to Home Screen" — show a one-time install guide. SMS is the fallback.
 

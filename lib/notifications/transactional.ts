@@ -1,5 +1,6 @@
 import { smsSegments } from "@/lib/communications/sms";
 import { defaultFeeSettings, offerBreakdown } from "@/lib/fees";
+import { deliveryCompleteSms, driverInstructionsSms } from "@/lib/jobs/delivery-confirmation";
 import { formatCents } from "@/lib/money";
 import { transactionalPhone } from "@/lib/phone";
 
@@ -49,6 +50,9 @@ export type BookingNotice = {
   offerCount?: number;
   /** When the customer must finish payment. */
   dueAt?: string | null;
+  /** Current booking status. Used to skip a confirmation text after the booking is already finished. */
+  jobStatus?: string | null;
+  customerConfirmedAt?: string | null;
   earningsCents: number | null;
   /** Payout texts use this sentence. It does not include a bank account number. */
   text?: string | null;
@@ -361,7 +365,16 @@ function customerBody(notice: BookingNotice, site: string): { kind: string; body
   if (notice.kind === "en_route") return { kind: "en_route", body: `Your driver is on the way for the ${service} in ${where}. ${href}`, reason: null };
   if (notice.kind === "arrived") return { kind: "arrived", body: `Your driver arrived for the pickup in ${where}. ${href}`, reason: null };
   if (notice.kind === "picked_up") return { kind: "picked_up", body: `Your item was picked up in ${where}. ${href}`, reason: null };
-  if (notice.kind === "delivered") return { kind: "delivered", body: "", reason: "combined_with_completion" };
+  if (notice.kind === "delivered") {
+    if (notice.customerConfirmedAt || (notice.jobStatus && notice.jobStatus !== "delivered")) {
+      return { kind: "delivered", body: "", reason: "already_completed" };
+    }
+    return {
+      kind: "delivered",
+      body: deliveryCompleteSms(site, notice.jobId ?? ""),
+      reason: null,
+    };
+  }
   if (notice.kind === "completed") {
     return { kind: "completed", body: `Your ${service} request in ${where} is complete. Your receipt is ready: ${link(site, `/jobs/${notice.jobId}`)}`, reason: null };
   }
@@ -466,6 +479,18 @@ export function planLifecycle(notice: BookingNotice, settings: TransactionalSett
           jobId: notice.jobId,
           kind: copy.kind,
           body: copy.body,
+        }),
+      );
+    }
+    if (notice.kind === "assigned") {
+      plans.push(
+        personGate(notice, settings, {
+          dedupeKey: `sms:driver_instructions:${notice.jobId}:${notice.profileId}`,
+          sourceId: notice.id,
+          profileId: notice.profileId,
+          jobId: notice.jobId,
+          kind: "driver_instructions",
+          body: driverInstructionsSms(),
         }),
       );
     }
@@ -684,6 +709,7 @@ export function transactionalRank(kind: string): number {
     case "admin_cancelled":
       return 1;
     case "driver_selected":
+    case "driver_instructions":
     case "offer":
       return 2;
     case "admin_new_request":

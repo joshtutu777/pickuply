@@ -134,7 +134,9 @@ test("selecting a driver and securing payment stay two different driver texts", 
   assert.equal(planLifecycle(notice({ role: "driver", kind: "payout_initiated", jobId: null, text: "Bank account 123456789" }), settings)[0]?.body.includes("123456789"), false);
   assert.equal(planLifecycle(notice({ role: "driver", kind: "payout_paid", jobId: null, optedOut: true, text: "Stripe marked your bank payout paid." }), settings)[0]?.reason, "opted_out");
 
-  const selected = planLifecycle(notice({ role: "driver", kind: "assigned", earningsCents: null }), settings)[0];
+  const selectedPlans = planLifecycle(notice({ role: "driver", kind: "assigned", earningsCents: null }), settings);
+  const selected = selectedPlans.find((plan) => plan.kind === "driver_selected");
+  const instructions = selectedPlans.find((plan) => plan.kind === "driver_instructions");
   const cleared = planLifecycle(notice({ role: "driver", kind: "payment_confirmed", earningsCents: null }), settings)[0];
   assert.match(selected?.body ?? "", /Do not start/);
   assert.equal(selected?.body.includes("can start"), false);
@@ -142,18 +144,50 @@ test("selecting a driver and securing payment stay two different driver texts", 
   assert.match(selected?.body ?? "", /https:\/\/pickuplyapp\.com\/driver$/);
   assert.equal(selected?.body.includes("/jobs/"), false);
   assert.notEqual(selected?.dedupeKey, cleared?.dedupeKey);
+  assert.equal(selectedPlans.length, 2);
+  assert.equal(
+    instructions?.body,
+    "Pickuply: Update every delivery stage in the app, upload required photos, mark delivery complete, and ask the customer to confirm receipt to finalize payment.",
+  );
+  assert.notEqual(instructions?.dedupeKey, selected?.dedupeKey);
 });
 
 test("the customer gets one selection text that includes the payment step", () => {
   const selected = planLifecycle(notice({ kind: "driver_confirmed" }), settings)[0];
   const payment = planLifecycle(notice({ kind: "payment_needed" }), settings)[0];
-  const delivered = planLifecycle(notice({ kind: "delivered" }), settings)[0];
+  const delivered = planLifecycle(notice({ kind: "delivered", jobStatus: "delivered" }), settings)[0];
+  const finished = planLifecycle(notice({ kind: "delivered", jobStatus: "completed" }), settings)[0];
+  const confirmed = planLifecycle(notice({ kind: "delivered", jobStatus: "delivered", customerConfirmedAt: "2026-11-26T19:00:00.000Z" }), settings)[0];
   assert.match(selected?.body ?? "", /not held until checkout finishes/);
   assert.match(selected?.body ?? "", /https:\/\/pickuplyapp\.com\/jobs\/job-1/);
   assert.match(selected?.body ?? "", /\$40/);
   assert.equal(payment?.status, "skipped");
   assert.equal(payment?.reason, "combined_with_driver_selected");
-  assert.equal(delivered?.reason, "combined_with_completion");
+  assert.match(delivered?.body ?? "", /Please confirm receipt in the app/);
+  assert.match(delivered?.body ?? "", /https:\/\/pickuplyapp\.com\/jobs\/job-1/);
+  assert.equal(delivered?.status, "queued");
+  assert.equal(finished?.reason, "already_completed");
+  assert.equal(confirmed?.reason, "already_completed");
+});
+
+test("the two new booking texts keep one key and follow consent and opt-out", () => {
+  const assigned = { role: "driver" as const, kind: "assigned", earningsCents: null };
+  const first = planLifecycle(notice(assigned), settings);
+  const again = planLifecycle(notice(assigned), settings);
+  const instructions = first.find((plan) => plan.kind === "driver_instructions");
+  const delivered = planLifecycle(notice({ kind: "delivered", jobStatus: "delivered" }), settings)[0];
+  assert.equal(instructions?.dedupeKey, "sms:driver_instructions:job-1:profile-1");
+  assert.equal(again.find((plan) => plan.kind === "driver_instructions")?.dedupeKey, instructions?.dedupeKey);
+  assert.equal(delivered?.dedupeKey, "sms:delivered:job-1:profile-1");
+  assert.equal(planLifecycle(notice({ ...assigned, optedOut: true }), settings).find((plan) => plan.kind === "driver_instructions")?.reason, "opted_out");
+  assert.equal(planLifecycle(notice({ ...assigned, hasConsent: false }), settings).find((plan) => plan.kind === "driver_instructions")?.reason, "no_consent");
+  assert.equal(planLifecycle(notice({ ...assigned, smsEnabled: false }), settings).find((plan) => plan.kind === "driver_instructions")?.reason, "preference_off");
+  assert.equal(planLifecycle(notice({ kind: "delivered", jobStatus: "delivered", optedOut: true }), settings)[0]?.reason, "opted_out");
+  assert.equal(planLifecycle(notice({ kind: "delivered", jobStatus: "delivered", hasConsent: false }), settings)[0]?.reason, "no_consent");
+  assert.equal(planLifecycle(notice({ kind: "delivered", jobStatus: "delivered", smsEnabled: false }), settings)[0]?.status, "queued");
+  for (const kind of ["payment_confirmed", "en_route", "arrived", "picked_up", "delivered", "completed"]) {
+    assert.equal(planLifecycle(notice({ role: "driver", kind }), settings).some((plan) => plan.kind === "driver_instructions"), false);
+  }
 });
 
 test("a new job text includes earnings only when they are known and reaches an offline driver", () => {

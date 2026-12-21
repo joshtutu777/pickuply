@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { PersonLink } from "@/components/admin/person-link";
+import { loadAdminPeople } from "@/lib/admin/account-search-load";
 import { createClient } from "@/lib/supabase/server";
 
 type ThreadSummary = {
@@ -114,6 +116,14 @@ export async function AdminConversationHistory({
     page_size: pageSize,
   });
   const threads = error ? [] : ((data ?? []) as HistoryRow[]);
+  const threadIds = threads.map((thread) => thread.thread_id);
+  const { data: threadPeople } = threadIds.length
+    ? await supabase.from("message_threads").select("id, requester_id, driver_id").in("id", threadIds)
+    : { data: [] as { id: string; requester_id: string | null; driver_id: string | null }[] };
+  const peopleByThread = new Map((threadPeople ?? []).map((row) => [row.id, row]));
+  const people = await loadAdminPeople(
+    (threadPeople ?? []).flatMap((row) => [row.requester_id, row.driver_id].filter((id): id is string => Boolean(id))),
+  );
   const total = threads[0]?.total_count ?? 0;
   const from = total === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const to = Math.min(currentPage * pageSize, total);
@@ -173,17 +183,22 @@ export async function AdminConversationHistory({
         <p className="mt-4 text-base text-muted">No conversations match.</p>
       ) : (
         <ul className="mt-4 space-y-3">
-          {threads.map((thread) => (
+          {threads.map((thread) => {
+            const threadPeopleRow = peopleByThread.get(thread.thread_id);
+            return (
             <li key={thread.thread_id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-              <Link href={`/admin/messages/${thread.thread_id}`} className="grid min-h-12 gap-1">
-                <span className={`text-lg text-ink ${thread.unread > 0 ? "font-bold" : "font-semibold"}`}>{thread.label}</span>
+              <div className="grid min-h-12 gap-1">
+                <Link href={`/admin/messages/${thread.thread_id}`} className={`text-lg text-ink ${thread.unread > 0 ? "font-bold" : "font-semibold"}`}>{thread.label}</Link>
                 <span className="text-base text-ink">
                   {thread.group_name}
                   {thread.job_status ? ` · booking ${thread.job_status}` : ""}
                   {thread.payment_status ? ` · payment ${thread.payment_status}` : ""}
                 </span>
                 <span className="text-base text-muted">
-                  {[thread.customer_name, thread.driver_name].filter(Boolean).join(" · ") || "Support"}
+                  {threadPeopleRow?.requester_id ? <PersonLink id={threadPeopleRow.requester_id} role={people.get(threadPeopleRow.requester_id)?.role} name={thread.customer_name || people.get(threadPeopleRow.requester_id)?.name} fallback="Customer" /> : thread.customer_name}
+                  {threadPeopleRow?.requester_id && (threadPeopleRow.driver_id || thread.driver_name) ? " · " : null}
+                  {threadPeopleRow?.driver_id ? <PersonLink id={threadPeopleRow.driver_id} role="driver" name={thread.driver_name} fallback="Driver" /> : thread.driver_name}
+                  {!threadPeopleRow?.requester_id && !threadPeopleRow?.driver_id && !thread.customer_name && !thread.driver_name ? "Support" : null}
                   {thread.earlier_drivers ? ` · earlier driver ${thread.earlier_drivers}` : ""}
                 </span>
                 {thread.group_name === "cancelled" ? (
@@ -192,13 +207,14 @@ export async function AdminConversationHistory({
                     {thread.cancel_reason ? `. Reason: ${thread.cancel_reason}` : ""}
                   </span>
                 ) : null}
-                <span className="text-base text-muted">
+                <Link href={`/admin/messages/${thread.thread_id}`} className="text-base text-muted">
                   {when(thread.last_at)} · {thread.message_count} messages · {thread.attachment_count} files
                   {thread.unread > 0 ? ` · ${thread.unread} unread` : ""}
-                </span>
-              </Link>
+                </Link>
+              </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       {error || total === 0 ? null : (

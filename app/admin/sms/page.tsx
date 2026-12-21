@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { PersonLink } from "@/components/admin/person-link";
 import { SmsSectionNav } from "@/components/admin/sms-section";
 import { LoadingMain } from "@/components/loading-main";
 import { requireAdmin } from "@/lib/auth/session";
@@ -73,14 +74,20 @@ async function Inbox({ searchParams }: { searchParams: Promise<Record<string, st
       <ul className="mt-4 grid gap-3">
         {rows.map((row) => (
           <li key={row.id}>
-            <Link href={`/admin/sms/${row.id}`} className="block rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
+            <div className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
               <p className="font-semibold text-ink">
-                {row.contact_name ?? "Unknown number"}
+                {row.profile_id ? (
+                  <PersonLink id={row.profile_id} role={row.contact_role} name={row.contact_name} fallback="Unknown number" />
+                ) : (
+                  row.contact_name ?? "Unknown number"
+                )}
                 {row.unread_count > 0 ? <span className="ml-2 rounded-full bg-brand px-2 py-1 text-xs text-white">{row.unread_count} new</span> : null}
               </p>
               <p className="mt-1 text-sm text-muted">{formatUsPhone(row.phone) ?? "Hidden number"} · {row.contact_role ?? "No account"}{row.last_at ? ` · ${formatUsWhen(row.last_at)}` : ""}</p>
-              <p className="mt-2 text-base text-ink">{row.last_body ?? "No message yet"}</p>
-            </Link>
+              <Link href={`/admin/sms/${row.id}`} className="mt-2 block text-base text-ink">
+                {row.last_body ?? "No message yet"}
+              </Link>
+            </div>
           </li>
         ))}
       </ul>

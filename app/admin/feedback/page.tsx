@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { PersonLink } from "@/components/admin/person-link";
 import { LoadingMain } from "@/components/loading-main";
 import { requireAdmin } from "@/lib/auth/session";
 import {
@@ -61,6 +62,11 @@ async function FeedbackList({ searchParams }: { searchParams: PageProps<"/admin/
     }),
   ]);
   const rows = (data ?? []) as FeedbackRow[];
+  const feedbackIds = rows.map((row) => row.id);
+  const { data: authors } = feedbackIds.length
+    ? await supabase.from("beta_feedback").select("id, user_id, user_role").in("id", feedbackIds)
+    : { data: [] as { id: string; user_id: string; user_role: string }[] };
+  const authorById = new Map((authors ?? []).map((row) => [row.id, row]));
   const total = Number(rows[0]?.total_count ?? 0);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const summary = counts ?? {
@@ -117,12 +123,19 @@ async function FeedbackList({ searchParams }: { searchParams: PageProps<"/admin/
       <ul className="mt-4 space-y-3">
         {rows.map((row) => (
           <li key={row.id}>
-            <Link href={`/admin/feedback/${row.id}`} className="block rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-              <span className="font-semibold text-ink">{row.subject}</span>
+            <div className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
+              <Link href={`/admin/feedback/${row.id}`} className="font-semibold text-ink">{row.subject}</Link>
               <span className="mt-1 block text-base text-muted">
-                {stamp(row.created_at)} · {row.user_role} · {row.full_name?.trim() || "No name on file"} · {feedbackTypeLabel(row.feedback_type)} · {feedbackStatusLabel(row.status)}
+                {stamp(row.created_at)} · {row.user_role} ·{" "}
+                {authorById.get(row.id)?.user_id ? (
+                  <PersonLink id={authorById.get(row.id)?.user_id} role={authorById.get(row.id)?.user_role} name={row.full_name} fallback="No name on file" />
+                ) : (
+                  row.full_name?.trim() || "No name on file"
+                )}
+                {" · "}
+                {feedbackTypeLabel(row.feedback_type)} · {feedbackStatusLabel(row.status)}
               </span>
-            </Link>
+            </div>
           </li>
         ))}
       </ul>

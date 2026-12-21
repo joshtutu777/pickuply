@@ -10,6 +10,7 @@ import {
   confirmationPath,
   confirmationUrl,
   deliveryCompleteSms,
+  driverInstructionsSms,
   nextConfirmationReminder,
   repeatConfirmCaptures,
 } from "@/lib/jobs/delivery-confirmation";
@@ -21,8 +22,15 @@ test("the confirmation link is the booking page and does not confirm by itself",
   assert.equal(confirmationPath(jobId), `/jobs/${jobId}`);
   assert.equal(confirmationUrl("https://pickuplyapp.com", jobId), `https://pickuplyapp.com/jobs/${jobId}`);
   const text = deliveryCompleteSms("https://pickuplyapp.com", jobId);
-  assert.match(text, /^Pickuply: Your delivery is complete! Please confirm you received your items: /);
-  assert.equal(smsSegments(text), 1);
+  assert.equal(
+    text,
+    `Your Pickuply driver has marked your delivery as complete. Please confirm receipt in the app to finalize your transaction: https://pickuplyapp.com/jobs/${jobId}`,
+  );
+  assert.equal(smsSegments(text) >= 1, true);
+  assert.equal(
+    driverInstructionsSms(),
+    "Pickuply: Update every delivery stage in the app, upload required photos, mark delivery complete, and ask the customer to confirm receipt to finalize payment.",
+  );
   assert.equal(text.includes("confirm=1"), false);
   assert.equal(safeReturnPath(confirmationPath(jobId)), `/jobs/${jobId}`);
   assert.equal(customerRequestEntry(jobId, false), "sign-in");

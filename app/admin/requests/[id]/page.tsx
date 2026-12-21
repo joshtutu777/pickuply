@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { assignCoveringDriver, inviteDriver, pauseRequest, refundJob } from "@/app/admin/requests/actions";
 import { textEligibleDrivers } from "@/app/admin/requests/text-actions";
 import { AccountControls } from "@/components/admin/account-controls";
+import { PersonLink } from "@/components/admin/person-link";
 import { BackLink } from "@/components/back-link";
 import { DisputeResolution } from "@/components/admin/dispute-resolution";
 import { CopyMessage } from "@/components/admin/copy-message";
@@ -130,6 +131,7 @@ async function RequestDetail({
   );
   const offers = offerRows.map((row) => ({
     id: row.id,
+    driverId: row.driver_id,
     driverName: offerName.get(row.driver_id) || "Driver",
     kind: row.kind,
     status: row.status,
@@ -219,7 +221,9 @@ async function RequestDetail({
         </p>
         {job.private ? (
           <>
-            <p>{job.private.customer_name}</p>
+            <p>
+              <PersonLink id={extra?.customer_id} role="customer" name={job.private.customer_name} fallback="Customer" />
+            </p>
             <p>{job.private.customer_phone}</p>
             {job.private.customer_email ? <p>{job.private.customer_email}</p> : null}
             <p>Pickup: {job.private.pickup_address}</p>
@@ -288,7 +292,9 @@ async function RequestDetail({
             <ul className="mt-3 space-y-3">
               {covering.map((row) => (
                 <li key={row.profile_id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-                  <p className="font-semibold text-ink">{coveringName.get(row.profile_id) || "Driver"}</p>
+                  <p className="font-semibold text-ink">
+                    <PersonLink id={row.profile_id} role="driver" name={coveringName.get(row.profile_id)} fallback="Driver" />
+                  </p>
                   <p className="text-base text-muted">{row.summary}</p>
                   <form action={assignCoveringDriver} className="mt-2">
                     <input type="hidden" name="jobId" value={id} />
@@ -374,9 +380,7 @@ async function RequestDetail({
       {extra?.customer_id ? (
         <>
           <p className="mt-6">
-            <Link href={`/admin/customers/${extra.customer_id}`} className="inline-flex min-h-12 items-center font-semibold text-brand">
-              Open customer
-            </Link>
+            <PersonLink id={extra.customer_id} role="customer" name="Open customer" />
           </p>
           <AccountControls profileId={extra.customer_id} returnTo={`/admin/requests/${id}`} label="Customer account" />
         </>
@@ -392,11 +396,16 @@ async function RequestDetail({
         reason={removalReason}
       />
       {extra?.assigned_driver_id ? (
-        <AccountControls
-          profileId={extra.assigned_driver_id}
-          returnTo={`/admin/requests/${id}`}
-          label="Driver account"
-        />
+        <>
+          <p className="mt-6">
+            <PersonLink id={extra.assigned_driver_id} role="driver" name="Open driver" />
+          </p>
+          <AccountControls
+            profileId={extra.assigned_driver_id}
+            returnTo={`/admin/requests/${id}`}
+            label="Driver account"
+          />
+        </>
       ) : null}
     </main>
   );

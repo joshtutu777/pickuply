@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { reviewFeedback } from "@/app/admin/feedback/actions";
+import { PersonLink } from "@/components/admin/person-link";
 import { LoadingMain } from "@/components/loading-main";
 import { requireAdmin } from "@/lib/auth/session";
 import { feedbackStatusLabel, feedbackStatuses, feedbackTypeLabel } from "@/lib/feedback";
@@ -49,6 +50,7 @@ async function Detail({
   const supabase = await createClient();
   const { data } = await supabase.rpc("read_beta_feedback", { target_id: id }).maybeSingle<FeedbackDetail>();
   if (!data) notFound();
+  const { data: author } = await supabase.from("beta_feedback").select("user_id, user_role").eq("id", id).maybeSingle();
 
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-8">
@@ -57,7 +59,8 @@ async function Detail({
       </Link>
       <h1 className="mt-3 font-display text-4xl font-semibold text-ink">{data.subject}</h1>
       <p className="mt-2 text-base text-muted">
-        {feedbackTypeLabel(data.feedback_type)} · {feedbackStatusLabel(data.status)} · {data.user_role} · {data.full_name?.trim() || "No name on file"}
+        {feedbackTypeLabel(data.feedback_type)} · {feedbackStatusLabel(data.status)} · {data.user_role} ·{" "}
+        {author?.user_id ? <PersonLink id={author.user_id} role={author.user_role} name={data.full_name} fallback="No name on file" /> : data.full_name?.trim() || "No name on file"}
       </p>
       {query.saved === "1" ? <p className="mt-3 text-base font-semibold text-ink">Saved</p> : null}
       {query.error === "save" ? <p className="mt-3 text-base text-danger">That update did not save.</p> : null}

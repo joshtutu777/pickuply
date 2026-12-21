@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { LoadingMain } from "@/components/loading-main";
 import { HelpAttentionPanel } from "@/components/admin/reminder-panels";
+import { PersonLink } from "@/components/admin/person-link";
+import { loadAdminPeople } from "@/lib/admin/account-search-load";
 import { requireAdmin } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 
@@ -25,6 +27,7 @@ async function Queue() {
     .from("help_request_list")
     .select("id, case_number, topic, status, created_at, profile_id, waited_minutes")
     .order("created_at", { ascending: true });
+  const people = await loadAdminPeople((data ?? []).map((request) => request.profile_id).filter((id): id is string => Boolean(id)));
   return (
     <main className="px-4 py-8">
       <h1 className="font-display text-4xl font-semibold tracking-tight text-ink">Help</h1>
@@ -32,12 +35,17 @@ async function Queue() {
       <ul className="mt-6 space-y-3">
         {(data ?? []).map((request) => (
           <li key={request.id}>
-            <Link href={`/admin/help/${request.id}`} className="block rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-              <span className="font-semibold text-ink">{request.case_number}</span>
+            <div className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
+              <Link href={`/admin/help/${request.id}`} className="font-semibold text-ink">{request.case_number}</Link>
+              {request.profile_id ? (
+                <span className="mt-1 block">
+                  <PersonLink id={request.profile_id} role={people.get(request.profile_id)?.role} name={people.get(request.profile_id)?.name} fallback="Account" />
+                </span>
+              ) : null}
               <span className="mt-1 block text-base text-muted">
                 {request.topic} · {labels[request.status] ?? request.status} · Waiting {request.waited_minutes} min
               </span>
-            </Link>
+            </div>
           </li>
         ))}
       </ul>

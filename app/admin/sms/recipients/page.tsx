@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { PersonLink } from "@/components/admin/person-link";
 import { SmsSectionNav } from "@/components/admin/sms-section";
 import { LoadingMain } from "@/components/loading-main";
 import { requireAdmin } from "@/lib/auth/session";
@@ -67,13 +68,16 @@ async function Recipients({ searchParams }: { searchParams: Promise<Record<strin
           <ul className="grid gap-3">
             {rows.map((person) => (
               <li key={person.profile_id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-                <label className="flex min-h-12 items-start gap-3">
-                  <input type="checkbox" name="ids" value={person.profile_id} className="mt-1" />
+                <div className="flex min-h-12 items-start gap-3">
+                  <label className="flex min-h-12 items-start gap-3">
+                    <input type="checkbox" name="ids" value={person.profile_id} className="mt-1" />
+                    <span className="sr-only">Select {person.full_name}</span>
+                  </label>
                   <span>
-                    <span className="block font-semibold text-ink">{person.full_name}</span>
+                    <PersonLink id={person.profile_id} role={person.role} name={person.full_name} />
                     <span className="mt-1 block text-sm text-muted">{person.role} · {formatUsPhone(person.phone ?? "") ?? "No US phone"} · {eligibility(person)}</span>
                   </span>
-                </label>
+                </div>
               </li>
             ))}
           </ul>

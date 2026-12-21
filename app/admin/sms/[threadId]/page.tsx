@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { replyToSms } from "@/app/admin/sms/actions";
+import { PersonLink } from "@/components/admin/person-link";
 import { SmsSectionNav, deliveryLabel } from "@/components/admin/sms-section";
 import { LoadingMain } from "@/components/loading-main";
 import { requireAdmin } from "@/lib/auth/session";
@@ -66,16 +67,24 @@ async function Thread({
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
       <p className="text-sm font-semibold tracking-wide text-brand uppercase">Admin</p>
-      <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-ink">{thread.contact_name ?? "Unknown number"}</h1>
+      <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-ink">
+        {thread.profile_id ? (
+          <PersonLink id={thread.profile_id} role={thread.contact_role} name={thread.contact_name} fallback="Unknown number" />
+        ) : (
+          thread.contact_name ?? "Unknown number"
+        )}
+      </h1>
       <p className="mt-2 text-base text-muted">
         {formatUsPhone(thread.phone) ?? "Hidden number"} · {thread.profile_id ? thread.contact_role ?? "Account" : "No Pickuply account"}
         {thread.opted_out ? " · Opted out" : ""}
       </p>
       <p className="mt-3 flex flex-wrap gap-4">
         {thread.profile_id ? (
-          <Link href={`/admin/customers/${thread.profile_id}`} className="inline-flex min-h-12 items-center font-semibold text-brand">
-            Open customer
-          </Link>
+          <PersonLink
+            id={thread.profile_id}
+            role={thread.contact_role === "driver" ? "driver" : "customer"}
+            name={thread.contact_role === "driver" ? "Open driver" : "Open customer"}
+          />
         ) : null}
         {thread.job_id ? (
           <Link href={`/admin/requests/${thread.job_id}`} className="inline-flex min-h-12 items-center font-semibold text-brand">

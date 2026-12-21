@@ -5,6 +5,8 @@ import { Suspense } from "react";
 import { resolveSupportThread } from "@/app/admin/messages/actions";
 import { BackLink } from "@/components/back-link";
 import { AdminConversation, type AdminChatFile, type AdminChatMessage } from "@/components/admin/admin-conversation";
+import { PersonLink } from "@/components/admin/person-link";
+import { loadAdminPeople } from "@/lib/admin/account-search-load";
 import { describeAttachment, safeMessageFilePath } from "@/lib/admin/message-files";
 import { LoadingMain } from "@/components/loading-main";
 import { requireAdmin } from "@/lib/auth/session";
@@ -30,6 +32,7 @@ async function AdminMessage({ params }: { params: PageProps<"/admin/messages/[id
     .eq("id", id)
     .maybeSingle();
   if (!thread) notFound();
+  const people = await loadAdminPeople([thread.requester_id, thread.driver_id].filter((id): id is string => Boolean(id)));
   const history = await supabase.rpc("admin_conversation_history", {
     include_test: true,
     list_filter: "all",
@@ -79,14 +82,10 @@ async function AdminMessage({ params }: { params: PageProps<"/admin/messages/[id
       </p>
       <p className="mt-3 flex flex-wrap gap-4">
         {thread.requester_id ? (
-          <Link href={`/admin/customers/${thread.requester_id}`} className="inline-flex min-h-12 items-center font-semibold text-brand">
-            Customer
-          </Link>
+          <PersonLink id={thread.requester_id} role={people.get(thread.requester_id)?.role ?? "customer"} name={people.get(thread.requester_id)?.name} fallback="Customer" />
         ) : null}
         {thread.driver_id ? (
-          <Link href={`/admin/drivers/${thread.driver_id}`} className="inline-flex min-h-12 items-center font-semibold text-brand">
-            Driver
-          </Link>
+          <PersonLink id={thread.driver_id} role="driver" name={people.get(thread.driver_id)?.name} fallback="Driver" />
         ) : null}
       </p>
       {meta ? (

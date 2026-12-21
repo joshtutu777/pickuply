@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { replyHelpRequest, setHelpStatus } from "@/app/help/actions";
+import { PersonLink } from "@/components/admin/person-link";
+import { loadAdminPeople } from "@/lib/admin/account-search-load";
 import { LoadingMain } from "@/components/loading-main";
 import { requireAdmin } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -32,6 +34,7 @@ async function Detail({
   const { data: request } = await supabase.from("help_request_list").select("*").eq("id", id).maybeSingle();
   if (!request) notFound();
   const { data: messages } = await supabase.from("help_messages").select("id, body, created_at").eq("request_id", id).order("created_at");
+  const people = request.profile_id ? await loadAdminPeople([request.profile_id]) : new Map();
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-8">
       <Link href="/admin/help" className="inline-flex min-h-12 items-center font-semibold text-brand">
@@ -41,6 +44,11 @@ async function Detail({
       <p className="mt-2 text-base text-muted">
         Waiting {request.waited_minutes} min · {request.status}
       </p>
+      {request.profile_id ? (
+        <p className="mt-2">
+          <PersonLink id={request.profile_id} role={people.get(request.profile_id)?.role} name={people.get(request.profile_id)?.name} fallback="Account" />
+        </p>
+      ) : null}
       {typeof query.error === "string" ? <p className="mt-3 text-danger">{query.error}</p> : null}
       <p className="mt-4 text-base text-ink">{request.body}</p>
       {request.job_id ? (

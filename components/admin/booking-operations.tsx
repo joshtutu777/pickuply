@@ -1,4 +1,5 @@
 import { editAdminBooking, sendEmergencyDispatch } from "@/app/admin/requests/operations-actions";
+import { PersonLink } from "@/components/admin/person-link";
 import { ReplaceDriverForm, type ConfirmationChoice } from "@/components/admin/replace-driver-form";
 import { displayFullName } from "@/lib/auth/name";
 import { createClient } from "@/lib/supabase/server";
@@ -94,9 +95,13 @@ export async function BookingOperations({
           <fieldset className="grid gap-2">
             <legend className="font-semibold text-ink">Drivers</legend>
             {options.map((driver) => (
-              <label key={driver.id} className="flex min-h-12 items-center gap-3 text-ink">
-                <input type="checkbox" name="driverId" value={driver.id} /> {driver.name}
-              </label>
+              <div key={driver.id} className="flex min-h-12 items-center gap-3 text-ink">
+                <label className="flex min-h-12 items-center gap-3">
+                  <input type="checkbox" name="driverId" value={driver.id} />
+                  <span className="sr-only">Select {driver.name}</span>
+                </label>
+                <PersonLink id={driver.id} role="driver" name={driver.name} fallback="Driver" />
+              </div>
             ))}
           </fieldset>
           <button type="submit" className="inline-flex min-h-12 items-center justify-center rounded-full bg-ink px-6 font-semibold text-white">Send dispatch text</button>

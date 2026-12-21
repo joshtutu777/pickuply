@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { PersonLink } from "@/components/admin/person-link";
 import { LoadingMain } from "@/components/loading-main";
 import { SupportAttentionPanel } from "@/components/admin/reminder-panels";
 import { requireAdmin } from "@/lib/auth/session";
 import { supportStatusLabel, supportTopicLabel } from "@/lib/support/ticket";
+import { loadAdminPeople } from "@/lib/admin/account-search-load";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Support" };
@@ -34,12 +36,13 @@ async function SupportInbox({ searchParams }: { searchParams: PageProps<"/admin/
   const countOf = Object.fromEntries(counts);
   let request = supabase
     .from("support_tickets")
-    .select("id, reference, first_name, last_name, email, topic, status, is_test, created_at, updated_at")
+    .select("id, reference, first_name, last_name, email, topic, status, is_test, created_at, updated_at, profile_id")
     .order("created_at", { ascending: false })
     .limit(50);
   if (status) request = request.eq("status", status);
   if (q) request = request.or(`reference.ilike.%${q}%,email.ilike.%${q}%,first_name.ilike.%${q}%`);
   const { data, error } = await request;
+  const people = await loadAdminPeople((data ?? []).map((ticket) => ticket.profile_id).filter((id): id is string => Boolean(id)));
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
       <h1 className="font-display text-4xl font-semibold tracking-tight">Support</h1>
@@ -62,11 +65,19 @@ async function SupportInbox({ searchParams }: { searchParams: PageProps<"/admin/
       <ul className="mt-4 grid gap-2">
         {(data ?? []).map((ticket) => (
           <li key={ticket.id}>
-            <Link href={`/admin/support/${ticket.id}`} className="grid gap-1 rounded-3xl bg-paper-raised p-4 ring-1 ring-line sm:grid-cols-[1fr_auto]">
-              <span className="font-semibold">{ticket.reference} · {ticket.first_name} {ticket.last_name}</span>
+            <div className="grid gap-1 rounded-3xl bg-paper-raised p-4 ring-1 ring-line sm:grid-cols-[1fr_auto]">
+              <span className="font-semibold">
+                <Link href={`/admin/support/${ticket.id}`}>{ticket.reference}</Link>
+                {" · "}
+                {ticket.profile_id ? (
+                  <PersonLink id={ticket.profile_id} role={people.get(ticket.profile_id)?.role} name={`${ticket.first_name} ${ticket.last_name}`} />
+                ) : (
+                  `${ticket.first_name} ${ticket.last_name}`
+                )}
+              </span>
               <span>{supportStatusLabel(ticket.status)}{ticket.status === "open" ? " · Needs a response" : ""}</span>
               <span className="text-muted">{supportTopicLabel(ticket.topic)} · {ticket.email}{ticket.is_test ? " · Test" : ""}</span>
-            </Link>
+            </div>
           </li>
         ))}
       </ul>

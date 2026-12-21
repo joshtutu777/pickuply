@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { PersonLink } from "@/components/admin/person-link";
 import { StatusChip } from "@/components/admin/status-chip";
 import { LoadingMain } from "@/components/loading-main";
 import { loadAdminDashboard } from "@/lib/admin/load";
@@ -22,6 +23,7 @@ import { includeTestParam } from "@/lib/admin/test-lane";
 import { resolveTestLane } from "@/lib/admin/test-lane-server";
 import { OfferWaitPanel } from "@/components/admin/reminder-panels";
 import { requireAdmin } from "@/lib/auth/session";
+import { loadAdminPeople } from "@/lib/admin/account-search-load";
 
 const statuses = [
   ["", "All statuses"],
@@ -68,6 +70,7 @@ async function Requests({ searchParams }: { searchParams: PageProps<"/admin/requ
 
   const jobs = filterJobs(data.jobs, filters);
   const names = new Map(data.drivers.map((driver) => [driver.id, firstName(driver.name) ?? "Driver"]));
+  const customers = await loadAdminPeople(jobs.map((job) => job.customerId).filter((id): id is string => Boolean(id)));
   const title = filters.stage === "jobs" || filters.stage === "active" ? "Jobs & Assignments" : "Requests & Quotes";
 
   return (
@@ -96,7 +99,7 @@ async function Requests({ searchParams }: { searchParams: PageProps<"/admin/requ
           <ul className="mt-6 space-y-3 md:hidden">
             {jobs.map((job) => (
               <li key={job.id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-                <RequestFacts job={job} driverName={job.assignedDriverId ? names.get(job.assignedDriverId) ?? "Driver" : null} now={data.now} />
+                <RequestFacts job={job} driverName={job.assignedDriverId ? names.get(job.assignedDriverId) ?? "Driver" : null} driverId={job.assignedDriverId} customerName={job.customerId ? customers.get(job.customerId)?.name ?? null : null} now={data.now} />
                 <ReviewLink id={job.id} />
               </li>
             ))}
@@ -124,9 +127,9 @@ async function Requests({ searchParams }: { searchParams: PageProps<"/admin/requ
                     <td className="px-3 py-3">
                       {job.pickupArea}
                       {job.customerId ? (
-                        <Link href={`/admin/customers/${job.customerId}`} className="mt-1 block text-sm font-semibold text-brand">
-                          Customer
-                        </Link>
+                        <span className="mt-1 block text-sm">
+                          <PersonLink id={job.customerId} role="customer" name={customers.get(job.customerId)?.name} fallback="Customer" />
+                        </span>
                       ) : null}
                     </td>
                     <td className="px-3 py-3">
@@ -141,7 +144,11 @@ async function Requests({ searchParams }: { searchParams: PageProps<"/admin/requ
                       <StatusChip value={job.paymentStatus} kind="payment" />
                     </td>
                     <td className="px-3 py-3">
-                      {job.assignedDriverId ? names.get(job.assignedDriverId) ?? "Driver" : "Unassigned"}
+                      {job.assignedDriverId ? (
+                        <PersonLink id={job.assignedDriverId} role="driver" name={names.get(job.assignedDriverId)} fallback="Driver" />
+                      ) : (
+                        "Unassigned"
+                      )}
                     </td>
                     <td className="rounded-r-2xl px-3 py-3">
                       <ReviewLink id={job.id} />
@@ -157,7 +164,7 @@ async function Requests({ searchParams }: { searchParams: PageProps<"/admin/requ
   );
 }
 
-function RequestFacts({ job, driverName, now }: { job: AdminJob; driverName: string | null; now: number }) {
+function RequestFacts({ job, driverName, driverId, customerName, now }: { job: AdminJob; driverName: string | null; driverId: string | null; customerName: string | null; now: number }) {
   const amount = pricingAmount(job);
   return (
     <div className="space-y-2">
@@ -172,7 +179,20 @@ function RequestFacts({ job, driverName, now }: { job: AdminJob; driverName: str
         <StatusChip value={job.status} />
         <StatusChip value={job.paymentStatus} kind="payment" />
       </div>
-      <p className="text-base text-ink">{driverName ? `Driver ${driverName}` : "Unassigned"}</p>
+      <p className="text-base text-ink">
+        {driverId ? (
+          <>
+            Driver <PersonLink id={driverId} role="driver" name={driverName} fallback="Driver" />
+          </>
+        ) : (
+          "Unassigned"
+        )}
+      </p>
+      {job.customerId ? (
+        <p className="text-base text-ink">
+          Customer <PersonLink id={job.customerId} role="customer" name={customerName} fallback="Customer" />
+        </p>
+      ) : null}
       <p className="text-base text-ink">Offers {offersReceivedLabel(job.offerCount)}</p>
       {job.status === "open" && !job.assignedDriverId && now - Date.parse(job.openedAt ?? job.createdAt) >= 20 * 60 * 1000 ? (
         <p className="text-base font-semibold text-danger">No driver yet</p>

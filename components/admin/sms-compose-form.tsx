@@ -2,6 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { composeSms, searchSmsPeople, type ComposeState, type SmsPerson } from "@/app/admin/sms/actions";
+import { PersonLink } from "@/components/admin/person-link";
 import { applyComposeChoice, easternLabel, formatEstimate, optionalSmsBody, smsEstimateCents } from "@/lib/sms/center";
 import { quietWindow, resolveNyWall, smsSegments } from "@/lib/communications/sms";
 import { normalizeUsPhone, formatUsPhone } from "@/lib/phone";
@@ -143,18 +144,21 @@ export function SmsComposeForm({ initialPeople }: { initialPeople: SmsPerson[] }
             <ul className="grid gap-2">
               {results.map((person) => (
                 <li key={person.id}>
-                  <label className="flex min-h-12 items-start gap-3 rounded-2xl bg-paper px-3 py-2 ring-1 ring-line">
-                    <input
-                      type="checkbox"
-                      className="mt-1"
-                      checked={selected.some((item) => item.id === person.id)}
-                      onChange={() => toggle(person)}
-                    />
+                  <div className="flex min-h-12 items-start gap-3 rounded-2xl bg-paper px-3 py-2 ring-1 ring-line">
+                    <label className="flex min-h-12 items-start gap-3">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={selected.some((item) => item.id === person.id)}
+                        onChange={() => toggle(person)}
+                      />
+                      <span className="sr-only">Select {person.name}</span>
+                    </label>
                     <span>
-                      <span className="block font-semibold text-ink">{person.name}</span>
+                      <PersonLink id={person.id} role={person.role} name={person.name} />
                       <span className="mt-1 block text-sm text-muted">{roleLabel(person.role)} · {person.phone} · {person.note}</span>
                     </span>
-                  </label>
+                  </div>
                 </li>
               ))}
             </ul>

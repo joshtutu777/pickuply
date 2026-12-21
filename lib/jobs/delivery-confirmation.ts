@@ -29,7 +29,11 @@ export function confirmationUrl(site: string, jobId: string): string {
 }
 
 export function deliveryCompleteSms(site: string, jobId: string): string {
-  return `Pickuply: Your delivery is complete! Please confirm you received your items: ${confirmationUrl(site, jobId)}`;
+  return `Your Pickuply driver has marked your delivery as complete. Please confirm receipt in the app to finalize your transaction: ${confirmationUrl(site, jobId)}`;
+}
+
+export function driverInstructionsSms(): string {
+  return "Pickuply: Update every delivery stage in the app, upload required photos, mark delivery complete, and ask the customer to confirm receipt to finalize payment.";
 }
 
 export function confirmationReminderSms(site: string, jobId: string, stageId: string): string | null {

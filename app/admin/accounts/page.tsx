@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { completeDeletion, deferDeletion } from "@/app/admin/accounts/actions";
+import { PersonLink } from "@/components/admin/person-link";
 import { LoadingMain } from "@/components/loading-main";
 import { blockerLabel, formatInNewYork } from "@/lib/account/restriction";
 import { singleQuery } from "@/lib/auth/query";
@@ -52,7 +53,9 @@ async function Accounts({ searchParams }: { searchParams: Search }) {
           const blockers = Array.isArray(row.blockers) ? row.blockers : [];
           return (
             <li key={row.id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-              <p className="text-base font-semibold text-ink">{person?.full_name ?? "Account"}</p>
+              <p className="text-base font-semibold text-ink">
+                <PersonLink id={row.profile_id} role={person?.role} name={person?.full_name} fallback="Account" />
+              </p>
               <p className="text-base text-muted">
                 {person?.role ?? "account"} · {row.status} · {formatInNewYork(row.requested_at)}
               </p>

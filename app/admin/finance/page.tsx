@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { clearFinanceView, saveFinanceView } from "@/app/admin/finance/actions";
+import { PersonLink } from "@/components/admin/person-link";
 import { LoadingMain } from "@/components/loading-main";
 import {
   attentionIssues,
@@ -217,12 +218,14 @@ function PaymentTable({ jobs }: { jobs: FinanceJob[] }) {
                 <td className="py-2 pr-3"><Link className="font-semibold text-brand" href={`/admin/requests/${job.id}`}>{job.id.slice(0, 8)}</Link></td>
                 <td className="py-2 pr-3">
                   {job.customerId ? (
-                    <Link href={`/admin/customers/${job.customerId}`} className="font-semibold text-brand">{job.customerFirst ?? "Customer"}</Link>
+                    <PersonLink id={job.customerId} role="customer" name={job.customerFirst} fallback="Customer" />
                   ) : (
                     job.customerFirst ?? "Unavailable"
                   )}
                 </td>
-                <td className="py-2 pr-3">{job.driverFirst ?? "Unassigned"}</td>
+                <td className="py-2 pr-3">
+                  {job.driverId ? <PersonLink id={job.driverId} role="driver" name={job.driverFirst} fallback="Driver" /> : "Unassigned"}
+                </td>
                 <td className="py-2 pr-3">{chip ? chipLabel[chip] : "Unavailable"}</td>
                 <td className="py-2 pr-3">{job.driverPayCents == null || job.platformFeeCents == null ? "Unavailable" : showMoney({ cents: job.driverPayCents + job.platformFeeCents })}</td>
                 <td className="py-2 pr-3">{job.serviceFeeCents == null ? "Unavailable" : showMoney({ cents: job.serviceFeeCents })}</td>
@@ -253,7 +256,9 @@ function PayoutTable({ jobs, now }: { jobs: FinanceJob[]; now: Date }) {
         <tbody>
           {jobs.map((job) => (
             <tr key={job.id} className="border-t border-line">
-              <td className="py-2 pr-3">{job.driverFirst ?? "Unavailable"}</td>
+              <td className="py-2 pr-3">
+                {job.driverId ? <PersonLink id={job.driverId} role="driver" name={job.driverFirst} fallback="Driver" /> : "Unavailable"}
+              </td>
               <td className="py-2 pr-3"><Link className="text-brand" href={`/admin/requests/${job.id}`}>{job.id.slice(0, 8)}</Link></td>
               <td className="py-2 pr-3">{job.ledgerAmountCents == null ? "Unavailable" : showMoney({ cents: job.ledgerAmountCents })}</td>
               <td className="py-2 pr-3">{job.ledgerStatus ? ledgerLabel[job.ledgerStatus] : "Unavailable"}</td>
@@ -275,7 +280,11 @@ function Attention({ jobs, now }: { jobs: FinanceJob[]; now: Date }) {
       <li>Failed captures are not tracked. An expired authorization is recorded as an admin alert, not as a new charge.</li>
       {jobs.map((job) => (
         <li key={job.id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-          <Link className="font-semibold text-brand" href={`/admin/requests/${job.id}`}>{job.customerFirst ?? "Customer"} · {job.id.slice(0, 8)}</Link>
+          <span>
+            {job.customerId ? <PersonLink id={job.customerId} role="customer" name={job.customerFirst} fallback="Customer" /> : job.customerFirst ?? "Customer"}
+            {" · "}
+            <Link className="font-semibold text-brand" href={`/admin/requests/${job.id}`}>{job.id.slice(0, 8)}</Link>
+          </span>
           <p>{attentionIssues(job, now).join(", ").replaceAll("_", " ")}</p>
         </li>
       ))}

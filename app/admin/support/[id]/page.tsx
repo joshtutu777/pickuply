@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { replyToTicket, updateSupportTicket } from "@/app/admin/support/actions";
+import { PersonLink } from "@/components/admin/person-link";
 import { LoadingMain } from "@/components/loading-main";
 import { requireAdmin } from "@/lib/auth/session";
 import {
@@ -84,12 +85,18 @@ async function AdminTicket({
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">
       <Link href="/admin/support" className="inline-flex min-h-12 items-center font-semibold text-brand">All requests</Link>
       <p className="mt-3 text-sm font-semibold tracking-wide text-brand uppercase">{ticket.reference}</p>
-      <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">{ticket.first_name} {ticket.last_name}</h1>
+      <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">
+        {ticket.profile_id ? (
+          <PersonLink id={ticket.profile_id} role={person?.role} name={`${ticket.first_name} ${ticket.last_name}`} />
+        ) : (
+          `${ticket.first_name} ${ticket.last_name}`
+        )}
+      </h1>
       <p className="mt-2 text-base">{ticket.email}</p>
       <p className="mt-1 text-base text-muted">{supportTopicLabel(ticket.topic)} · {supportStatusLabel(ticket.status)}{ticket.is_test ? " · Test" : ""}</p>
       {person && ticket.profile_id ? (
         <p className="mt-2 text-base">
-          Account: <Link href={`/admin/customers/${ticket.profile_id}`} className="font-semibold text-brand">{person.full_name}</Link> · {person.role}
+          Account: <PersonLink id={ticket.profile_id} role={person.role} name={person.full_name} /> · {person.role}
         </p>
       ) : <p className="mt-2 text-base text-muted">No signed-in account was linked.</p>}
       {ticket.job_id ? (

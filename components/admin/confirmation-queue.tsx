@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PersonLink } from "@/components/admin/person-link";
 import { nextConfirmationReminder } from "@/lib/jobs/delivery-confirmation";
 import { formatEastern } from "@/lib/payments/payout-hold";
 import { createClient } from "@/lib/supabase/server";
@@ -60,7 +61,15 @@ export async function ConfirmationQueue() {
         const intervene = openDispute || (deadline != null && deadline <= now && row.payment_status !== "captured");
         return (
           <li key={row.id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-            <p className="font-semibold text-ink">{names.get(row.customer_id) || "Customer"} · {row.assigned_driver_id ? names.get(row.assigned_driver_id) || "Driver" : "No driver"}</p>
+            <p className="font-semibold text-ink">
+              <PersonLink id={row.customer_id} role="customer" name={names.get(row.customer_id)} fallback="Customer" />
+              {" · "}
+              {row.assigned_driver_id ? (
+                <PersonLink id={row.assigned_driver_id} role="driver" name={names.get(row.assigned_driver_id)} fallback="Driver" />
+              ) : (
+                "No driver"
+              )}
+            </p>
             <p className="text-sm text-muted">{row.pickup_area ?? "Pickup"} to {row.dropoff_area ?? "drop-off"}</p>
             <p>Delivered {row.delivered_at ? formatEastern(row.delivered_at) : "time unavailable"}</p>
             <p>Waiting {waiting}</p>

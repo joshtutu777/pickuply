@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PersonLink } from "@/components/admin/person-link";
 import { setOfferReminderPause } from "@/app/admin/requests/reminder-actions";
 import { nextOfferReminder, offerReminderStages } from "@/lib/notifications/reminders";
 import { supportCasePath } from "@/lib/support/ticket";
@@ -63,6 +64,11 @@ export async function OfferWaitPanel() {
   ]);
   if (queue.error) return null;
   const rows = (queue.data ?? []) as OfferRow[];
+  const jobIds = rows.map((row) => row.job_id);
+  const { data: jobs } = jobIds.length
+    ? await supabase.from("jobs").select("id, customer_id").in("id", jobIds)
+    : { data: [] as { id: string; customer_id: string | null }[] };
+  const customerByJob = new Map((jobs ?? []).map((job) => [job.id, job.customer_id]));
   const totals = (summary.data ?? []) as SummaryRow[];
   const now = new Date();
   return (
@@ -85,7 +91,11 @@ export async function OfferWaitPanel() {
           const next = nextOfferReminder(row.first_offer_at, sent, now);
           return (
             <li key={row.job_id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-              <p className="font-semibold text-ink">{row.customer_name ?? "Customer"} · {row.offer_count} active {row.offer_count === 1 ? "offer" : "offers"}</p>
+              <p className="font-semibold text-ink">
+                <PersonLink id={customerByJob.get(row.job_id)} role="customer" name={row.customer_name} fallback="Customer" />
+                {" · "}
+                {row.offer_count} active {row.offer_count === 1 ? "offer" : "offers"}
+              </p>
               <p className="mt-1 text-sm text-muted">{row.service} · {row.pickup_area ?? "Pickup area"} · First offer {when(row.first_offer_at)}</p>
               <p className="mt-1 text-sm text-muted">Viewed: {row.offers_viewed ? "Yes" : "No"} · Sent {row.reminders_sent} · Last {when(row.last_reminder_at)} · {row.last_reminder_status ?? "Not sent"}</p>
               <p className="mt-1 text-sm text-muted">Next {row.paused ? "paused" : next ? `${next.id} at ${when(next.at)}` : "done"} · Payment {row.payment_status ?? "none"}</p>
@@ -124,6 +134,11 @@ export async function DriverActionPanel() {
   const queue = await supabase.rpc("admin_driver_action_queue");
   if (queue.error) return null;
   const rows = (queue.data ?? []) as DriverRow[];
+  const jobIds = rows.map((row) => row.job_id);
+  const { data: jobs } = jobIds.length
+    ? await supabase.from("jobs").select("id, customer_id, assigned_driver_id").in("id", jobIds)
+    : { data: [] as { id: string; customer_id: string | null; assigned_driver_id: string | null }[] };
+  const peopleByJob = new Map((jobs ?? []).map((job) => [job.id, job]));
   return (
     <section className="mt-8">
       <h2 className="font-display text-2xl font-semibold text-ink">Waiting on the driver</h2>
@@ -131,7 +146,11 @@ export async function DriverActionPanel() {
       <ul className="mt-4 grid gap-3">
         {rows.map((row) => (
           <li key={row.job_id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-            <p className="font-semibold text-ink">{row.driver_name ?? "Driver"} for {row.customer_name ?? "customer"}</p>
+            <p className="font-semibold text-ink">
+              <PersonLink id={peopleByJob.get(row.job_id)?.assigned_driver_id} role="driver" name={row.driver_name} fallback="Driver" />
+              {" for "}
+              <PersonLink id={peopleByJob.get(row.job_id)?.customer_id} role="customer" name={row.customer_name} fallback="customer" />
+            </p>
             <p className="mt-1 text-sm text-muted">Payment {row.payment_status ?? "unknown"} · {row.acknowledged ? "Acknowledged" : "Not acknowledged"}</p>
             <p className="mt-1 text-sm text-muted">Pickup {when(row.pickup_at)} · {row.minutes_overdue > 0 ? `${row.minutes_overdue} min overdue` : "Not overdue"} · {row.unread_messages} unread</p>
             <p className="mt-1 text-sm text-muted">Last reminder {when(row.last_reminder_at)} · {row.last_reminder_status ?? "Not sent"} · Next {nextDriverReminder(row)}{row.needs_admin ? " · Needs an admin" : ""}</p>
@@ -151,26 +170,54 @@ export async function SupportAttentionPanel() {
     request_id: row.ticket_id,
     case_number: row.reference,
   }));
-  return <AttentionList title="Public requests" rows={rows} href={supportCasePath} />;
+  const ids = rows.map((row) => row.request_id);
+  const { data: tickets } = ids.length
+    ? await supabase.from("support_tickets").select("id, profile_id").in("id", ids)
+    : { data: [] as { id: string; profile_id: string | null }[] };
+  const people = new Map((tickets ?? []).map((ticket) => [ticket.id, ticket.profile_id]));
+  return <AttentionList title="Public requests" rows={rows} href={supportCasePath} people={people} />;
 }
 
-function AttentionList({ title, rows, href }: { title: string; rows: HelpRow[]; href: (id: string) => string }) {
+async function AttentionList({
+  title,
+  rows,
+  href,
+  people,
+}: {
+  title: string;
+  rows: HelpRow[];
+  href: (id: string) => string;
+  people: Map<string, string | null>;
+}) {
   const waiting = rows.filter((row) => row.needs_admin);
+  const profileIds = [...people.values()].filter((id): id is string => Boolean(id));
+  const supabase = await createClient();
+  const { data: profiles } = profileIds.length
+    ? await supabase.from("profiles").select("id, role").in("id", profileIds)
+    : { data: [] as { id: string; role: string }[] };
+  const roles = new Map((profiles ?? []).map((row) => [row.id, row.role]));
   return (
     <section className="mt-6">
       <h2 className="font-display text-2xl font-semibold text-ink">{title} {waiting.length > 0 ? `(${waiting.length} need a response)` : ""}</h2>
       {rows.length === 0 ? <p className="mt-4 text-base text-muted">No support cases.</p> : null}
       <ul className="mt-4 grid gap-3">
-        {rows.map((row) => (
-          <li key={row.request_id}>
-            <Link href={href(row.request_id)} className="block rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-              <p className="font-semibold text-ink">#{row.case_number} · {row.requester_name ?? "Customer"} · {row.status}</p>
-              <p className="mt-1 text-sm text-muted">Latest reply {when(row.latest_reply_at)} · Waiting {row.waiting_minutes} min · Admin replied {when(row.last_admin_at)}</p>
-              <p className="mt-1 text-sm text-muted">Text {row.sms_status ?? "Not sent"}{row.escalation ? ` · Escalation ${row.escalation}` : ""}{row.needs_admin ? " · Needs an admin" : ""}</p>
-              <p className="mt-2 text-sm font-semibold text-brand">Open case</p>
-            </Link>
+        {rows.map((row) => {
+          const profileId = people.get(row.request_id);
+          return (
+          <li key={row.request_id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
+            <p className="font-semibold text-ink">
+              <Link href={href(row.request_id)}>#{row.case_number}</Link>
+              {" · "}
+              {profileId ? <PersonLink id={profileId} role={roles.get(profileId)} name={row.requester_name} fallback="Customer" /> : row.requester_name ?? "Customer"}
+              {" · "}
+              {row.status}
+            </p>
+            <p className="mt-1 text-sm text-muted">Latest reply {when(row.latest_reply_at)} · Waiting {row.waiting_minutes} min · Admin replied {when(row.last_admin_at)}</p>
+            <p className="mt-1 text-sm text-muted">Text {row.sms_status ?? "Not sent"}{row.escalation ? ` · Escalation ${row.escalation}` : ""}{row.needs_admin ? " · Needs an admin" : ""}</p>
+            <Link href={href(row.request_id)} className="mt-2 inline-flex min-h-12 items-center text-sm font-semibold text-brand">Open case</Link>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </section>
   );
@@ -181,5 +228,10 @@ export async function HelpAttentionPanel() {
   const queue = await supabase.rpc("admin_help_attention");
   if (queue.error) return null;
   const rows = (queue.data ?? []) as HelpRow[];
-  return <AttentionList title="Help cases" rows={rows} href={(id) => `/admin/help/${id}`} />;
+  const ids = rows.map((row) => row.request_id);
+  const { data: requests } = ids.length
+    ? await supabase.from("help_requests").select("id, profile_id").in("id", ids)
+    : { data: [] as { id: string; profile_id: string | null }[] };
+  const people = new Map((requests ?? []).map((request) => [request.id, request.profile_id]));
+  return <AttentionList title="Help cases" rows={rows} href={(id) => `/admin/help/${id}`} people={people} />;
 }

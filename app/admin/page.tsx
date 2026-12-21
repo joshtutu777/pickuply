@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { PersonLink } from "@/components/admin/person-link";
 import { RefreshButton } from "@/components/admin/admin-refresh";
 import { AdminMessageList } from "@/components/admin/admin-messages";
 import { BadgeChip } from "@/components/admin/status-chip";
@@ -219,14 +220,11 @@ async function Overview({
             <ul className="mt-3 space-y-2">
               {expiring.map((driver) => (
                 <li key={driver.id}>
-                  <Link
-                    href={`/admin/drivers/${driver.id}`}
-                    className="inline-flex min-h-12 items-center text-base font-semibold text-brand"
-                  >
-                    {driver.name || "Applicant"}
+                  <span className="inline-flex min-h-12 items-center gap-1 text-base">
+                    <PersonLink id={driver.id} role="driver" name={driver.name} fallback="Applicant" />
                     {documentExpiresSoon(driver.licenseExpires, data.now) ? " · license" : ""}
                     {documentExpiresSoon(driver.insuranceExpires, data.now) ? " · insurance" : ""}
-                  </Link>
+                  </span>
                 </li>
               ))}
             </ul>

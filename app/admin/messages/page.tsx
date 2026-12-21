@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { startAdminMessage } from "@/app/admin/messages/actions";
+import { PersonLink } from "@/components/admin/person-link";
 import { AdminConversationHistory } from "@/components/admin/admin-messages";
 import { LoadingMain } from "@/components/loading-main";
 import { IncludeTestData } from "@/components/admin/include-test-data";
@@ -81,9 +82,9 @@ async function AdminMessages({
           </select>
           <span className="mt-2 block text-sm">
             {directory.map((person) => (
-              <Link key={person.profile_id} href={person.person_role === "driver" ? `/admin/drivers/${person.profile_id}` : `/admin/customers/${person.profile_id}`} className="mr-3 inline-flex min-h-12 items-center font-semibold text-brand">
-                {person.person_role === "driver" ? "Driver" : "Customer"} record
-              </Link>
+              <span key={person.profile_id} className="mr-3 inline-flex min-h-12 items-center">
+                <PersonLink id={person.profile_id} role={person.person_role} name={person.label} fallback={person.person_role === "driver" ? "Driver" : "Customer"} />
+              </span>
             ))}
           </span>
         </label>

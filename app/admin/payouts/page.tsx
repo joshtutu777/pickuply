@@ -6,6 +6,7 @@ import { LoadingMain } from "@/components/loading-main";
 import { IncludeTestData } from "@/components/admin/include-test-data";
 import { inTestLane, includeTestParam } from "@/lib/admin/test-lane";
 import { resolveTestLane } from "@/lib/admin/test-lane-server";
+import { PersonLink } from "@/components/admin/person-link";
 import { requireAdmin } from "@/lib/auth/session";
 import { currentStripeLivemode } from "@/lib/payments/payments-mode";
 import { earningsTransferSentence, formatEastern } from "@/lib/payments/payout-hold";
@@ -176,7 +177,7 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
         <p className="mt-2">Only the selected driver can be paid, and only while automated payouts are {payoutsOn ? "on" : "off"}. Choosing a driver does not turn payouts on.</p>
         {pilotId ? (
           <p className="mt-2">
-            {pilotProfile?.full_name || "Selected driver"}.{" "}
+            <PersonLink id={pilotId} role="driver" name={pilotProfile?.full_name} fallback="Selected driver" />.{" "}
             {pilotBank
               ? `${pilotBank.bankName || "Bank"} ending ${pilotBank.last4}`
               : pilotAccount?.stripe_account_id
@@ -247,7 +248,7 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
             <li key={payout.stripe_payout_id} className="rounded-2xl bg-paper px-3 py-3 ring-1 ring-line">
               <p className="font-semibold">{exactCents(payoutCents)} · {payoutStatusLabel(payout.status, "admin")} · {payout.automatic ? "Stripe automatic" : payout.source}</p>
               {payout.previous_status ? <p>Previous status {payoutStatusLabel(payout.previous_status, "admin")}</p> : null}
-              <p>{names.get(payout.driver_id) ?? "Driver"}</p>
+              <p><PersonLink id={payout.driver_id} role="driver" name={names.get(payout.driver_id)} fallback="Driver" /></p>
               <p>Payout {payout.stripe_payout_id}</p>
               <p>{payout.destination_bank || "Bank"} {payout.destination_last4 ? `ending ${payout.destination_last4}` : "on file with Stripe"}</p>
               {started ? <p>Started {formatEastern(started)}</p> : null}
@@ -312,7 +313,7 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
       <ul className="mt-2 grid gap-2">
         {(exceptions ?? []).map((item) => (
           <li key={item.id} className="rounded-2xl bg-paper px-3 py-3 ring-1 ring-line">
-            <p className="font-semibold">{names.get(item.driver_id) ?? "Driver"} · {item.amount_cents == null ? "Amount not recorded" : exactCents(item.amount_cents)}</p>
+            <p className="font-semibold"><PersonLink id={item.driver_id} role="driver" name={names.get(item.driver_id)} fallback="Driver" /> · {item.amount_cents == null ? "Amount not recorded" : exactCents(item.amount_cents)}</p>
             <p>{item.stripe_payout_id ? `Payout ${item.stripe_payout_id}` : "No Stripe payout id is attached."}</p>
             <p>Detected {formatEastern(item.created_at)}</p>
             <p>{item.resolved_at ? `Reviewed ${formatEastern(item.resolved_at)}` : item.reason.includes("returned and needs reconciliation") ? "Open. The original booking lines stay visible, and this payout is not counted as paid." : "Open. This amount stays out of allocated earnings."}</p>
@@ -356,9 +357,7 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
       <ul className="mt-2 grid gap-2">
         {needsOnboarding.map((driver) => (
           <li key={driver.profile_id}>
-            <Link className="font-semibold text-brand" href={`/admin/drivers/${driver.profile_id}`}>
-              {names.get(driver.profile_id) ?? "Driver"}
-            </Link>
+            <PersonLink id={driver.profile_id} role="driver" name={names.get(driver.profile_id)} fallback="Driver" />
           </li>
         ))}
       </ul>
