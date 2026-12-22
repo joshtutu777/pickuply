@@ -31,6 +31,7 @@ import {
   readPayoutWaitRemoved,
   readBookingConversionApplied,
   readReliableTripMilesApplied,
+  readMessageFilePathApplied,
   readQuoteOfferApplied,
   readTransactionalSmsApplied,
   git,
@@ -229,7 +230,7 @@ function fetchMainTip(cwd) {
   return git(cwd, ["rev-parse", "origin/main"]).trim();
 }
 
-function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied, listingTextApplied, payoutWaitRemoved, bookingConversionApplied, reliableTripMilesApplied) {
+function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied, listingTextApplied, payoutWaitRemoved, bookingConversionApplied, reliableTripMilesApplied, messageFilePathApplied) {
   if (!approved?.sha) return ["production migration history could not be read"];
   const baseline = readCommit(cwd, approved.sha);
   const head = readCommit(cwd, "HEAD");
@@ -253,10 +254,11 @@ function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsAp
     payoutWaitRemoved,
     bookingConversionApplied,
     reliableTripMilesApplied,
+    messageFilePathApplied,
   });
 }
 
-function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied, listingTextApplied, payoutWaitRemoved, bookingConversionApplied, reliableTripMilesApplied) {
+function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied, listingTextApplied, payoutWaitRemoved, bookingConversionApplied, reliableTripMilesApplied, messageFilePathApplied) {
   const head = git(cwd, ["rev-parse", "HEAD"]).trim();
   const branch = git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
   const status = git(cwd, ["status", "--porcelain"]);
@@ -295,6 +297,7 @@ function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadAppl
       payoutWaitRemoved,
       bookingConversionApplied,
       reliableTripMilesApplied,
+      messageFilePathApplied,
     ),
     migrationsApproved: process.env.RELEASE_MIGRATIONS === "approved",
     checksPassed: true,
@@ -469,7 +472,8 @@ async function main() {
   const payoutWaitRemoved = await readPayoutWaitRemoved(env);
   const bookingConversionApplied = await readBookingConversionApplied(env);
   const reliableTripMilesApplied = await readReliableTripMilesApplied(env);
-  let input = releaseInput(cwd, policy, mainTip, mainTip, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied, listingTextApplied, payoutWaitRemoved, bookingConversionApplied, reliableTripMilesApplied);
+  const messageFilePathApplied = await readMessageFilePathApplied(env);
+  let input = releaseInput(cwd, policy, mainTip, mainTip, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied, listingTextApplied, payoutWaitRemoved, bookingConversionApplied, reliableTripMilesApplied, messageFilePathApplied);
   const early = manualSourceFailures(input);
   if (early.length > 0) refuse(early, identityLine(input));
   const guard = runGuard(cwd);
@@ -503,6 +507,7 @@ async function main() {
     payoutWaitRemoved,
     bookingConversionApplied,
     reliableTripMilesApplied,
+    messageFilePathApplied,
   );
   const decision = evaluateManualRelease({ ...input, checksPassed: true });
   if (!decision.ok) refuse(decision.failures, identityLine(input));

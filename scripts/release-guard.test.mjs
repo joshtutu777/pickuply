@@ -33,6 +33,7 @@ import {
   readPayoutWaitRemoved,
   readBookingConversionApplied,
   readReliableTripMilesApplied,
+  readMessageFilePathApplied,
   readMessageControlsApplied,
   readStageOneApplied,
   stageOneReleaseApplied,
@@ -69,6 +70,8 @@ import {
   reviewedReleaseClearsPriceMigration,
   reviewedPaymentReminderClaimMigration,
   reviewedReliableTripMilesMigration,
+  reviewedMessageFilePathMigration,
+  reviewedMessageFilePathReadyMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -129,7 +132,9 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedBookingConversionMigration || options?.bookingConversionApplied !== true)
     .filter((path) => path !== reviewedReleaseClearsPriceMigration || options?.bookingConversionApplied !== true)
     .filter((path) => path !== reviewedPaymentReminderClaimMigration || options?.bookingConversionApplied !== true)
-    .filter((path) => path !== reviewedReliableTripMilesMigration || options?.reliableTripMilesApplied !== true);
+    .filter((path) => path !== reviewedReliableTripMilesMigration || options?.reliableTripMilesApplied !== true)
+    .filter((path) => path !== reviewedMessageFilePathMigration || options?.messageFilePathApplied !== true)
+    .filter((path) => path !== reviewedMessageFilePathReadyMigration || options?.messageFilePathApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -1002,6 +1007,7 @@ test("the current production commit passes source and ancestry checks", { timeou
   const payoutWaitRemoved = await readPayoutWaitRemoved(env);
   const bookingConversionApplied = await readBookingConversionApplied(env);
   const reliableTripMilesApplied = await readReliableTripMilesApplied(env);
+  const messageFilePathApplied = await readMessageFilePathApplied(env);
   const messageControlsApplied = await readMessageControlsApplied(env);
   const stageOne = await readStageOneApplied(env);
   const gates = {
@@ -1023,6 +1029,7 @@ test("the current production commit passes source and ancestry checks", { timeou
     payoutWaitRemoved,
     bookingConversionApplied,
     reliableTripMilesApplied,
+    messageFilePathApplied,
     messageControlsApplied,
     ...stageOne,
   };

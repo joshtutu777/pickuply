@@ -171,6 +171,8 @@ export const reviewedBookingConversionMigration = "supabase/migrations/0170_book
 export const reviewedReleaseClearsPriceMigration = "supabase/migrations/0171_release_clears_price.sql";
 export const reviewedPaymentReminderClaimMigration = "supabase/migrations/0172_payment_reminder_claim.sql";
 export const reviewedReliableTripMilesMigration = "supabase/migrations/0177_reliable_trip_miles.sql";
+export const reviewedMessageFilePathMigration = "supabase/migrations/0178_message_file_path.sql";
+export const reviewedMessageFilePathReadyMigration = "supabase/migrations/0179_message_file_path_ready.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -209,7 +211,9 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedBookingConversionMigration &&
       path !== reviewedReleaseClearsPriceMigration &&
       path !== reviewedPaymentReminderClaimMigration &&
-      path !== reviewedReliableTripMilesMigration,
+      path !== reviewedReliableTripMilesMigration &&
+      path !== reviewedMessageFilePathMigration &&
+      path !== reviewedMessageFilePathReadyMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -292,6 +296,17 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   if (added.includes(reviewedReliableTripMilesMigration) && options.reliableTripMilesApplied !== true) {
     failures.push(`new migration files block the release: ${reviewedReliableTripMilesMigration}`);
+  }
+  if (
+    (added.includes(reviewedMessageFilePathMigration) || added.includes(reviewedMessageFilePathReadyMigration)) &&
+    options.messageFilePathApplied !== true
+  ) {
+    if (added.includes(reviewedMessageFilePathMigration)) {
+      failures.push(`new migration files block the release: ${reviewedMessageFilePathMigration}`);
+    }
+    if (added.includes(reviewedMessageFilePathReadyMigration)) {
+      failures.push(`new migration files block the release: ${reviewedMessageFilePathReadyMigration}`);
+    }
   }
   return failures;
 }
@@ -450,6 +465,10 @@ export function readBookingConversionApplied(env) {
 
 export function readReliableTripMilesApplied(env) {
   return readReadyFunction(env, "reliable_trip_miles_ready");
+}
+
+export function readMessageFilePathApplied(env) {
+  return readReadyFunction(env, "message_file_path_ready");
 }
 
 export function stageOneReleaseApplied(probe) {
@@ -709,6 +728,7 @@ export function evaluateRelease(input) {
           payoutRolloutApplied: input.payoutRolloutApplied === true,
           bookingConversionApplied: input.bookingConversionApplied === true,
           reliableTripMilesApplied: input.reliableTripMilesApplied === true,
+          messageFilePathApplied: input.messageFilePathApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -1069,6 +1089,7 @@ async function main() {
   const stageOne = await readStageOneApplied(env);
   const bookingConversionApplied = await readBookingConversionApplied(env);
   const reliableTripMilesApplied = await readReliableTripMilesApplied(env);
+  const messageFilePathApplied = await readMessageFilePathApplied(env);
   const result = combineRelease(evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -1103,6 +1124,7 @@ async function main() {
     payoutRolloutApplied: stageOne.payoutRolloutApplied,
     bookingConversionApplied,
     reliableTripMilesApplied,
+    messageFilePathApplied,
     record,
     approved,
     previousApproved,
