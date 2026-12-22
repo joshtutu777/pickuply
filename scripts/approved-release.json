@@ -1,9 +1,9 @@
 {
   "repository": "joshtutu777/pickuply",
   "branch": "main",
-  "sha": "f196bcb06e32f08157027e90157474e2124b6274",
-  "deploymentId": "dpl_EVfzLD3X2XJwNn5iuRtsXVau53dK",
-  "migration": "No database migration. Admin search, profile name links, and the two booking texts were released from application code only.",
+  "sha": "78a143a2ea940a157b66d7d9fdc78ac643b059f8",
+  "deploymentId": "dpl_93vXZipm4EC76gAjuTYcH2yLsory",
+  "migration": "Migrations 0178_message_file_path.sql and 0179_message_file_path_ready.sql were applied before this application release. Conversation photos, Places debounce, and the request-time Places routes were released from application code.",
   "tests": "77 regression tests passed, typecheck passed, and the production build passed before this deployment.",
   "scheduler": {
     "vercel": [
@@ -23,7 +23,7 @@
     ],
     "digitalocean": "Site lock remains on and SCHEDULER_ENABLED remains unset."
   },
-  "rollbackDeploymentId": "dpl_2yUjUPxK47yzNKoME83aR8QJ2vpD",
-  "previousProductionDeploymentId": "dpl_2yUjUPxK47yzNKoME83aR8QJ2vpD",
-  "uploadedMetadataSha": "f196bcb06e32f08157027e90157474e2124b6274"
+  "rollbackDeploymentId": "dpl_EVfzLD3X2XJwNn5iuRtsXVau53dK",
+  "previousProductionDeploymentId": "dpl_EVfzLD3X2XJwNn5iuRtsXVau53dK",
+  "uploadedMetadataSha": "78a143a2ea940a157b66d7d9fdc78ac643b059f8"
 }
