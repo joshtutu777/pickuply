@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { NextResponse } from "next/server";
 import { isAutocompleteSession } from "@/lib/maps/autocomplete";
 import { googlePlaceDetails } from "@/lib/maps/google-places";
@@ -5,6 +6,7 @@ import { allowPlacesSearch } from "@/lib/maps/places-limit";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: Request) {
+  await connection();
   const supabase = await createClient();
   const url = new URL(request.url);
   const id = url.searchParams.get("id")?.trim() ?? "";

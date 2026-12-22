@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { NextResponse } from "next/server";
 import type { PlaceSuggestion } from "@/lib/maps/address";
 import { isAutocompleteSession, normalizeAutocompleteQuery, shouldSearchAutocomplete } from "@/lib/maps/autocomplete";
@@ -23,6 +24,7 @@ async function cityZipSuggestions(query: string): Promise<PlaceSuggestion[]> {
 }
 
 export async function GET(request: Request) {
+  await connection();
   const url = new URL(request.url);
   const query = normalizeAutocompleteQuery(url.searchParams.get("q") ?? "");
   const session = url.searchParams.get("session")?.trim() ?? "";
