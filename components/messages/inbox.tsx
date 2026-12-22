@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BackLink } from "@/components/back-link";
 import { MessagePanel, type ChatMessage } from "@/components/messages/message-panel";
 import { documentUploadHref, uploadLabel } from "@/lib/messages/documents";
+import { loadConversationFiles } from "@/lib/messages/load-conversation-files";
 import { createClient } from "@/lib/supabase/server";
 
 type InboxRow = {
@@ -77,20 +78,14 @@ export async function MessageInbox({
 async function Conversation({ threadId, support }: { threadId: string; support: boolean }) {
   const supabase = await createClient();
   await supabase.rpc("mark_thread_read", { target_thread: threadId });
-  const [{ data: messages }, { data: thread }, { data: reviews }, { data: files }] = await Promise.all([
+  const [{ data: messages }, { data: thread }, { data: reviews }, attachments] = await Promise.all([
     supabase.rpc("thread_messages", { target_thread: threadId }),
     supabase.from("message_threads").select("closes_at, resolved_at").eq("id", threadId).maybeSingle(),
     support
       ? supabase.from("driver_item_reviews").select("item").not("note", "is", null)
       : Promise.resolve({ data: [] }),
-    supabase.from("message_attachments").select("id, storage_path").eq("thread_id", threadId),
+    loadConversationFiles(supabase, threadId),
   ]);
-  const attachments = await Promise.all(
-    (files ?? []).map(async (file) => {
-      const signed = await supabase.storage.from("message-files").createSignedUrl(file.storage_path, 300);
-      return { id: file.id, url: signed.data?.signedUrl ?? null };
-    }),
-  );
   const closedAt = thread?.resolved_at ?? thread?.closes_at ?? null;
 
   return (
@@ -114,7 +109,7 @@ async function Conversation({ threadId, support }: { threadId: string; support: 
         threadId={threadId}
         initial={(messages ?? []) as ChatMessage[]}
         closesAt={closedAt}
-        attachments={attachments.filter((file) => file.url)}
+        attachments={attachments}
       />
     </>
   );

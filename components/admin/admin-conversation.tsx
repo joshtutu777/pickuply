@@ -71,7 +71,7 @@ export function AdminConversation({
     return startVisiblePoll(10_000, async () => {
       const response = await fetch(`/api/messages/${threadId}`);
       if (!response.ok) return false;
-      const payload = (await response.json()) as { messages?: AdminChatMessage[] };
+      const payload = (await response.json()) as { messages?: AdminChatMessage[]; attachments?: AdminChatFile[] };
       if (!payload.messages) return true;
       const incoming = payload.messages;
       let changed = false;
@@ -81,6 +81,7 @@ export function AdminConversation({
           current.some((message, index) => message.id !== incoming[index]?.id || message.body !== incoming[index]?.body);
         return incoming;
       });
+      if (payload.attachments) setFiles(payload.attachments);
       if (changed) router.refresh();
       return true;
     });

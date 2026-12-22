@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { NextResponse } from "next/server";
+import { loadConversationFiles } from "@/lib/messages/load-conversation-files";
 import { queueMessageAlert } from "@/lib/notifications/message-send";
 import { saveThenNotify } from "@/lib/notifications/message-sms";
 import { createClient } from "@/lib/supabase/server";
@@ -12,7 +13,7 @@ type ChatMessage = {
   sender_name: string;
 };
 
-async function loadMessages(threadId: string) {
+async function loadConversation(threadId: string) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -21,7 +22,8 @@ async function loadMessages(threadId: string) {
   await supabase.rpc("mark_thread_read", { target_thread: threadId });
   const { data, error } = await supabase.rpc("thread_messages", { target_thread: threadId });
   if (error) return null;
-  return (data ?? []) as ChatMessage[];
+  const attachments = await loadConversationFiles(supabase, threadId);
+  return { messages: (data ?? []) as ChatMessage[], attachments };
 }
 
 export async function GET(
@@ -31,11 +33,11 @@ export async function GET(
   await connection();
   const { threadId } = await context.params;
   if (!/^[0-9a-f-]{36}$/i.test(threadId)) {
-    return NextResponse.json({ messages: [] }, { status: 400 });
+    return NextResponse.json({ messages: [], attachments: [] }, { status: 400 });
   }
-  const messages = await loadMessages(threadId);
-  if (!messages) return NextResponse.json({ messages: [] }, { status: 401 });
-  return NextResponse.json({ messages });
+  const conversation = await loadConversation(threadId);
+  if (!conversation) return NextResponse.json({ messages: [], attachments: [] }, { status: 401 });
+  return NextResponse.json(conversation);
 }
 
 export async function POST(
@@ -67,6 +69,6 @@ export async function POST(
     (messageId) => queueMessageAlert(threadId, messageId),
   ).catch(() => null);
   if (!saved) return NextResponse.json({ ok: false }, { status: 400 });
-  const messages = await loadMessages(threadId);
-  return NextResponse.json({ messages: messages ?? [] });
+  const conversation = await loadConversation(threadId);
+  return NextResponse.json(conversation ?? { messages: [], attachments: [] });
 }

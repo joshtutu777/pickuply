@@ -6,6 +6,7 @@ import { MessagePanel, type ChatMessage } from "@/components/messages/message-pa
 import { LoadingMain } from "@/components/loading-main";
 import { redirect } from "next/navigation";
 import { getOptionalSession, requireSignedIn } from "@/lib/auth/session";
+import { loadConversationFiles } from "@/lib/messages/load-conversation-files";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Support" };
@@ -30,6 +31,7 @@ async function Support() {
   const { data: thread } = threadId
     ? await supabase.from("message_threads").select("resolved_at, closes_at").eq("id", threadId).maybeSingle()
     : { data: null };
+  const attachments = threadId ? await loadConversationFiles(supabase, threadId) : [];
 
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-8">
@@ -49,6 +51,7 @@ async function Support() {
           threadId={threadId}
           initial={(messages ?? []) as ChatMessage[]}
           closesAt={thread?.resolved_at ?? thread?.closes_at ?? null}
+          attachments={attachments}
         />
       )}
     </main>
