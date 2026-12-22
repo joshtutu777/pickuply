@@ -1,7 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PlaceSuggestion } from "@/lib/maps/address";
+import {
+  AUTOCOMPLETE_DEBOUNCE_MS,
+  isAutocompleteSession,
+  normalizeAutocompleteQuery,
+  shouldSearchAutocomplete,
+} from "@/lib/maps/autocomplete";
 
 export type PlaceValue = {
   line1: string;
@@ -18,6 +24,103 @@ export function emptyPlace(): PlaceValue {
   return { line1: "", unit: "", city: "", zip: "", lat: null, lng: null, verified: false, notes: "" };
 }
 
+function useAddressSearch() {
+  const [query, setQuery] = useState("");
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [note, setNote] = useState<string | null>(null);
+  const [session, setSession] = useState(() => crypto.randomUUID());
+  const requestId = useRef(0);
+  const lastQuery = useRef("");
+  const skipSearch = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const googlePaused = useRef(false);
+
+  useEffect(() => {
+    if (skipSearch.current) {
+      skipSearch.current = false;
+      return;
+    }
+    const next = normalizeAutocompleteQuery(query);
+    if (!shouldSearchAutocomplete(next)) {
+      abortRef.current?.abort();
+      lastQuery.current = "";
+      setSuggestions([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void runSearch(next);
+    }, AUTOCOMPLETE_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  async function runSearch(next: string) {
+    if (next === lastQuery.current) return;
+    lastQuery.current = next;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const id = ++requestId.current;
+    try {
+      const response = await fetch(
+        `/api/places/suggest?q=${encodeURIComponent(next)}&session=${session}`,
+        { signal: controller.signal },
+      );
+      if (id !== requestId.current) return;
+      if (!response.ok) {
+        setSuggestions([]);
+        setNote("Street search is unavailable. Type the street, city, and ZIP.");
+        return;
+      }
+      const body = (await response.json()) as { suggestions?: PlaceSuggestion[]; googlePaused?: boolean };
+      if (id !== requestId.current) return;
+      setSuggestions(body.suggestions ?? []);
+      if (body.googlePaused) {
+        googlePaused.current = true;
+        setNote("Street suggestions are unavailable. Type the street, city, and ZIP.");
+      } else if (!googlePaused.current) {
+        setNote(null);
+      }
+    } catch {
+      if (controller.signal.aborted || id !== requestId.current) return;
+      setSuggestions([]);
+      setNote("Street search is unavailable. Type the street, city, and ZIP.");
+    }
+  }
+
+  function chooseLabel(label: string) {
+    skipSearch.current = true;
+    abortRef.current?.abort();
+    lastQuery.current = "";
+    setQuery(label);
+    setSuggestions([]);
+  }
+
+  function rotateSession() {
+    lastQuery.current = "";
+    setSession(crypto.randomUUID());
+  }
+
+  return {
+    query,
+    setQuery,
+    suggestions,
+    note,
+    setNote,
+    session,
+    chooseLabel,
+    rotateSession,
+  };
+}
+
+async function loadPlaceDetails(placeId: string, session: string) {
+  if (!isAutocompleteSession(session)) return { place: null, googlePaused: false };
+  const response = await fetch(`/api/places/details?id=${encodeURIComponent(placeId)}&session=${session}`);
+  return (await response.json()) as {
+    place?: PlaceSuggestion & { verified?: boolean };
+    googlePaused?: boolean;
+  };
+}
+
 export function AddressLookup({
   label,
   onPick,
@@ -25,39 +128,22 @@ export function AddressLookup({
   label: string;
   onPick: (suggestion: PlaceSuggestion) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
-  const [session] = useState(() => crypto.randomUUID());
-
-  async function search(next: string) {
-    setQuery(next);
-    if (next.trim().length < 3) {
-      setSuggestions([]);
-      return;
-    }
-    const response = await fetch(`/api/places/suggest?q=${encodeURIComponent(next.trim())}&session=${session}`);
-    if (!response.ok) {
-      setSuggestions([]);
-      return;
-    }
-    const body = (await response.json()) as { suggestions?: PlaceSuggestion[] };
-    setSuggestions(body.suggestions ?? []);
-  }
+  const search = useAddressSearch();
 
   return (
     <div>
       <label className="block text-base font-semibold text-ink">
         {label}
         <input
-          value={query}
-          onChange={(event) => void search(event.target.value)}
+          value={search.query}
+          onChange={(event) => search.setQuery(event.target.value)}
           className="mt-2 min-h-12 w-full rounded-2xl border border-line px-4"
           autoComplete="off"
         />
       </label>
-      {suggestions.length > 0 ? (
+      {search.suggestions.length > 0 ? (
         <ul className="mt-2 overflow-hidden rounded-2xl ring-1 ring-line">
-          {suggestions.map((suggestion) => (
+          {search.suggestions.map((suggestion) => (
             <li key={suggestion.placeId ?? `${suggestion.label}-${suggestion.zip}`}>
               <button
                 type="button"
@@ -67,10 +153,7 @@ export function AddressLookup({
                     if (!suggestion.placeId) {
                       onPick({ ...suggestion, lat: null, lng: null });
                     } else {
-                      const response = await fetch(`/api/places/details?id=${encodeURIComponent(suggestion.placeId)}&session=${session}`);
-                      const body = (await response.json()) as {
-                        place?: PlaceSuggestion & { verified?: boolean };
-                      };
+                      const body = await loadPlaceDetails(suggestion.placeId, search.session);
                       const place = body.place;
                       onPick(
                         place
@@ -84,9 +167,9 @@ export function AddressLookup({
                             }
                           : { ...suggestion, lat: null, lng: null },
                       );
+                      search.rotateSession();
                     }
-                    setQuery(suggestion.label);
-                    setSuggestions([]);
+                    search.chooseLabel(suggestion.label);
                   })();
                 }}
               >
@@ -96,6 +179,7 @@ export function AddressLookup({
           ))}
         </ul>
       ) : null}
+      {search.note ? <p className="mt-2 text-sm text-muted">{search.note}</p> : null}
     </div>
   );
 }
@@ -109,34 +193,16 @@ export function PlaceField({
   value: PlaceValue;
   onChange: (next: PlaceValue) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
-  const [note, setNote] = useState<string | null>(null);
-  const [session] = useState(() => crypto.randomUUID());
-
-  async function search(next: string) {
-    setQuery(next);
-    if (next.trim().length < 3) {
-      setSuggestions([]);
-      return;
-    }
-    const response = await fetch(`/api/places/suggest?q=${encodeURIComponent(next.trim())}&session=${session}`);
-    if (!response.ok) {
-      setSuggestions([]);
-      return;
-    }
-    const body = (await response.json()) as { suggestions?: PlaceSuggestion[] };
-    setSuggestions(body.suggestions ?? []);
-  }
+  const search = useAddressSearch();
 
   async function choose(suggestion: PlaceSuggestion) {
-    setSuggestions([]);
-    setQuery(suggestion.label);
+    search.chooseLabel(suggestion.label);
     if (suggestion.placeId) {
-      const response = await fetch(`/api/places/details?id=${encodeURIComponent(suggestion.placeId)}&session=${session}`);
-      const body = (await response.json()) as {
-        place?: { line1: string; city: string; zip: string; lat: number | null; lng: number | null; verified?: boolean };
-      };
+      const body = await loadPlaceDetails(suggestion.placeId, search.session);
+      search.rotateSession();
+      if (body.googlePaused) {
+        search.setNote("Street suggestions are unavailable. Type the street, city, and ZIP.");
+      }
       if (body.place?.line1 && body.place.zip) {
         onChange({
           ...value,
@@ -147,7 +213,7 @@ export function PlaceField({
           lng: body.place.verified ? body.place.lng : null,
           verified: Boolean(body.place.verified),
         });
-        setNote(body.place.verified ? null : "This match has no confirmed house location. You can still use it.");
+        search.setNote(body.place.verified ? null : "This match has no confirmed house location. You can still use it.");
         return;
       }
     }
@@ -159,7 +225,7 @@ export function PlaceField({
       lng: null,
       verified: false,
     });
-    setNote("Pick a street, or type the address below and use it anyway.");
+    search.setNote("Pick a street, or type the address below and use it anyway.");
   }
 
   return (
@@ -168,15 +234,15 @@ export function PlaceField({
       <label className="block text-base font-semibold text-ink">
         Search a Georgia address
         <input
-          value={query}
-          onChange={(event) => void search(event.target.value)}
+          value={search.query}
+          onChange={(event) => search.setQuery(event.target.value)}
           className="mt-2 min-h-12 w-full rounded-2xl border border-line px-4"
           autoComplete="off"
         />
       </label>
-      {suggestions.length > 0 ? (
+      {search.suggestions.length > 0 ? (
         <ul className="overflow-hidden rounded-2xl ring-1 ring-line">
-          {suggestions.map((suggestion) => (
+          {search.suggestions.map((suggestion) => (
             <li key={suggestion.placeId ?? `${suggestion.label}-${suggestion.zip}`}>
               <button
                 type="button"
@@ -242,12 +308,12 @@ export function PlaceField({
         className="min-h-12 text-base font-semibold text-brand"
         onClick={() => {
           onChange({ ...value, verified: false, lat: null, lng: null });
-          setNote("We'll use the street, city, and ZIP you typed. An admin will see that it was not verified.");
+          search.setNote("We'll use the street, city, and ZIP you typed. An admin will see that it was not verified.");
         }}
       >
         Use this address anyway
       </button>
-      {note ? <p className="text-sm text-muted">{note}</p> : null}
+      {search.note ? <p className="text-sm text-muted">{search.note}</p> : null}
       {value.verified ? <p className="text-sm text-muted">Address matched.</p> : null}
     </fieldset>
   );

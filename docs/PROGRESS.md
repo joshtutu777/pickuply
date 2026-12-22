@@ -1,5 +1,11 @@
 # Pickuply progress
 
+## Street search debounce, session tokens, and quota pause (2026-12-21)
+
+Street autocomplete already waited for three characters and already fell back to Georgia cities and ZIPs. The request form, saved-address editor, and Quick Apply still searched on every keystroke, reused one session token for the life of the field, and kept calling Google after a quota error. A typed street such as `1985 Chattahoochee` produced 16 searches. The same field now waits 450 ms, ignores a repeated query, drops a stale response, and starts a new session token after Place Details. Place Details still asks only for `addressComponents` and `location`. After Google reports a quota or rate-limit error, this server stops those Google calls until the next Pacific midnight and keeps the city/ZIP fallback. One network can make 20 street searches a minute and 150 a day. A typed street, city, and ZIP can still be saved, and an unmatched address stays unverified with no invented coordinates. Distance checks and the same-ZIP warning were not changed. The daily Google autocomplete quota was not raised. Nothing was deployed.
+
+Local checks on 2026-12-21: two characters made no search. Typing `1985 Chattahoochee` on a Pixel 5 request form made one `/api/places/suggest` call. `Duluth` still returned the city and ZIP list. A typed Duluth street stayed unverified. `lib/maps/autocomplete.test.ts` passed. The local places Playwright test passed. Typecheck and the production build passed. Google Cloud usage, billing, and key restrictions could not be read from this machine, because the Cloud Console asked for a sign-in and `gcloud` is not installed.
+
 ## Conversation photos for customers and drivers (2026-12-21)
 
 Drivers could not see photos that customers sent in a job chat. The files were already stored in the private `message-files` bucket, and production had 23 image attachments on job threads. The job chat pages never loaded those attachments or signed URLs, so the conversation only showed “Sent a file.” Inbox chats loaded files as separate “View file” links, without attaching them to the message, and the 10-second poll never refreshed the files or the 5-minute links. Support chat also omitted attachments. Storage stayed private. Participant and admin policies were left in place.

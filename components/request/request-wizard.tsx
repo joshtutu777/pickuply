@@ -811,12 +811,13 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
             <AddressLookup
               label="Search pickup address"
               onPick={(place) => {
+                const matched = Boolean(place.line1 && place.lat != null && place.lng != null);
                 if (place.line1) update("pickupStreet", place.line1);
                 update("pickupCity", place.city);
                 update("pickupZip", place.zip);
-                update("pickupLat", place.line1 ? place.lat : null);
-                update("pickupLng", place.line1 ? place.lng : null);
-                update("pickupVerified", Boolean(place.line1));
+                update("pickupLat", matched ? place.lat : null);
+                update("pickupLng", matched ? place.lng : null);
+                update("pickupVerified", matched);
               }}
             />
             <TextField
@@ -881,12 +882,13 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
                 <AddressLookup
                   label="Search drop-off address"
                   onPick={(place) => {
+                    const matched = Boolean(place.line1 && place.lat != null && place.lng != null);
                     if (place.line1) update("dropoffStreet", place.line1);
                     update("dropoffCity", place.city);
                     update("dropoffZip", place.zip);
-                    update("dropoffLat", place.line1 ? place.lat : null);
-                    update("dropoffLng", place.line1 ? place.lng : null);
-                    update("dropoffVerified", Boolean(place.line1));
+                    update("dropoffLat", matched ? place.lat : null);
+                    update("dropoffLng", matched ? place.lng : null);
+                    update("dropoffVerified", matched);
                   }}
                 />
                 <TextField

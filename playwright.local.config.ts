@@ -161,5 +161,10 @@ export default defineConfig({
       use: { ...devices["Pixel 5"] },
       testMatch: /message-images\.spec\.ts/,
     },
+    {
+      name: "local-places",
+      use: { ...devices["Pixel 5"] },
+      testMatch: /places-autocomplete\.spec\.ts/,
+    },
   ],
 });

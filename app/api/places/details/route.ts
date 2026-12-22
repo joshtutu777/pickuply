@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { placeDetails } from "@/app/api/places/suggest/route";
+import { isAutocompleteSession } from "@/lib/maps/autocomplete";
+import { googlePlaceDetails } from "@/lib/maps/google-places";
+import { allowPlacesSearch } from "@/lib/maps/places-limit";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: Request) {
@@ -7,16 +9,22 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const id = url.searchParams.get("id")?.trim() ?? "";
   const session = url.searchParams.get("session")?.trim() ?? "";
-  if (!id || !session) return NextResponse.json({ place: null });
-  const place = await placeDetails(id, session);
-  if (!place) return NextResponse.json({ place: null });
+  if (!id || !isAutocompleteSession(session)) return NextResponse.json({ place: null, googlePaused: false });
+  if (!(await allowPlacesSearch(request, "details"))) {
+    return NextResponse.json({ place: null, googlePaused: true });
+  }
+  const details = await googlePlaceDetails(id, session);
+  const place = details.place;
+  if (!place) return NextResponse.json({ place: null, googlePaused: details.paused });
   const known = await supabase.from("ga_zip_centroids").select("zip, city").eq("zip", place.zip).maybeSingle();
   if (!known.data) {
     return NextResponse.json({
       place: { ...place, city: place.city, lat: null, lng: null, verified: false },
+      googlePaused: false,
     });
   }
   return NextResponse.json({
     place: { ...place, city: known.data.city || place.city, verified: Boolean(place.line1 && place.lat != null) },
+    googlePaused: false,
   });
 }
