@@ -1,12 +1,32 @@
 # Pickuply progress
 
+## Production release, post-delivery tips (2026-12-23 night)
+
+Production is deployment `dpl_66QNCfK41LxJ7i5YyCohxV1qdr7p`, aliased to pickuplyapp.com. The application release commit is `03a0358ab8099b7c80a3233150ae6b6329069ed8`. The approved record was updated in `fba344b101696de489fb03bf27dc5d58c3bc509c`. Rollback deployment `dpl_93vXZipm4EC76gAjuTYcH2yLsory` (`78a143a2ea940a157b66d7d9fdc78ac643b059f8`) remains the previous production deployment.
+
+The official release command built from a clean `main` checkout after the release regression tests, typecheck, and the production build passed. The command first reported an uncertain deployment because `vercel inspect --json` did not include the alias and commit metadata. A later Vercel API check and `node scripts/release-guard.mjs --production-json` showed pickuplyapp.com on `dpl_66QNCfK41LxJ7i5YyCohxV1qdr7p` at `03a0358ab8099b7c80a3233150ae6b6329069ed8`. The deployment was not retried. `node scripts/release-guard.mjs --record` then accepted the record commit.
+
+After deployment, home returned 200 and `/api/health` returned `{"ok":true}`. A signed-out visit to booking `6befa61e-8ccc-4416-bc95-642e0da04c55` redirected to login. That booking is still completed and captured at $157.50 with $127.50 driver earnings, the 7-day tip window is still open, and it has no tip row. The two historical unpaid tip rows stayed unpaid and were not charged. No customer was charged and no live tip Checkout was created. The live Pickuply webhook stayed enabled for the tip confirmation, refund, and dispute events. DigitalOcean stayed locked, `SCHEDULER_ENABLED` stayed unset, and its active deployment stayed `83901981-5e01-472a-a047-bebfe5fb01be`.
+
+Dequese Cooper-Calloway can sign in, reopen that completed booking, and use Leave a tip. He will need to enter a card. A tip is charged only if he confirms that Checkout.
+
+## Production recovery after www DNS verification (2026-12-22)
+
+The approved www-only hostname check was stopped and rolled back. Production DNS now points both `pickuplyapp.com` and `www.pickuplyapp.com` at Vercel `216.198.79.1` with TTL 300. Staging remains `CNAME pickuply-z9czf.ondigitalocean.app`. No deploy, payment change, DigitalOcean setting change, or further migration was made.
+
+Read-only audit after recovery: apex home, login, and request return 200. `/api/health` returns `{"ok":true}`. www returns a Vercel 308 to the apex. Apex, www, and staging certificates are valid. Live deployment remains `dpl_93vXZipm4EC76gAjuTYcH2yLsory`. Stripe webhooks still target `https://pickuplyapp.com/api/stripe/webhook` and `/api/stripe/connect`. Unsigned posts return 400. Twilio still posts to `https://pickuplyapp.com/api/twilio/sms` and `/api/twilio/status`. Unsigned posts return 401. Vercel still schedules `/api/cron/sms` every minute and `/api/cron/replacement-authorization` every five minutes. Those two jobs last finished at 15:01 UTC and 15:00 UTC. Database jobs last finished successfully at 15:00 UTC. DigitalOcean `SITE_LOCK` is still set, `SCHEDULER_ENABLED` is still unset, and `https://staging.pickuplyapp.com/api/health` returns 200. Staging pages stay 404 without the lock header.
+
+Live bookings are unchanged: 3 open jobs, 1 assigned authorized hold of $157.50, and 1 disputed authorized hold of $105.00. No live job row or job event changed between 14:30 and 14:50 UTC. Stripe recorded no charges, payment intents, transfers, or payouts in that window. No `transactional_sms` row was created or updated then. The last Twilio outbound message on 2026-12-22 was delivered at 13:24 UTC.
+
+There was a real interruption. From 14:30 through 14:38 UTC, every database HTTP call to `https://pickuplyapp.com` failed with `Couldn't resolve host name`. Those calls had returned 200 through 14:25 UTC. One 14:40 UTC call timed out, then later calls returned 200. That matches an apex DNS resolution failure, including the reported accidental apex A-record deletion. During the same window, www HTTPS failed because the www CNAME pointed at DigitalOcean before that hostname had a certificate. Direct checks of the Vercel address still returned apex 200, so the application on Vercel stayed up when a resolver already had the address. Transfers and payouts last finished at 14:15 UTC and did not finish again until after recovery. At 14:40 UTC the database wrote four `schedule_missed` admin notices for those two jobs. No transfer or payout was created during the gap. After 14:45 UTC the database HTTP calls returned 200 again.
+
 ## Post-delivery tips release preparation (2026-12-23 night)
 
 Card re-entry is accepted for this release. Booking Checkout and tip Checkout were left unchanged: no Stripe Customer, no saved card, and Link stays hidden. Saved payment methods are recorded in `docs/SPEC.md` section 16 as a later enhancement.
 
 Validation before the hosted apply: `npm run typecheck` passed. `npm run test:unit` passed, 650 tests with 1 skipped. The tip SQL test passed, 18 tests. The production build passed. Release-guard tests passed, 41 tests.
 
-Migrations `0180_post_delivery_tips.sql`, `0181_tip_receipt_notice.sql`, and `0182_post_delivery_tips_ready.sql` were applied to the hosted database in one transaction and recorded as `0180`, `0181`, and `0182`. `post_delivery_tips_ready()` returns true. The two historical unpaid tip rows stayed unpaid and were not charged. Booking `6befa61e-8ccc-4416-bc95-642e0da04c55` is still completed and captured at $157.50 with $127.50 driver earnings, and it has no tip row. No customer was charged. Production application deployment is the next step. DigitalOcean was not changed.
+Migrations `0180_post_delivery_tips.sql`, `0181_tip_receipt_notice.sql`, and `0182_post_delivery_tips_ready.sql` were applied to the hosted database in one transaction and recorded as `0180`, `0181`, and `0182`. `post_delivery_tips_ready()` returns true. The two historical unpaid tip rows stayed unpaid and were not charged. Booking `6befa61e-8ccc-4416-bc95-642e0da04c55` is still completed and captured at $157.50 with $127.50 driver earnings, and it has no tip row. No customer was charged. DigitalOcean was not changed.
 
 ## Post-delivery tips, local only (2026-12-23)
 
