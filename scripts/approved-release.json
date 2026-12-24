@@ -1,10 +1,10 @@
 {
   "repository": "joshtutu777/pickuply",
   "branch": "main",
-  "sha": "78a143a2ea940a157b66d7d9fdc78ac643b059f8",
-  "deploymentId": "dpl_93vXZipm4EC76gAjuTYcH2yLsory",
-  "migration": "Migrations 0178_message_file_path.sql and 0179_message_file_path_ready.sql were applied before this application release. Conversation photos, Places debounce, and the request-time Places routes were released from application code.",
-  "tests": "77 regression tests passed, typecheck passed, and the production build passed before this deployment.",
+  "sha": "03a0358ab8099b7c80a3233150ae6b6329069ed8",
+  "deploymentId": "dpl_66QNCfK41LxJ7i5YyCohxV1qdr7p",
+  "migration": "Migrations 0180_post_delivery_tips.sql, 0181_tip_receipt_notice.sql, and 0182_post_delivery_tips_ready.sql were applied before this application release. Optional post-delivery tips were released from application code.",
+  "tests": "Release regression tests, typecheck, and the production build passed before this deployment.",
   "scheduler": {
     "vercel": [
       "/api/cron/sms * * * * *",
@@ -23,7 +23,7 @@
     ],
     "digitalocean": "Site lock remains on and SCHEDULER_ENABLED remains unset."
   },
-  "rollbackDeploymentId": "dpl_EVfzLD3X2XJwNn5iuRtsXVau53dK",
-  "previousProductionDeploymentId": "dpl_EVfzLD3X2XJwNn5iuRtsXVau53dK",
-  "uploadedMetadataSha": "78a143a2ea940a157b66d7d9fdc78ac643b059f8"
+  "rollbackDeploymentId": "dpl_93vXZipm4EC76gAjuTYcH2yLsory",
+  "previousProductionDeploymentId": "dpl_93vXZipm4EC76gAjuTYcH2yLsory",
+  "uploadedMetadataSha": "03a0358ab8099b7c80a3233150ae6b6329069ed8"
 }
