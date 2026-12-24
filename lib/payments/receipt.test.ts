@@ -41,3 +41,24 @@ test("a rejected pickup receipt includes the trip fee", () => {
   });
   assert.match(text, /Trip fee \$25\.00/);
 });
+
+test("a paid tip is listed separately from the booking total", () => {
+  const text = buildReceiptText({
+    jobId: "job-3",
+    service: "delivery",
+    when: "2026-12-24",
+    driverFirstName: "Pariz",
+    driverSubtotalCents: 15000,
+    serviceFeeCents: 750,
+    totalCents: 15750,
+    tripFeeCents: null,
+    capturedCents: 15750,
+    refundedCents: 0,
+    paymentStatus: "captured",
+    tipCents: 2000,
+    tipRefundedCents: 0,
+  });
+  assert.match(text, /Total \$157\.50/);
+  assert.match(text, /Tip \$20\.00/);
+  assert.match(text, /The tip was paid separately/);
+});

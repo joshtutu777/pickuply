@@ -25,6 +25,7 @@ import {
   paymentChip,
   pricingBalances,
   payoutBuckets,
+  tipPayoutBuckets,
   payoutDue,
   previousWindow,
   quickView,
@@ -138,6 +139,7 @@ function Overview({ jobs, previous, filters, now }: { jobs: FinanceJob[]; previo
   const payments = paymentBuckets(jobs);
   const before = paymentBuckets(previous);
   const payouts = payoutBuckets(jobs);
+  const tipPayouts = tipPayoutBuckets(jobs);
   const money = revenue(jobs);
   const pending = {
     awaiting: jobs.filter((job) => paymentChip(job) === "awaiting_payment"),
@@ -161,9 +163,16 @@ function Overview({ jobs, previous, filters, now }: { jobs: FinanceJob[]; previo
         <Stat label="Auto-complete due within 24h" value={countMoney(pending.auto, (job) => job.priceCents)} change={null} />
       </div>
       <h2 className="font-display text-2xl font-semibold">Driver payouts</h2>
+      <p className="text-base text-muted">Delivery earnings stay separate from tips. A tip is not booking revenue.</p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {Object.entries(payouts).map(([status, value]) => (
           <Stat key={status} label={ledgerLabel[status as keyof typeof ledgerLabel]} value={value} change={null} />
+        ))}
+      </div>
+      <h3 className="font-display text-xl font-semibold">Tip earnings</h3>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {Object.entries(tipPayouts).map(([status, value]) => (
+          <Stat key={status} label={`Tip ${ledgerLabel[status as keyof typeof ledgerLabel].toLowerCase()}`} value={value} change={null} />
         ))}
       </div>
       <h2 className="font-display text-2xl font-semibold">Pickuply revenue</h2>
@@ -174,6 +183,14 @@ function Overview({ jobs, previous, filters, now }: { jobs: FinanceJob[]; previo
         <MoneyStat label="Pickuply commission" value={money.platform} />
         <MoneyStat label="Card processing collected" value={money.service} />
         <MoneyStat label="Stripe processing fees" value={money.stripe} />
+        <MoneyStat
+          label="Tips collected"
+          value={{ cents: jobs.reduce((sum, job) => sum + (job.tipCents ?? 0) - (job.tipRefundedCents ?? 0), 0) }}
+        />
+        <MoneyStat
+          label="Tip Stripe fees absorbed"
+          value={{ cents: jobs.reduce((sum, job) => sum + (job.tipFeeCents ?? 0), 0) }}
+        />
         <MoneyStat label="Trip fees captured" value={money.trip} />
         <MoneyStat label="Late-cancel fees" value={money.lateCancel} />
         <MoneyStat label="Refunds" value={money.refunds} />
@@ -207,7 +224,7 @@ function PaymentTable({ jobs }: { jobs: FinanceJob[] }) {
     <div className="mt-6 overflow-x-auto">
       <table className="w-full min-w-[760px] text-left text-sm">
         <thead>
-          <tr>{["Date", "Job", "Customer", "Driver", "Status", "Offer", "Processing", "Commission", "Driver net", "Total", "Captured", "Refunded", "Hold ends"].map((label) => <th key={label} className="py-2 pr-3">{label}</th>)}</tr>
+          <tr>{["Date", "Job", "Customer", "Driver", "Status", "Offer", "Processing", "Commission", "Driver net", "Total", "Captured", "Refunded", "Tip", "Tip fee", "Hold ends"].map((label) => <th key={label} className="py-2 pr-3">{label}</th>)}</tr>
         </thead>
         <tbody>
           {jobs.map((job) => {
@@ -234,6 +251,8 @@ function PaymentTable({ jobs }: { jobs: FinanceJob[] }) {
                 <td className="py-2 pr-3">{job.priceCents == null ? "Unavailable" : showMoney({ cents: job.priceCents })}</td>
                 <td className="py-2 pr-3">{job.capturedCents == null ? "Unavailable" : showMoney({ cents: job.capturedCents })}</td>
                 <td className="py-2 pr-3">{job.refundedCents == null ? "Unavailable" : showMoney({ cents: job.refundedCents })}</td>
+                <td className="py-2 pr-3">{job.tipCents == null ? "None" : showMoney({ cents: job.tipCents })}</td>
+                <td className="py-2 pr-3">{job.tipFeeCents == null ? "None" : showMoney({ cents: job.tipFeeCents })}</td>
                 <td className="py-2 pr-3">{job.captureBefore ? new Date(job.captureBefore).toLocaleString() : "Unavailable"} {job.paymentIntentId ? <a className="text-brand" href={`https://dashboard.stripe.com/test/payments/${job.paymentIntentId}`}>Stripe</a> : null}</td>
               </tr>
             );

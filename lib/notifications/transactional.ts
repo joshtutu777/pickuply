@@ -171,6 +171,7 @@ const driverKinds = new Set([
   "completed",
   "transfer_sent",
   "connect_needed",
+  "tip",
 ]);
 
 export function knownDriverEarnings(input: {
@@ -421,6 +422,13 @@ function driverBody(notice: BookingNotice, site: string): { kind: string; body: 
   }
   if (notice.kind === "connect_needed") {
     return { kind: "payout_setup", body: `Pickuply needs you to finish payout setup before earnings can be sent. ${link(site, "/driver/earnings")}` };
+  }
+  if (notice.kind === "tip") {
+    const amount = notice.text?.match(/\$\d+(?:\.\d{2})?/)?.[0] ?? "a";
+    return {
+      kind: "tip",
+      body: `Pickuply: Great news! Your customer left you a ${amount} tip. The full tip has been added to your earnings. View your earnings in the app.`,
+    };
   }
   return null;
 }

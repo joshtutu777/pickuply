@@ -32,7 +32,7 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
   const [{ data: entries }, { data: recoveries }, { data: drivers }, { data: accounts }, { data: settings }, { data: payoutRun }, { data: bankPayouts }, { data: claims }, { data: exceptions }, { data: unpaid }] = await Promise.all([
     supabase
       .from("ledger_entries")
-      .select("id, job_id, driver_id, amount_cents, status, hold_reason, transfer_status, stripe_transfer_id, external_method, available_on, hold_until")
+      .select("id, job_id, driver_id, amount_cents, status, hold_reason, transfer_status, stripe_transfer_id, external_method, available_on, hold_until, entry_kind")
       .order("created_at", { ascending: false })
       .limit(50),
     supabase
@@ -373,9 +373,9 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
       {laneEntries.length === 0 ? <p className="mt-6">No earnings yet.</p> : null}
       <p className="mt-6 text-base text-muted">These lines are the same earnings shown inside the bank payouts. They are not a second total.</p>
       <ul className="mt-3 grid gap-4">
-        {laneEntries.map((entry) => (
+        {laneEntries.filter((entry) => entry.amount_cents > 0).map((entry) => (
           <li key={entry.id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
-            <p className="font-semibold">{formatCents(entry.amount_cents)} · {entry.status === "externally_paid" ? "Paid outside Stripe" : entry.status.replaceAll("_", " ")}</p>
+            <p className="font-semibold">{formatCents(entry.amount_cents)} · {entry.entry_kind === "tip" ? "Tip" : "Delivery"} · {entry.status === "externally_paid" ? "Paid outside Stripe" : entry.status.replaceAll("_", " ")}</p>
             <p>
               <Link className="font-semibold text-brand" href={`/admin/requests/${entry.job_id}`}>
                 {areaByJob.get(entry.job_id) || "Booking"} · {entry.job_id.slice(0, 8)}

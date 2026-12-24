@@ -7,6 +7,7 @@ import { resolveTestLane } from "@/lib/admin/test-lane-server";
 import { requireAdmin } from "@/lib/auth/session";
 import { formatCents } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
+import { refundTipPayment } from "@/app/admin/payments/tip-actions";
 
 export default function PaymentsPage({
   searchParams,
@@ -32,10 +33,15 @@ async function Payments({ searchParams }: { searchParams: Promise<Record<string,
     .order("updated_at", { ascending: false })
     .limit(50);
   if (lane !== "all") jobsQuery = jobsQuery.eq("is_test", lane === "test");
-  const [{ data: jobs }, { data: refunds }, { data: disputes }] = await Promise.all([
+  const [{ data: jobs }, { data: refunds }, { data: disputes }, { data: tips }] = await Promise.all([
     jobsQuery,
     supabase.from("refund_requests").select("id, job_id, amount_cents, status, reason").order("created_at", { ascending: false }).limit(25),
     supabase.from("card_disputes").select("stripe_dispute_id, job_id, amount_cents, status, outcome").order("updated_at", { ascending: false }).limit(25),
+    supabase
+      .from("job_tips")
+      .select("id, job_id, amount_cents, status, stripe_fee_cents, refunded_cents, paid_at, stripe_payment_intent_id")
+      .order("created_at", { ascending: false })
+      .limit(50),
   ]);
   const relatedIds = [...new Set([...(refunds ?? []).map((row) => row.job_id), ...(disputes ?? []).map((row) => row.job_id)])];
   const { data: relatedJobs } = relatedIds.length
@@ -84,6 +90,37 @@ async function Payments({ searchParams }: { searchParams: Promise<Record<string,
             </li>
           );
         })}
+      </ul>
+      <h2 className="mt-8 text-2xl font-semibold text-ink">Tips</h2>
+      <p className="mt-2 text-base text-muted">Tips are a separate customer payment. 100% goes to the driver. Pickuply absorbs the Stripe fee and takes no commission. Tips are not booking revenue.</p>
+      {typeof params.error === "string" ? <p className="mt-2 text-danger">{params.error}</p> : null}
+      {params.refunded === "tip" ? <p className="mt-2">The tip refund was sent.</p> : null}
+      {(tips ?? []).length === 0 ? <p className="mt-3">No tips yet.</p> : null}
+      <ul className="mt-3 grid gap-3">
+        {(tips ?? []).map((tip) => (
+          <li key={tip.id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
+            <p className="font-semibold">
+              <Link href={`/admin/requests/${tip.job_id}`} className="text-brand">{tip.job_id.slice(0, 8)}</Link>
+              {" · "}
+              {tip.status.replaceAll("_", " ")}
+            </p>
+            <p>Tip {formatCents(tip.amount_cents)} · Refunded {formatCents(tip.refunded_cents ?? 0)} · Stripe fee {tip.stripe_fee_cents == null ? "not posted yet" : formatCents(tip.stripe_fee_cents)}</p>
+            {tip.paid_at && tip.amount_cents > (tip.refunded_cents ?? 0) ? (
+              <form action={refundTipPayment} className="mt-3 grid gap-2">
+                <input type="hidden" name="tipId" value={tip.id} />
+                <label className="font-semibold">
+                  Refund amount
+                  <input name="amount" required className="mt-1 min-h-12 w-full rounded-2xl border border-line px-3" />
+                </label>
+                <label className="font-semibold">
+                  Reason
+                  <input name="reason" required minLength={3} className="mt-1 min-h-12 w-full rounded-2xl border border-line px-3" />
+                </label>
+                <button type="submit" className="inline-flex min-h-12 items-center font-semibold text-brand">Refund this tip</button>
+              </form>
+            ) : null}
+          </li>
+        ))}
       </ul>
       <h2 className="mt-8 text-2xl font-semibold text-ink">Card disputes</h2>
       {shownDisputes.length === 0 ? <p className="mt-3">No card disputes.</p> : null}

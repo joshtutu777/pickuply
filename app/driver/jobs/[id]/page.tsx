@@ -70,9 +70,30 @@ async function DriverJob({
     job.status === "completed"
       ? await supabase
           .from("ledger_entries")
-          .select("amount_cents, status")
+          .select("amount_cents, status, entry_kind, available_on")
           .eq("job_id", id)
           .eq("driver_id", session.userId)
+          .eq("entry_kind", "base")
+          .maybeSingle()
+      : { data: null };
+  const { data: tipLedger } =
+    job.status === "completed"
+      ? await supabase
+          .from("ledger_entries")
+          .select("amount_cents, status, available_on")
+          .eq("job_id", id)
+          .eq("driver_id", session.userId)
+          .eq("entry_kind", "tip")
+          .maybeSingle()
+      : { data: null };
+  const { data: tip } =
+    job.status === "completed"
+      ? await supabase
+          .from("job_tips")
+          .select("amount_cents, status, paid_at, refunded_cents")
+          .eq("job_id", id)
+          .eq("driver_id", session.userId)
+          .not("paid_at", "is", null)
           .maybeSingle()
       : { data: null };
   const tracker = buildJobTracker({
@@ -324,6 +345,31 @@ async function DriverJob({
         <p className="mt-4 text-base text-ink">
           Earnings for this job are still being recorded. They are not available to pay out yet.
         </p>
+      ) : null}
+      {job.status === "completed" && tip?.paid_at ? (
+        <div className="mt-4 rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
+          <p className="text-base font-semibold text-ink">Tip {formatCents(tip.amount_cents)}</p>
+          <p className="mt-1 text-base text-ink">Payment status: {tip.status.replaceAll("_", " ")}</p>
+          {tip.refunded_cents > 0 ? <p className="mt-1 text-base text-ink">Refunded {formatCents(tip.refunded_cents)}</p> : null}
+          {tipLedger && tipLedger.amount_cents > 0 ? (
+            <>
+              <p className="mt-1 text-base text-ink">Tip earnings {formatCents(tipLedger.amount_cents)}</p>
+              <p className="mt-1 text-base text-ink">Tip earnings status: {earningsAvailability(tipLedger.status).label}</p>
+              <p className="mt-1 text-base text-ink">{earningsAvailability(tipLedger.status).detail}</p>
+              {tipLedger.available_on ? (
+                <p className="mt-1 text-base text-ink">
+                  Estimated funds availability {new Date(tipLedger.available_on).toLocaleString()}
+                </p>
+              ) : (
+                <p className="mt-1 text-base text-ink">Funds availability is not posted yet.</p>
+              )}
+            </>
+          ) : tip.refunded_cents >= tip.amount_cents ? (
+            <p className="mt-1 text-base text-ink">This tip was refunded. No tip earnings remain.</p>
+          ) : (
+            <p className="mt-1 text-base text-ink">Tip earnings are still being recorded.</p>
+          )}
+        </div>
       ) : null}
       {job.status === "completed" ? (
         <ReviewPanel

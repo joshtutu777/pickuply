@@ -10,6 +10,8 @@ export type ReceiptInput = {
   capturedCents: number | null;
   refundedCents: number;
   paymentStatus: string | null;
+  tipCents?: number | null;
+  tipRefundedCents?: number | null;
 };
 
 function money(cents: number | null): string {
@@ -33,5 +35,12 @@ export function buildReceiptText(input: ReceiptInput): string {
   }
   lines.push(`Refunds ${money(input.refundedCents)}`);
   lines.push(`Payment ${input.paymentStatus ?? "not started"}`);
+  if (input.tipCents != null && input.tipCents > 0) {
+    lines.push(`Tip ${money(input.tipCents)}`);
+    if (input.tipRefundedCents != null && input.tipRefundedCents > 0) {
+      lines.push(`Tip refund ${money(input.tipRefundedCents)}`);
+    }
+    lines.push("The tip was paid separately. 100% goes to the driver.");
+  }
   return lines.join("\n");
 }

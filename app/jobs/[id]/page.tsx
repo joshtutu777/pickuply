@@ -16,6 +16,8 @@ import { JobMessages } from "@/components/messages/job-messages";
 import { DetailReply } from "@/components/request/detail-reply";
 import { PickupProof, ProofGallery } from "@/components/request/proof-gallery";
 import { ReviewPanel } from "@/components/reviews/review-panel";
+import { TipPanel } from "@/components/tips/tip-panel";
+import { reconcileTipCheckout } from "@/lib/payments/tips";
 import { ReportForm } from "@/components/request/report-form";
 import { JobSignals } from "@/components/analytics/job-signals";
 import { ScrollOnValue } from "@/components/scroll-restore";
@@ -77,6 +79,7 @@ async function JobEntry({
   let checkoutAttempt = 0;
   let testJob = false;
   let bookingThreadId: string | null = null;
+  let tipProcessing = false;
   const paymentConfirmed = ["authorized", "paid", "captured"].includes(job.payment_status ?? "");
   try {
     const supabase = await createClient();
@@ -100,6 +103,10 @@ async function JobEntry({
             photoUrl: await signDriverPhoto(supabase, driver_photo_path ?? null),
           })),
         );
+      }
+      if (session?.role === "customer" && job.status === "completed") {
+        const tipState = await reconcileTipCheckout(id).catch(() => "processing" as const);
+        tipProcessing = tipState === "processing";
       }
       if (query.paid === "return" && paymentConfirmed) {
         const thread = await supabase.rpc("job_thread", { target_job: id });
@@ -217,6 +224,22 @@ async function JobEntry({
                 nextPath={`/jobs/${id}`}
                 skipHref="/account"
                 canModerate={session.role === "admin"}
+              />
+            ) : null}
+            {session?.role === "customer" && job.status === "completed" ? (
+              <TipPanel
+                jobId={id}
+                driverFirstName={driver?.firstName ?? null}
+                processing={tipProcessing}
+                tipNotice={
+                  query.tip === "invalid"
+                    ? "Enter a tip from $1 to $200."
+                    : query.tip === "cancel"
+                      ? "The tip checkout was canceled. You can try again."
+                      : typeof query.reason === "string"
+                        ? query.reason
+                        : null
+                }
               />
             ) : null}
             {session?.role === "customer" && job.price_cents != null && job.status !== "requested" ? (

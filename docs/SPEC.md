@@ -120,7 +120,7 @@ Goal: request a quote in **under 2 minutes**, no account required up front.
 - In-app **messages** with the assigned driver (phone numbers never shown).
 - **Report a problem** (during job and 7 days after).
 - **Cancel** (fee rules apply).
-- After delivery: **Got it** (captures payment) → review + optional tip.
+- After delivery: **Got it** (captures payment) → review + optional tip. The customer can leave a tip for 7 days after confirming delivery, including after a review is already sent. Suggested amounts are $5, $10, $20, and $25, or a custom amount from $1 to $200. The tip is a separate Stripe Checkout payment. It does not change the original booking payment, commission, or base driver earnings. 100% of the tip goes to the driver. Pickuply takes no commission and absorbs the Stripe processing fee. A tip is credited only after the payment succeeds.
 - When payment is due, the heading is **Confirm Your Booking** and the button is **Confirm booking**, with “You won't be charged until your item is delivered” under it. The offer button stays **Choose** plus the driver's first name. The breakdown is the selected driver's offer, the card processing fee, additional charges, and the customer total. Pickuply's commission is already inside the offer. Trip, late-cancel, and dump charges are not in that total at booking. Checkout charges that stored total. When the stored offer and card processing fee add up to it, Checkout lists those two amounts on separate lines. If the customer has a saved profile email, Checkout receives that address. A missing email does not block Checkout, and Stripe's returned address is not written back onto the profile. After authorization the job page says the amount is held and charged only after delivery. It does not say “Payment confirmed.” The charge happens after the customer confirms delivery, or 24 hours later. If the authorization expires first, the card is not charged.
 
 ### 4.6 Public pages and text consent
@@ -346,7 +346,7 @@ The total is always shown before the customer accepts. There is no auto-booking.
 
 Free-item pickups: priced like Light Load, ASAP by default. Construction deliveries: priced like Full Service.
 
-**Driver pay:** the entered amount is the customer-facing offer. Driver earnings are that offer minus the stored commission. For junk jobs, those earnings must cover disposal. `dump_fee_cents` is an informational estimate for the admin. The disposal receipt is proof of disposal, not a reason to pay the driver anything beyond those earnings. Card processing is added on top of the offer and shown before the customer pays. Tips go 100% to the driver.
+**Driver pay:** the entered amount is the customer-facing offer. Driver earnings are that offer minus the stored commission. For junk jobs, those earnings must cover disposal. `dump_fee_cents` is an informational estimate for the admin. The disposal receipt is proof of disposal, not a reason to pay the driver anything beyond those earnings. Card processing is added on top of the offer and shown before the customer pays. Tips go 100% to the driver. Pickuply takes no commission on a tip and absorbs the Stripe processing fee. A tip is not part of the booking total.
 
 Store `driver_earnings` (as `driver_pay_cents` / `driver_amount_cents`), `platform_fee_cents`, `service_fee_cents`, and the customer total separately. The original posted price or range stays unchanged.
 
@@ -356,7 +356,7 @@ Store `driver_earnings` (as `driver_pay_cents` / `driver_amount_cents`), `platfo
 
 Only for **completed** jobs, only by the two parties on that job, once each.
 
-**Customer → driver:** 1–5 stars, tags (On time, Careful with items, Friendly, Good communication, Clean vehicle), comment, optional tip, "Would you use Pickuply again?", referral source (first job).
+**Customer → driver:** 1–5 stars, tags (On time, Careful with items, Friendly, Good communication, Clean vehicle), comment, "Would you use Pickuply again?", referral source (first job). An optional tip is separate from the review and stays available for 7 days after delivery is confirmed, including after the review is sent.
 
 **Driver → customer:** 1–5 stars, tags (Item as described, Ready on time, Easy access, Seller helpful), private note to admin.
 
@@ -525,3 +525,5 @@ Admin quote and price changes run as the signed-in admin. The database check is 
 ## 16. Later (v2+, do not build in v1)
 
 Stripe Connect automatic payouts, business accounts for landlords (multiple properties, invoicing), seller "delivery available" links, favorite drivers, referral credits, background checks, ID verification, masked phone calls, native iOS/Android apps with background GPS, cargo insurance per job.
+
+Saved payment methods are a later enhancement, not part of the first tipping release. That later work includes creating a Stripe Customer and associating it with the Pickuply customer profile, optional saved payment methods with explicit customer consent, reuse of a saved card for a future booking or tip, a way for the customer to manage and remove saved payment methods, an evaluation of Stripe Link, Apple Pay, and Google Pay, and the payment authentication and security controls those methods require. A tip or booking must never charge a saved card, or save a card, without that consent.

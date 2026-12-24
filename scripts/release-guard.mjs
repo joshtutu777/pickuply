@@ -173,6 +173,9 @@ export const reviewedPaymentReminderClaimMigration = "supabase/migrations/0172_p
 export const reviewedReliableTripMilesMigration = "supabase/migrations/0177_reliable_trip_miles.sql";
 export const reviewedMessageFilePathMigration = "supabase/migrations/0178_message_file_path.sql";
 export const reviewedMessageFilePathReadyMigration = "supabase/migrations/0179_message_file_path_ready.sql";
+export const reviewedPostDeliveryTipsMigration = "supabase/migrations/0180_post_delivery_tips.sql";
+export const reviewedTipReceiptNoticeMigration = "supabase/migrations/0181_tip_receipt_notice.sql";
+export const reviewedPostDeliveryTipsReadyMigration = "supabase/migrations/0182_post_delivery_tips_ready.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -213,7 +216,10 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedPaymentReminderClaimMigration &&
       path !== reviewedReliableTripMilesMigration &&
       path !== reviewedMessageFilePathMigration &&
-      path !== reviewedMessageFilePathReadyMigration,
+      path !== reviewedMessageFilePathReadyMigration &&
+      path !== reviewedPostDeliveryTipsMigration &&
+      path !== reviewedTipReceiptNoticeMigration &&
+      path !== reviewedPostDeliveryTipsReadyMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -306,6 +312,22 @@ export function compareMigrations(baseline, release, options = {}) {
     }
     if (added.includes(reviewedMessageFilePathReadyMigration)) {
       failures.push(`new migration files block the release: ${reviewedMessageFilePathReadyMigration}`);
+    }
+  }
+  if (
+    (added.includes(reviewedPostDeliveryTipsMigration) ||
+      added.includes(reviewedTipReceiptNoticeMigration) ||
+      added.includes(reviewedPostDeliveryTipsReadyMigration)) &&
+    options.postDeliveryTipsApplied !== true
+  ) {
+    if (added.includes(reviewedPostDeliveryTipsMigration)) {
+      failures.push(`new migration files block the release: ${reviewedPostDeliveryTipsMigration}`);
+    }
+    if (added.includes(reviewedTipReceiptNoticeMigration)) {
+      failures.push(`new migration files block the release: ${reviewedTipReceiptNoticeMigration}`);
+    }
+    if (added.includes(reviewedPostDeliveryTipsReadyMigration)) {
+      failures.push(`new migration files block the release: ${reviewedPostDeliveryTipsReadyMigration}`);
     }
   }
   return failures;
@@ -469,6 +491,10 @@ export function readReliableTripMilesApplied(env) {
 
 export function readMessageFilePathApplied(env) {
   return readReadyFunction(env, "message_file_path_ready");
+}
+
+export function readPostDeliveryTipsApplied(env) {
+  return readReadyFunction(env, "post_delivery_tips_ready");
 }
 
 export function stageOneReleaseApplied(probe) {
@@ -729,6 +755,7 @@ export function evaluateRelease(input) {
           bookingConversionApplied: input.bookingConversionApplied === true,
           reliableTripMilesApplied: input.reliableTripMilesApplied === true,
           messageFilePathApplied: input.messageFilePathApplied === true,
+          postDeliveryTipsApplied: input.postDeliveryTipsApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -1090,6 +1117,7 @@ async function main() {
   const bookingConversionApplied = await readBookingConversionApplied(env);
   const reliableTripMilesApplied = await readReliableTripMilesApplied(env);
   const messageFilePathApplied = await readMessageFilePathApplied(env);
+  const postDeliveryTipsApplied = await readPostDeliveryTipsApplied(env);
   const result = combineRelease(evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -1125,6 +1153,7 @@ async function main() {
     bookingConversionApplied,
     reliableTripMilesApplied,
     messageFilePathApplied,
+    postDeliveryTipsApplied,
     record,
     approved,
     previousApproved,

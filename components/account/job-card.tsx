@@ -5,6 +5,7 @@ import type { JobSummary } from "@/lib/data/job-queries";
 import { customerCardAction, customerJobTab, customerListStatus } from "@/lib/jobs/customer-tabs";
 import { formatCents } from "@/lib/money";
 import { formatUsDay, formatUsWhen } from "@/lib/time/when";
+import { tipWindowOpen } from "@/lib/tips/amounts";
 
 export function CustomerJobCard({
   job,
@@ -26,6 +27,12 @@ export function CustomerJobCard({
     paymentStatus: job.payment_status,
     activeOffers: job.activeOffers,
   });
+  const canTip =
+    job.status === "completed" &&
+    job.payment_status === "captured" &&
+    Boolean(job.assigned_driver_id) &&
+    !job.tipPaid &&
+    tipWindowOpen(job.customer_confirmed_at);
 
   return (
     <article className={`rounded-3xl bg-paper-raised p-3 ring-1 ring-line ${job.newOffers > 0 ? "ring-2 ring-brand" : ""}`}>
@@ -54,6 +61,14 @@ export function CustomerJobCard({
       <Link href={`/jobs/${job.id}`} className="mt-2 inline-flex min-h-12 items-center font-semibold text-brand">
         {action}
       </Link>
+      {canTip ? (
+        <Link
+          href={`/jobs/${job.id}#tip`}
+          className="mt-1 inline-flex min-h-12 items-center justify-center rounded-full bg-brand px-5 font-semibold text-white"
+        >
+          Leave a tip
+        </Link>
+      ) : null}
     </article>
   );
 }

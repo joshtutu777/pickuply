@@ -121,6 +121,12 @@ test("a stored 11-digit number is texted and an invalid number is skipped", () =
 });
 
 test("selecting a driver and securing payment stay two different driver texts", () => {
+  const tip = planLifecycle(notice({ role: "driver", kind: "tip", text: "You got a $10 tip from Casey!", earningsCents: null }), settings)[0];
+  assert.equal(tip?.status, "queued");
+  assert.equal(tip?.body, "Pickuply: Great news! Your customer left you a $10 tip. The full tip has been added to your earnings. View your earnings in the app.");
+  assert.equal(planLifecycle(notice({ role: "driver", kind: "tip", text: "You got a $10 tip from Casey!", optedOut: true }), settings)[0]?.reason, "opted_out");
+  assert.equal(planLifecycle(notice({ role: "driver", kind: "tip", text: "You got a $10 tip from Casey!", isTest: true }), settings)[0]?.reason, "test_account");
+  assert.equal(planLifecycle(notice({ role: "customer", kind: "tip_receipt", text: "Your $10 tip is paid." }), settings).length, 0);
   assert.equal(planLifecycle(notice({ role: "driver", kind: "transfer_sent" }), settings)[0]?.body.includes("not a bank deposit"), true);
   assert.equal(planLifecycle(notice({ role: "driver", kind: "transfer_sent" }), settings)[0]?.body.includes("payout was sent"), false);
   const payout = planLifecycle(notice({

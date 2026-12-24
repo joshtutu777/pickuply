@@ -61,19 +61,33 @@ async function recordedModes(
   row: ReadyTransfer,
   livemode: boolean,
 ): Promise<{ paymentLivemode: boolean; accountLivemode: boolean } | null> {
-  const payment = await supabase
-    .from("job_payments")
-    .select("stripe_livemode")
-    .eq("job_id", row.job_id)
+  const ledger = await supabase
+    .from("ledger_entries")
+    .select("entry_kind, tip_id")
+    .eq("id", row.entry_id)
     .maybeSingle();
+  if (ledger.error || !ledger.data) return null;
+  let paymentLivemode = false;
+  if (ledger.data.entry_kind === "tip" && ledger.data.tip_id) {
+    const tip = await supabase.from("job_tips").select("stripe_livemode").eq("id", ledger.data.tip_id).maybeSingle();
+    if (tip.error || !tip.data) return null;
+    paymentLivemode = tip.data.stripe_livemode === true;
+  } else {
+    const payment = await supabase
+      .from("job_payments")
+      .select("stripe_livemode")
+      .eq("job_id", row.job_id)
+      .maybeSingle();
+    if (payment.error) return null;
+    paymentLivemode = payment.data?.stripe_livemode === true;
+  }
   const account = await supabase
     .from("driver_connect_accounts")
     .select("livemode")
     .eq("driver_id", row.driver_id)
     .eq("stripe_account_id", row.stripe_account_id)
     .maybeSingle();
-  if (payment.error || account.error || !account.data) return null;
-  const paymentLivemode = payment.data?.stripe_livemode === true;
+  if (account.error || !account.data) return null;
   const accountLivemode = account.data.livemode === true;
   if (paymentLivemode !== livemode || accountLivemode !== livemode) return null;
   return { paymentLivemode, accountLivemode };

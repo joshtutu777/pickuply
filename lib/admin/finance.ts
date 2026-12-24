@@ -69,6 +69,12 @@ export type FinanceJob = {
   openDispute: boolean;
   payoutsEnabled: boolean | null;
   caseNumber: string | null;
+  tipCents: number | null;
+  tipFeeCents: number | null;
+  tipStatus: string | null;
+  tipRefundedCents: number | null;
+  tipLedgerStatus: (typeof ledgerStatuses)[number] | null;
+  tipLedgerAmountCents: number | null;
 };
 
 export type FinanceFilters = {
@@ -544,6 +550,15 @@ export function payoutBuckets(jobs: FinanceJob[]) {
   >;
 }
 
+export function tipPayoutBuckets(jobs: FinanceJob[]) {
+  const of = (status: (typeof ledgerStatuses)[number]) =>
+    jobs.filter((job) => job.tipLedgerStatus === status && (job.tipLedgerAmountCents ?? 0) > 0);
+  return Object.fromEntries(ledgerStatuses.map((status) => [status, countMoney(of(status), (job) => job.tipLedgerAmountCents)])) as Record<
+    (typeof ledgerStatuses)[number],
+    { count: number; amount: Money }
+  >;
+}
+
 export function pricingBalances(job: FinanceJob): boolean {
   if (
     job.priceCents == null ||
@@ -630,6 +645,9 @@ export function toCsv(jobs: FinanceJob[]): string {
     "Bank payout",
     "PaymentIntent",
     "Transfer",
+    "Tip",
+    "Tip Stripe fee",
+    "Tip status",
   ];
   const lines = jobs.map((job) =>
     [
@@ -647,6 +665,9 @@ export function toCsv(jobs: FinanceJob[]): string {
       "Not tracked",
       job.paymentIntentId ?? "",
       job.transferId ?? "",
+      job.tipCents == null ? "" : formatCents(job.tipCents),
+      job.tipFeeCents == null ? "" : formatCents(job.tipFeeCents),
+      job.tipStatus ?? "",
     ]
       .map((value) => `"${String(value).replaceAll('"', '""')}"`)
       .join(","),

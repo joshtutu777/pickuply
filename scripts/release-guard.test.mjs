@@ -34,6 +34,7 @@ import {
   readBookingConversionApplied,
   readReliableTripMilesApplied,
   readMessageFilePathApplied,
+  readPostDeliveryTipsApplied,
   readMessageControlsApplied,
   readStageOneApplied,
   stageOneReleaseApplied,
@@ -72,6 +73,9 @@ import {
   reviewedReliableTripMilesMigration,
   reviewedMessageFilePathMigration,
   reviewedMessageFilePathReadyMigration,
+  reviewedPostDeliveryTipsMigration,
+  reviewedTipReceiptNoticeMigration,
+  reviewedPostDeliveryTipsReadyMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -134,7 +138,10 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedPaymentReminderClaimMigration || options?.bookingConversionApplied !== true)
     .filter((path) => path !== reviewedReliableTripMilesMigration || options?.reliableTripMilesApplied !== true)
     .filter((path) => path !== reviewedMessageFilePathMigration || options?.messageFilePathApplied !== true)
-    .filter((path) => path !== reviewedMessageFilePathReadyMigration || options?.messageFilePathApplied !== true);
+    .filter((path) => path !== reviewedMessageFilePathReadyMigration || options?.messageFilePathApplied !== true)
+    .filter((path) => path !== reviewedPostDeliveryTipsMigration || options?.postDeliveryTipsApplied !== true)
+    .filter((path) => path !== reviewedTipReceiptNoticeMigration || options?.postDeliveryTipsApplied !== true)
+    .filter((path) => path !== reviewedPostDeliveryTipsReadyMigration || options?.postDeliveryTipsApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -1008,6 +1015,7 @@ test("the current production commit passes source and ancestry checks", { timeou
   const bookingConversionApplied = await readBookingConversionApplied(env);
   const reliableTripMilesApplied = await readReliableTripMilesApplied(env);
   const messageFilePathApplied = await readMessageFilePathApplied(env);
+  const postDeliveryTipsApplied = await readPostDeliveryTipsApplied(env);
   const messageControlsApplied = await readMessageControlsApplied(env);
   const stageOne = await readStageOneApplied(env);
   const gates = {
@@ -1030,6 +1038,7 @@ test("the current production commit passes source and ancestry checks", { timeou
     bookingConversionApplied,
     reliableTripMilesApplied,
     messageFilePathApplied,
+    postDeliveryTipsApplied,
     messageControlsApplied,
     ...stageOne,
   };
@@ -1062,6 +1071,10 @@ test("the current production commit passes source and ancestry checks", { timeou
       "lib/sms/center.test.ts",
       "lib/admin/lead-metrics.test.ts",
       "lib/payments/stripe-mode.test.ts",
+      "lib/payments/tip-checkout.test.ts",
+      "lib/tips/amounts.test.ts",
+      "lib/payments/receipt.test.ts",
+      "lib/notifications/transactional.test.ts",
     ],
   );
 });

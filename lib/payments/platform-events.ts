@@ -2,6 +2,15 @@ import "server-only";
 
 import type Stripe from "stripe";
 import { captureReadyPayment } from "@/lib/payments/capture";
+import {
+  confirmTipFromIntent,
+  handleExpiredTipCheckout,
+  handleFailedTipIntent,
+  handleTipCheckoutSession,
+  handleTipDispute,
+  handleTipRefundEvent,
+} from "@/lib/payments/tips";
+import { isTipMetadata } from "@/lib/payments/tip-checkout";
 import { getStripeForRecordedMode } from "@/lib/stripe";
 import { createServiceClient } from "@/lib/supabase/service";
 
@@ -72,6 +81,7 @@ export async function handlePlatformPaymentEvent(event: Stripe.Event): Promise<v
 
   if (event.type === "checkout.session.completed") {
     const session = event.data.object as Stripe.Checkout.Session;
+    if (await handleTipCheckoutSession(session)) return;
     const intentId = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
     if (!intentId) return;
     await acceptOrRelease(await getStripeForRecordedMode(session.livemode).paymentIntents.retrieve(intentId));
@@ -80,6 +90,7 @@ export async function handlePlatformPaymentEvent(event: Stripe.Event): Promise<v
 
   if (event.type === "checkout.session.expired") {
     const session = event.data.object as Stripe.Checkout.Session;
+    if (await handleExpiredTipCheckout(session)) return;
     const jobId = session.metadata?.job_id;
     if (!jobId) return;
     const noted = await supabase.rpc("note_checkout_expired", {
@@ -91,12 +102,15 @@ export async function handlePlatformPaymentEvent(event: Stripe.Event): Promise<v
   }
 
   if (event.type === "payment_intent.amount_capturable_updated") {
-    await acceptOrRelease(event.data.object as Stripe.PaymentIntent);
+    const intent = event.data.object as Stripe.PaymentIntent;
+    if (isTipMetadata(intent.metadata)) return;
+    await acceptOrRelease(intent);
     return;
   }
 
   if (event.type === "payment_intent.payment_failed") {
     const intent = event.data.object as Stripe.PaymentIntent;
+    if (await handleFailedTipIntent(intent)) return;
     const jobId = intent.metadata?.job_id;
     if (!jobId) return;
     const failed = await supabase.rpc("mark_checkout_failed", {
@@ -109,6 +123,7 @@ export async function handlePlatformPaymentEvent(event: Stripe.Event): Promise<v
 
   if (event.type === "payment_intent.canceled") {
     const intent = event.data.object as Stripe.PaymentIntent;
+    if (await handleFailedTipIntent(intent)) return;
     const jobId = intent.metadata?.job_id;
     if (!jobId) return;
     const noted = await supabase.rpc("note_authorization_canceled", {
@@ -121,6 +136,10 @@ export async function handlePlatformPaymentEvent(event: Stripe.Event): Promise<v
 
   if (event.type === "payment_intent.succeeded") {
     const intent = event.data.object as Stripe.PaymentIntent;
+    if (isTipMetadata(intent.metadata)) {
+      await confirmTipFromIntent(intent);
+      return;
+    }
     const jobId = intent.metadata?.job_id;
     if (jobId) await captureReadyPayment(jobId);
     return;
@@ -131,6 +150,10 @@ export async function handlePlatformPaymentEvent(event: Stripe.Event): Promise<v
     const intentId = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
     if (!intentId) return;
     const intent = await getStripeForRecordedMode(charge.livemode).paymentIntents.retrieve(intentId);
+    if (isTipMetadata(intent.metadata)) {
+      await confirmTipFromIntent(intent);
+      return;
+    }
     const jobId = intent.metadata?.job_id;
     if (jobId) await captureReadyPayment(jobId);
     return;
@@ -140,6 +163,12 @@ export async function handlePlatformPaymentEvent(event: Stripe.Event): Promise<v
     const dispute = event.data.object as Stripe.Dispute;
     const chargeId = typeof dispute.charge === "string" ? dispute.charge : dispute.charge?.id;
     if (!chargeId) return;
+    const tipHandled = await handleTipDispute(
+      chargeId,
+      dispute.id,
+      event.type !== "charge.dispute.closed" || (dispute.status !== "won" && dispute.status !== "warning_closed"),
+    );
+    if (tipHandled) return;
     const payment = await supabase.from("job_payments").select("job_id").eq("charge_id", chargeId).maybeSingle();
     if (!payment.data?.job_id) return;
     if (event.type === "charge.dispute.created" || event.type === "charge.dispute.updated") {
@@ -176,6 +205,7 @@ export async function handlePlatformPaymentEvent(event: Stripe.Event): Promise<v
 
   if (event.type === "refund.created" || event.type === "refund.updated") {
     const refund = event.data.object as Stripe.Refund;
+    if (await handleTipRefundEvent(refund)) return;
     const refundId = refund.metadata?.refund_id;
     if (!refundId || refund.status === "pending") return;
     const applied = await supabase.rpc("apply_refund", {

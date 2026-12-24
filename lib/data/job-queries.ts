@@ -22,6 +22,8 @@ export type JobSummary = {
   service_fee_cents: number | null;
   assigned_driver_id: string | null;
   test_retired_at: string | null;
+  customer_confirmed_at: string | null;
+  tipPaid: boolean;
   activeOffers: number;
   newOffers: number;
 };
@@ -106,7 +108,7 @@ export async function listOwnJobs(): Promise<{ jobs: JobSummary[]; error: boolea
       supabase
         .from("jobs")
         .select(
-          "id, service, status, created_at, updated_at, pricing_method, pickup_area, dropoff_area, description, preferred_date, time_window, payment_status, dump_fee_cents, price_cents, service_fee_cents, assigned_driver_id, test_retired_at",
+          "id, service, status, created_at, updated_at, pricing_method, pickup_area, dropoff_area, description, preferred_date, time_window, payment_status, dump_fee_cents, price_cents, service_fee_cents, assigned_driver_id, test_retired_at, customer_confirmed_at",
         )
         .eq("customer_id", auth.user.id)
         .order("created_at", { ascending: false }),
@@ -117,9 +119,21 @@ export async function listOwnJobs(): Promise<{ jobs: JobSummary[]; error: boolea
     for (const row of (countsResult.data ?? []) as { job_id: string; active_offers: number; new_offers: number }[]) {
       counts.set(row.job_id, { active: Number(row.active_offers), fresh: Number(row.new_offers) });
     }
+    const jobIds = (jobsResult.data ?? []).map((job) => job.id);
+    const tipsResult = jobIds.length
+      ? await supabase.from("job_tips").select("job_id").in("job_id", jobIds).not("paid_at", "is", null)
+      : { data: [], error: null };
+    if (tipsResult.error) return { jobs: [], error: true };
+    const paidTips = new Set((tipsResult.data ?? []).map((row) => row.job_id));
     const jobs = (jobsResult.data ?? []).map((job) => {
       const count = counts.get(job.id);
-      return { ...job, activeOffers: count?.active ?? 0, newOffers: count?.fresh ?? 0 };
+      return {
+        ...job,
+        customer_confirmed_at: job.customer_confirmed_at ?? null,
+        tipPaid: paidTips.has(job.id),
+        activeOffers: count?.active ?? 0,
+        newOffers: count?.fresh ?? 0,
+      };
     });
     return { jobs, error: false };
   } catch {

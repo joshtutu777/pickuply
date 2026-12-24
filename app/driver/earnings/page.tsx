@@ -10,6 +10,7 @@ import { refreshConnectAccount } from "@/lib/payments/connect";
 import { currentStripeLivemode } from "@/lib/payments/payments-mode";
 import { earningsTransferSentence, formatEastern } from "@/lib/payments/payout-hold";
 import { formatCents } from "@/lib/money";
+import { earningsAvailability } from "@/lib/payments/earnings";
 import { arrivalDetail, earningsTimeline } from "@/lib/payments/earnings-timeline";
 import { payoutStatusLabel } from "@/lib/payments/payout-allocate";
 import { ledgerBuckets } from "@/lib/payments/ledger-summary";
@@ -178,7 +179,7 @@ async function Earnings({ searchParams }: { searchParams: PageProps<"/driver/ear
         </ul>
         {(lines ?? []).length === 0 && (entries ?? []).length === 0 ? <p className="mt-3">No earnings yet.</p> : null}
         <ul className="mt-3 grid gap-3">
-          {(lines ?? []).map((entry: {
+          {(lines ?? []).filter((entry: { amount_cents: number }) => entry.amount_cents > 0).map((entry: {
             ledger_id: string;
             amount_cents: number;
             area: string | null;
@@ -196,6 +197,7 @@ async function Earnings({ searchParams }: { searchParams: PageProps<"/driver/ear
             destination_bank: string | null;
             destination_last4: string | null;
             failure_message: string | null;
+            entry_kind?: string | null;
           }) => {
             const steps = earningsTimeline({
               amountCents: entry.amount_cents,
@@ -217,7 +219,13 @@ async function Earnings({ searchParams }: { searchParams: PageProps<"/driver/ear
             });
             return (
               <li key={entry.ledger_id} className="rounded-2xl bg-paper px-3 py-3 ring-1 ring-line">
-                <p className="font-semibold">{formatCents(entry.amount_cents)} · {entry.area || "Booking"}</p>
+                <p className="font-semibold">
+                  {formatCents(entry.amount_cents)} · {entry.entry_kind === "tip" ? "Tip" : entry.area || "Booking"}
+                </p>
+                <p className="text-sm text-muted">
+                  {entry.entry_kind === "tip" ? "Tip payment" : "Delivery earnings"} · {earningsAvailability(entry.status).label}
+                  {entry.available_on ? ` · available ${formatEastern(entry.available_on)}` : ""}
+                </p>
                 <ol className="mt-2 grid gap-2">
                   {steps.map((step) => (
                     <li key={step.id}>

@@ -707,7 +707,7 @@ function createIo(supabase: ServiceClient): TransactionalIo {
     async notices(enabledAt) {
       const { data } = await supabase
         .from("notifications")
-        .select("id, profile_id, job_id, kind, created_at")
+        .select("id, profile_id, job_id, kind, body, created_at")
         .gte("created_at", enabledAt)
         .is("transactional_checked_at", null)
         .not("job_id", "is", null)
@@ -764,6 +764,7 @@ function createIo(supabase: ServiceClient): TransactionalIo {
           notice.offerCount = stats.count;
           notice.lowestCents = stats.lowest;
         }
+        if (notice.kind === "tip") notice.text = typeof row.body === "string" ? row.body : null;
         return [notice];
       });
       const payoutNotices = payouts.flatMap((row) => {

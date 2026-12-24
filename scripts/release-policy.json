@@ -21,6 +21,10 @@
     "lib/validation/request.test.ts",
     "lib/sms/center.test.ts",
     "lib/admin/lead-metrics.test.ts",
-    "lib/payments/stripe-mode.test.ts"
+    "lib/payments/stripe-mode.test.ts",
+    "lib/payments/tip-checkout.test.ts",
+    "lib/tips/amounts.test.ts",
+    "lib/payments/receipt.test.ts",
+    "lib/notifications/transactional.test.ts"
   ]
 }

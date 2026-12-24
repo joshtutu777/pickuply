@@ -61,6 +61,12 @@ function job(overrides: Partial<FinanceJob> = {}): FinanceJob {
     openDispute: false,
     payoutsEnabled: false,
     caseNumber: null,
+    tipCents: null,
+    tipFeeCents: null,
+    tipStatus: null,
+    tipRefundedCents: null,
+    tipLedgerStatus: null,
+    tipLedgerAmountCents: null,
     ...overrides,
   };
 }
