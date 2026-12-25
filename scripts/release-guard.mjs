@@ -177,6 +177,7 @@ export const reviewedMessageFilePathReadyMigration = "supabase/migrations/0179_m
 export const reviewedPostDeliveryTipsMigration = "supabase/migrations/0180_post_delivery_tips.sql";
 export const reviewedTipReceiptNoticeMigration = "supabase/migrations/0181_tip_receipt_notice.sql";
 export const reviewedPostDeliveryTipsReadyMigration = "supabase/migrations/0182_post_delivery_tips_ready.sql";
+export const reviewedRestoreDeferredMigration = "supabase/migrations/0183_restore_deferred_reenroll.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -220,7 +221,8 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedMessageFilePathReadyMigration &&
       path !== reviewedPostDeliveryTipsMigration &&
       path !== reviewedTipReceiptNoticeMigration &&
-      path !== reviewedPostDeliveryTipsReadyMigration,
+      path !== reviewedPostDeliveryTipsReadyMigration &&
+      path !== reviewedRestoreDeferredMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -330,6 +332,9 @@ export function compareMigrations(baseline, release, options = {}) {
     if (added.includes(reviewedPostDeliveryTipsReadyMigration)) {
       failures.push(`new migration files block the release: ${reviewedPostDeliveryTipsReadyMigration}`);
     }
+  }
+  if (added.includes(reviewedRestoreDeferredMigration) && options.restoreDeferredApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedRestoreDeferredMigration}`);
   }
   return failures;
 }
@@ -496,6 +501,26 @@ export function readMessageFilePathApplied(env) {
 
 export function readPostDeliveryTipsApplied(env) {
   return readReadyFunction(env, "post_delivery_tips_ready");
+}
+
+export async function readRestoreDeferredApplied(env) {
+  const url = env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const key = env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  if (!url || !key) return false;
+  try {
+    const response = await fetch(`${url}/rest/v1/`, {
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        Accept: "application/openapi+json",
+      },
+    });
+    if (!response.ok) return false;
+    const spec = await response.json();
+    return Boolean(spec?.paths?.["/rpc/note_payout_restore_failure"]);
+  } catch {
+    return false;
+  }
 }
 
 export function stageOneReleaseApplied(probe) {
@@ -757,6 +782,7 @@ export function evaluateRelease(input) {
           reliableTripMilesApplied: input.reliableTripMilesApplied === true,
           messageFilePathApplied: input.messageFilePathApplied === true,
           postDeliveryTipsApplied: input.postDeliveryTipsApplied === true,
+          restoreDeferredApplied: input.restoreDeferredApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -1135,6 +1161,7 @@ async function main() {
   const reliableTripMilesApplied = await readReliableTripMilesApplied(env);
   const messageFilePathApplied = await readMessageFilePathApplied(env);
   const postDeliveryTipsApplied = await readPostDeliveryTipsApplied(env);
+  const restoreDeferredApplied = await readRestoreDeferredApplied(env);
   const result = combineRelease(evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -1171,6 +1198,7 @@ async function main() {
     reliableTripMilesApplied,
     messageFilePathApplied,
     postDeliveryTipsApplied,
+    restoreDeferredApplied,
     record,
     approved,
     previousApproved,

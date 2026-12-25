@@ -32,6 +32,7 @@ import {
   readReliableTripMilesApplied,
   readMessageFilePathApplied,
   readPostDeliveryTipsApplied,
+  readRestoreDeferredApplied,
   readQuoteOfferApplied,
   readTransactionalSmsApplied,
   git,
@@ -229,7 +230,7 @@ function fetchMainTip(cwd) {
   return git(cwd, ["rev-parse", "origin/main"]).trim();
 }
 
-function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied, listingTextApplied, payoutWaitRemoved, bookingConversionApplied, reliableTripMilesApplied, messageFilePathApplied, postDeliveryTipsApplied) {
+function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied, listingTextApplied, payoutWaitRemoved, bookingConversionApplied, reliableTripMilesApplied, messageFilePathApplied, postDeliveryTipsApplied, restoreDeferredApplied) {
   if (!approved?.sha) return ["production migration history could not be read"];
   const baseline = readCommit(cwd, approved.sha);
   const head = readCommit(cwd, "HEAD");
@@ -255,10 +256,11 @@ function migrationFailures(cwd, approved, landingLoadApplied, transactionalSmsAp
     reliableTripMilesApplied,
     messageFilePathApplied,
     postDeliveryTipsApplied,
+    restoreDeferredApplied,
   });
 }
 
-function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied, listingTextApplied, payoutWaitRemoved, bookingConversionApplied, reliableTripMilesApplied, messageFilePathApplied, postDeliveryTipsApplied) {
+function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied, listingTextApplied, payoutWaitRemoved, bookingConversionApplied, reliableTripMilesApplied, messageFilePathApplied, postDeliveryTipsApplied, restoreDeferredApplied) {
   const head = git(cwd, ["rev-parse", "HEAD"]).trim();
   const branch = git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
   const status = git(cwd, ["status", "--porcelain"]);
@@ -299,6 +301,7 @@ function releaseInput(cwd, policy, mainTip, mainTipBeforeDeploy, landingLoadAppl
       reliableTripMilesApplied,
       messageFilePathApplied,
       postDeliveryTipsApplied,
+      restoreDeferredApplied,
     ),
     migrationsApproved: process.env.RELEASE_MIGRATIONS === "approved",
     checksPassed: true,
@@ -398,7 +401,8 @@ async function main() {
   const reliableTripMilesApplied = await readReliableTripMilesApplied(env);
   const messageFilePathApplied = await readMessageFilePathApplied(env);
   const postDeliveryTipsApplied = await readPostDeliveryTipsApplied(env);
-  let input = releaseInput(cwd, policy, mainTip, mainTip, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied, listingTextApplied, payoutWaitRemoved, bookingConversionApplied, reliableTripMilesApplied, messageFilePathApplied, postDeliveryTipsApplied);
+  const restoreDeferredApplied = await readRestoreDeferredApplied(env);
+  let input = releaseInput(cwd, policy, mainTip, mainTip, landingLoadApplied, transactionalSmsApplied, quoteOfferApplied, offerPhotoApplied, inboundSmsApplied, replacementEditsApplied, higherPriceApplied, replacementCaptureApplied, reminderSchedulesApplied, pickupReviewApplied, pickupContinueApplied, confirmationPayoutApplied, messageSmsApplied, checkoutClaimApplied, listingTextApplied, payoutWaitRemoved, bookingConversionApplied, reliableTripMilesApplied, messageFilePathApplied, postDeliveryTipsApplied, restoreDeferredApplied);
   const early = manualSourceFailures(input);
   if (early.length > 0) refuse(early, identityLine(input));
   const guard = runGuard(cwd);
@@ -434,6 +438,7 @@ async function main() {
     reliableTripMilesApplied,
     messageFilePathApplied,
     postDeliveryTipsApplied,
+    restoreDeferredApplied,
   );
   const decision = evaluateManualRelease({ ...input, checksPassed: true });
   if (!decision.ok) refuse(decision.failures, identityLine(input));

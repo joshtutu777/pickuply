@@ -35,6 +35,7 @@ import {
   readReliableTripMilesApplied,
   readMessageFilePathApplied,
   readPostDeliveryTipsApplied,
+  readRestoreDeferredApplied,
   readMessageControlsApplied,
   readStageOneApplied,
   stageOneReleaseApplied,
@@ -76,6 +77,7 @@ import {
   reviewedPostDeliveryTipsMigration,
   reviewedTipReceiptNoticeMigration,
   reviewedPostDeliveryTipsReadyMigration,
+  reviewedRestoreDeferredMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -141,7 +143,8 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedMessageFilePathReadyMigration || options?.messageFilePathApplied !== true)
     .filter((path) => path !== reviewedPostDeliveryTipsMigration || options?.postDeliveryTipsApplied !== true)
     .filter((path) => path !== reviewedTipReceiptNoticeMigration || options?.postDeliveryTipsApplied !== true)
-    .filter((path) => path !== reviewedPostDeliveryTipsReadyMigration || options?.postDeliveryTipsApplied !== true);
+    .filter((path) => path !== reviewedPostDeliveryTipsReadyMigration || options?.postDeliveryTipsApplied !== true)
+    .filter((path) => path !== reviewedRestoreDeferredMigration || options?.restoreDeferredApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -680,6 +683,30 @@ test("E13 only the reviewed payout-wait migration can pass, and only after it is
   assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
 });
 
+test("E14 only the reviewed restore-deferred migration can pass, and only after it is applied", () => {
+  const commit = readCommit(root, "HEAD");
+  const reviewed = { path: reviewedRestoreDeferredMigration, oid: "reviewed" };
+  const baseline = commit.migrations.filter((entry) => entry.path !== reviewedRestoreDeferredMigration);
+  const blocked = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: baseline,
+      releaseMigrations: [...baseline, reviewed],
+      restoreDeferredApplied: false,
+    }),
+  );
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.failures.some((failure) => failure.includes("0183_restore_deferred_reenroll.sql")));
+
+  const allowed = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: baseline,
+      releaseMigrations: [...baseline, reviewed],
+      restoreDeferredApplied: true,
+    }),
+  );
+  assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
+});
+
 test("F a missing required route is refused", () => {
   const commit = readCommit(root, "HEAD");
   const result = evaluateRelease(
@@ -1017,6 +1044,7 @@ test("the current production commit passes source and ancestry checks", { timeou
   const reliableTripMilesApplied = await readReliableTripMilesApplied(env);
   const messageFilePathApplied = await readMessageFilePathApplied(env);
   const postDeliveryTipsApplied = await readPostDeliveryTipsApplied(env);
+  const restoreDeferredApplied = await readRestoreDeferredApplied(env);
   const messageControlsApplied = await readMessageControlsApplied(env);
   const stageOne = await readStageOneApplied(env);
   const gates = {
@@ -1040,6 +1068,7 @@ test("the current production commit passes source and ancestry checks", { timeou
     reliableTripMilesApplied,
     messageFilePathApplied,
     postDeliveryTipsApplied,
+    restoreDeferredApplied,
     messageControlsApplied,
     ...stageOne,
   };
