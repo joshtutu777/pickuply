@@ -6,7 +6,7 @@
   "provider": "digitalocean",
   "appId": "89598ad1-65d8-47cf-8ace-3950e4ba3434",
   "migration": "Hosted schema remains 0182. Migration 0183 is not applied.",
-  "tests": "DigitalOcean console shows the live deployment active and the web source hash 161217e on branch main.",
+  "tests": "DigitalOcean API verified the live deployment active and the web source hash 161217e on branch main.",
   "scheduler": {
     "vercel": [
       "/api/cron/sms * * * * *",
