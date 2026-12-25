@@ -416,8 +416,6 @@ async function main() {
 
 const entry = process.argv[1]?.replaceAll("\\", "/");
 if (entry?.endsWith("/scripts/release-reconcile-once.mjs")) {
-  main().catch(() => {
-    console.error("release refused: one-time reconciliation failed");
-    process.exit(1);
-  });
+  console.error("release refused: production is DigitalOcean; this Vercel reconciliation command does not deploy");
+  process.exit(1);
 }

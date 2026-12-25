@@ -3,10 +3,12 @@ import test from "node:test";
 import {
   enrollmentStep,
   payoutsMayStart,
+  recoveryMayRestore,
   restoreDecision,
   runInBatches,
   scheduleMatches,
   scheduleUpdate,
+  staleDeferral,
 } from "./payout-rollout";
 
 test("disabled mode and the emergency stop pay nobody", () => {
@@ -47,6 +49,56 @@ test("enrollment saves the original schedule before Stripe is changed", () => {
     payoutOpen: false,
     safeguardsPass: true,
   }), "skip");
+});
+
+test("a cleared restore_deferred enrollment can return to enrolled", () => {
+  assert.equal(enrollmentStep({
+    state: "restore_deferred",
+    stripeInterval: "manual",
+    historyClear: true,
+    payoutOpen: false,
+    safeguardsPass: true,
+  }), "complete");
+  assert.equal(enrollmentStep({
+    state: "restore_deferred",
+    stripeInterval: "daily",
+    historyClear: true,
+    payoutOpen: false,
+    safeguardsPass: true,
+  }), "update_stripe");
+  assert.equal(enrollmentStep({
+    state: "restore_deferred",
+    stripeInterval: "manual",
+    historyClear: true,
+    payoutOpen: true,
+    safeguardsPass: true,
+  }), "skip");
+});
+
+test("full mode does not restore a daily schedule while payouts are on", () => {
+  assert.equal(recoveryMayRestore(true, "all"), false);
+  assert.equal(recoveryMayRestore(true, "pilot"), false);
+  assert.equal(recoveryMayRestore(false, "all"), true);
+  assert.equal(recoveryMayRestore(true, "disabled"), true);
+});
+
+test("a deferral that outlives its payout is stale", () => {
+  assert.equal(staleDeferral({
+    state: "restore_deferred",
+    restorePending: true,
+    payoutOpen: false,
+    claimOpen: false,
+    updatedAt: "2026-12-09T02:25:55.310Z",
+    now: "2026-12-24T21:10:00.000Z",
+  }), true);
+  assert.equal(staleDeferral({
+    state: "restore_deferred",
+    restorePending: true,
+    payoutOpen: true,
+    claimOpen: false,
+    updatedAt: "2026-12-09T02:25:55.310Z",
+    now: "2026-12-24T21:10:00.000Z",
+  }), false);
 });
 
 test("an open payout or unclear history does not change a Stripe schedule", () => {

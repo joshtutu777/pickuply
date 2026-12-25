@@ -5,7 +5,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   buildDeploymentReport,
-  deploymentTarget,
   nextApprovedRecord,
 } from "./release-deploy-report.mjs";
 import {
@@ -41,7 +40,6 @@ import {
   loadProductionRecord,
   loadReleasePolicy,
   readCommit,
-  vercelBin,
 } from "./release-guard.mjs";
 
 const shaPattern = /^[0-9a-f]{40}$/;
@@ -120,7 +118,7 @@ export function releaseLockMessage(held) {
     "If that process is still running, wait for it to finish.",
     "If that process is gone, the lock is stale. Recover it in this order:",
     "1. Confirm no node scripts/release-manual.mjs process is running.",
-    "2. Inspect the Vercel deployment serving pickuplyapp.com and the newest production deployments.",
+    "2. Inspect the DigitalOcean deployment serving pickuplyapp.com and the newest production deployments.",
     "3. If a deployment was created or is still building, investigate it before another release. An uncertain deployment must be investigated before another release.",
     "4. Delete the lock file shown above.",
     "5. Start the release command again only after that inspection.",
@@ -323,89 +321,12 @@ function runGuard(cwd) {
   });
 }
 
-function runPinned(cwd, args) {
-  return spawnSync(process.execPath, [vercelBin(), ...args], {
-    cwd,
-    encoding: "utf8",
-    windowsHide: true,
-    env: process.env,
-  });
-}
-
-function finish(cwd, policy, sha) {
-  releaseOnExit = false;
-  let outcome = null;
-  try {
-    outcome = deployOnce(cwd, policy, sha);
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : "release verification failed");
-    console.error("The release lock was kept because deployment verification did not finish.");
-    for (const line of releaseLockMessage({
-      path: defaultReleaseLockPath,
-      lock: readReleaseLock(defaultReleaseLockPath),
-    }).slice(1)) {
-      console.error(line);
-    }
-    console.error("This command did not retry, roll back, or edit the approved release record.");
-    process.exit(1);
-  }
+function finish() {
   releaseOnExit = true;
-  if (!outcome.ok) {
-    console.error("An uncertain deployment must be investigated before another release.");
-    console.error("This command did not retry, roll back, or edit the approved release record.");
-    process.exit(1);
-  }
-  console.log(JSON.stringify(outcome.record, null, 2));
-  console.log(
-    "Do not deploy this follow-up. Commit only scripts/approved-release.json with the JSON above, then run node scripts/release-guard.mjs --record.",
-  );
-}
-
-function deployOnce(cwd, policy, sha) {
-  const deploy = runPinned(cwd, [
-    "deploy",
-    ".",
-    "--prod",
-    "--yes",
-    "--scope",
-    policy.vercelScope,
-    "--project",
-    policy.vercelProjectId,
-    "--meta",
-    `gitCommitSha=${sha}`,
-    "--meta",
-    "gitCommitRef=main",
-  ]);
-  const deployText = `${deploy.stdout ?? ""}\n${deploy.stderr ?? ""}`;
-  const target = deploymentTarget(deployText);
-  const inspect =
-    target && /^(?:https:\/\/[A-Za-z0-9.-]+\.vercel\.app|dpl_[A-Za-z0-9]+)$/.test(target)
-      ? runPinned(cwd, ["inspect", target, "--scope", policy.vercelScope, "--json"])
-      : { status: 1, stdout: "", stderr: "" };
-  let inspected = null;
-  if (inspect.status === 0 && inspect.stdout) {
-    try {
-      const text = inspect.stdout.replace(/^\uFEFF/, "");
-      const start = text.search(/[\[{]/);
-      inspected = start < 0 ? null : JSON.parse(text.slice(start));
-    } catch {
-      inspected = null;
-    }
-  }
-  const report = buildDeploymentReport({
-    host: policy.productionHost,
-    expectedSha: sha,
-    deployExitCode: deploy.status === 0 ? 0 : deploy.status ?? 1,
-    inspectExitCode: inspect.status === 0 ? 0 : inspect.status ?? 1,
-    deployStdout: deploy.stdout ?? "",
-    deployStderr: deploy.stderr ?? "",
-    inspected,
-    live: loadProductionRecord(policy),
-    approved: loadApprovedRelease(),
-  });
-  const outcome = manualReleaseOutcome(report, policy, sha);
-  for (const line of outcome.lines) console.error(line);
-  return outcome;
+  console.error("release refused: production deploys to DigitalOcean, and this command does not deploy");
+  console.error("Do not deploy until the owner approves the DigitalOcean release.");
+  console.error("This command did not retry, roll back, or edit the approved release record.");
+  process.exit(1);
 }
 
 function holdReleaseLock(cwd, sha) {

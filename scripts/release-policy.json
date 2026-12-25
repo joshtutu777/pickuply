@@ -2,9 +2,12 @@
   "repository": "joshtutu777/pickuply",
   "productionBranch": "main",
   "productionHost": "pickuplyapp.com",
+  "productionProvider": "digitalocean",
+  "digitaloceanAppId": "89598ad1-65d8-47cf-8ace-3950e4ba3434",
   "localDbPort": 54322,
   "vercelScope": "pickuply-app",
   "vercelProjectId": "prj_EPGuyrSlw9XsFlDyeuWEZcM3Ymw0",
+  "vercelRole": "rollback",
   "requiredRoutes": [
     { "route": "/app", "file": "app/app/page.tsx" },
     { "route": "/driver", "file": "app/driver/page.tsx" },

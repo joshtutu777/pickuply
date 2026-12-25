@@ -4,6 +4,8 @@ Automated standard bank payouts stay off until a real admin turns them on at `/a
 
 A transfer into Stripe is not a bank deposit. The earnings screen says that in the timeline.
 
+Full mode reconsiders a `restore_deferred` enrollment after the blocking payout or claim has finished. If the Stripe schedule is already manual, the driver returns to enrolled and the payout job can pay transferred earnings. Recovery does not put that driver back on a daily schedule while automated payouts are on. A restoration failure is saved on the enrollment row and shown on `/admin/payouts`. A deferral that is still open 30 minutes after the payout finished is marked for admin review.
+
 ## What stays the same
 
 Capture, cancellation, refunds, disputes, and driver replacement are unchanged. A refund after a transfer still creates a recovery obligation and does not reverse the transfer by itself. An admin can still reverse that transfer from the payouts page. Turning payouts off does not stop transfers or Stripe webhooks.
@@ -22,10 +24,12 @@ Pariz's $187 payout matches the $102 and $85 earnings exactly once. Darlington's
 
 ## Production sequence
 
-Do this only after a separate approval. Do not enable the switch first.
+Production is the DigitalOcean app `89598ad1-65d8-47cf-8ace-3950e4ba3434`. Vercel is retained only for rollback. Do this only after a separate approval. Do not enable the switch first. Do not apply a migration or deploy until that approval.
 
-1. Apply migration `0165_driver_bank_payouts.sql` to the hosted database. The rollback is `supabase/rollbacks/0165_restore_manual_payout_records.sql`.
-2. Deploy the app. The payout route stays protected by `CRON_SECRET`. Automated payouts remain off.
+1. Confirm the release guard can read the live DigitalOcean deployment and that it matches `scripts/approved-release.json`.
+2. Apply the approved migration to the hosted database. For the restore-deferred fix, that file is `0183_restore_deferred_reenroll.sql`. The rollback is `supabase/rollbacks/0183_restore_deferred_skip.sql`.
+3. Deploy the matching commit to DigitalOcean. Do not deploy this release to Vercel.
+4. Confirm `/admin/payouts` and that no extra payout was created by the migration.
 3. On the payouts page, match Pariz's and Darlington's recorded payouts. Confirm the exceptions list is empty or reviewed. Do not guess.
 4. Add the hosted schedule. It reads Vault and does not store the secret:
 

@@ -1,10 +1,7 @@
 # DRAFT ONLY. This file is not in .github/workflows, so GitHub Actions will not run it.
-# actions/checkout is pinned to v4.4.0, commit 11d5960a326750d5838078e36cf38b85af677262.
-# The Vercel CLI is the installed 66.2.0 package at node_modules/vercel/dist/vc.js. Do not use npx.
-# The job deploys at most once. It does not retry, roll back, promote, or edit scripts/approved-release.json.
-# Re-running a failed job repeats every step. The preflight refuses that deploy when this commit
-# already has a Vercel deployment or the live production no longer matches the approved record.
-# Keep the Vercel Git integration disconnected. This file contains no credentials.
+# Production is DigitalOcean app 89598ad1-65d8-47cf-8ace-3950e4ba3434. Vercel is rollback only.
+# The release guard reads DIGITALOCEAN_ACCESS_TOKEN and the live deployment. It does not deploy.
+# This draft does not deploy. A DigitalOcean deployment happens only after the owner approves it.
 # The job must not apply database migrations. The release guard rejects migration changes.
 # After a verified deployment, a later commit may update only scripts/approved-release.json.
 # Check that commit with: node scripts/release-guard.mjs --record
@@ -72,9 +69,7 @@ jobs:
       - name: Run the release guards
         run: node scripts/release-guard.mjs --full
         env:
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          DIGITALOCEAN_ACCESS_TOKEN: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
 
       - name: Confirm this release can deploy once
         if: inputs.approval == 'approved'
@@ -82,9 +77,7 @@ jobs:
           SHA: ${{ inputs.sha }}
           REPOSITORY: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          DIGITALOCEAN_ACCESS_TOKEN: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
         run: |
           set -e
           node --input-type=module -e "const sha=process.env.SHA??''; const repo=process.env.REPOSITORY??''; if(!/^[0-9a-f]{40}$/.test(sha)||repo!=='joshtutu777/pickuply') process.exit(1);"
@@ -103,33 +96,14 @@ jobs:
           fi
           node scripts/release-deploy-report.mjs preflight --sha "$SHA" --main-tip "$main_tip" --live "$RUNNER_TEMP/live.json" --deployments "$RUNNER_TEMP/deployments.json" --approved scripts/approved-release.json --runs "$RUNNER_TEMP/runs.json" --run-id "$RUN_ID"
 
-      - name: Deploy the reviewed commit once
-        id: deploy
+      - name: Refuse a Vercel production deploy
         if: inputs.approval == 'approved'
-        env:
-          SHA: ${{ inputs.sha }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
-          set +e
-          node node_modules/vercel/dist/vc.js deploy . --prod --yes --scope pickuply-app --project pickuply --meta "gitCommitSha=${SHA}" --meta "gitCommitRef=main" >"$RUNNER_TEMP/deploy-out.txt" 2>"$RUNNER_TEMP/deploy-err.txt"
-          deploy_code=$?
-          node scripts/release-deploy-report.mjs target --stdout "$RUNNER_TEMP/deploy-out.txt" --stderr "$RUNNER_TEMP/deploy-err.txt" >"$RUNNER_TEMP/deploy-target.txt"
-          target=$(tr -d '\r\n' < "$RUNNER_TEMP/deploy-target.txt")
-          inspect_code=1
-          if [ -n "$target" ]; then
-            node node_modules/vercel/dist/vc.js inspect "$target" --scope pickuply-app --json >"$RUNNER_TEMP/inspect.json" 2>"$RUNNER_TEMP/inspect-err.txt"
-            inspect_code=$?
-          fi
-          node scripts/release-guard.mjs --production-json >"$RUNNER_TEMP/live.json" 2>"$RUNNER_TEMP/live-err.txt"
-          node scripts/release-deploy-report.mjs report --deploy-stdout "$RUNNER_TEMP/deploy-out.txt" --deploy-stderr "$RUNNER_TEMP/deploy-err.txt" --deploy-exit "$deploy_code" --inspect "$RUNNER_TEMP/inspect.json" --inspect-exit "$inspect_code" --live "$RUNNER_TEMP/live.json" --approved scripts/approved-release.json --expected-sha "$SHA"
-          report_code=$?
-          exit "$report_code"
+          echo "Production deploys to DigitalOcean. This draft does not deploy."
+          exit 1
 
       - name: Show the record for the follow-up commit
         if: success() && inputs.approval == 'approved'
-        env:
-          DEPLOYMENT_ID: ${{ steps.deploy.outputs.deployment-id }}
-          SHA: ${{ inputs.sha }}
-        run: node scripts/release-deploy-report.mjs record
+        run: |
+          echo "This draft does not deploy and does not write the approved release record."
+          exit 1

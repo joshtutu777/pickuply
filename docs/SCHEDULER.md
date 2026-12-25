@@ -1,14 +1,16 @@
 # Pickuply scheduler
 
-Production is commit `5ef222e893efee4adfdf1f1d1c82767d9e91374e`, deployment `dpl_AcProMutAiuUppRbyBc2iZVBs8jB`. The previous production deployment `dpl_BsGCTPR3DUTKZMXss3AKrvq2WXb3` remains available for rollback. DNS still points at `216.198.79.1`.
+Production is the DigitalOcean app `89598ad1-65d8-47cf-8ace-3950e4ba3434`. The live deployment is `a4289ade-fcf6-4912-aefe-54528f4402aa`, source commit `161217e97d259465fa57a98c639591ec8c53a547`. `pickuplyapp.com` is the primary domain on that app. Vercel is retained only for rollback. This note does not change schedulers.
 
-DigitalOcean stays locked. `SITE_LOCK` is set, `ALLOWED_HOSTS` is set, and `SCHEDULER_ENABLED` is unset, so the container does not run any job. Health checks stay open. The container is not the production scheduler.
+## DigitalOcean
+
+DigitalOcean serves production. A release deploys the approved commit to that app after the owner approves it. The release guard reads the active deployment and source commit. It does not deploy.
 
 Every route below stays in the app and requires `Authorization: Bearer <CRON_SECRET>`. A missing or wrong secret returns 401. The routes use the Supabase service role on the server. They do not change the price, the fee math, or who gets paid.
 
 ## Vercel
 
-Vercel runs two jobs. Notifications and funnel cleanup are no longer scheduled there.
+Vercel is retained only for rollback. The jobs below are the retained Vercel schedules. This note does not change them.
 
 | Path | Schedule | Purpose | If it stops |
 | --- | --- | --- | --- |
@@ -17,7 +19,7 @@ Vercel runs two jobs. Notifications and funnel cleanup are no longer scheduled t
 
 ## Hosted database
 
-`pg_cron`, `pg_net`, and `supabase_vault` are enabled on the hosted project. The bearer token is a Vercel production secret named `CRON_SECRET`. The same value is in Vault as `pickuply_cron_secret`. The site URL is in Vault as `pickuply_app_url` (`https://pickuplyapp.com`). Neither value is stored in `cron.job` or in a database setting. Each HTTP job reads Vault when it fires.
+`pg_cron`, `pg_net`, and `supabase_vault` are enabled on the hosted project. The bearer token is the server secret `CRON_SECRET`. The same value is in Vault as `pickuply_cron_secret`. The site URL is in Vault as `pickuply_app_url` (`https://pickuplyapp.com`). Neither value is stored in `cron.job` or in a database setting. Each HTTP job reads Vault when it fires.
 
 Do not put the secret in a migration file, and do not run `alter database ... set app.cron_secret`.
 

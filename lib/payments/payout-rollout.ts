@@ -42,16 +42,40 @@ export function enrollmentStep(input: {
   if (
     input.state === "enrolled" ||
     input.state === "excluded" ||
-    input.state === "needs_review" ||
-    input.state === "restore_deferred" ||
-    input.state === "restore_pending"
+    input.state === "needs_review"
   ) {
     return "skip";
   }
-  if (input.state === "pending_schedule") {
+  if (
+    input.state === "pending_schedule" ||
+    input.state === "restore_deferred" ||
+    input.state === "restore_pending"
+  ) {
     return input.stripeInterval === "manual" ? "complete" : "update_stripe";
   }
   return "save";
+}
+
+/** Full mode keeps Pickuply in charge of payouts. Restoration waits until automation is off. */
+export function recoveryMayRestore(enabled: boolean, mode: PayoutOperatingMode): boolean {
+  return !payoutsMayStart(enabled, mode);
+}
+
+/** A deferral whose payout already finished should be visible to an admin. */
+export function staleDeferral(input: {
+  state: EnrollmentState | null;
+  restorePending: boolean;
+  payoutOpen: boolean;
+  claimOpen: boolean;
+  updatedAt: string;
+  now: string;
+}): boolean {
+  if (input.state !== "restore_deferred" || !input.restorePending) return false;
+  if (input.payoutOpen || input.claimOpen) return false;
+  const updated = Date.parse(input.updatedAt);
+  const now = Date.parse(input.now);
+  if (!Number.isFinite(updated) || !Number.isFinite(now)) return false;
+  return now - updated >= 30 * 60 * 1000;
 }
 
 /** Manual payouts keep the delay Stripe already stored. The delay is sent again only when restoring an automatic schedule. */

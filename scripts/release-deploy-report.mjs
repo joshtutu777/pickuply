@@ -2,14 +2,13 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { loadReleasePolicy } from "./release-guard.mjs";
 
 const shaPattern = /^[0-9a-f]{40}$/;
-const deploymentPattern = /^dpl_[A-Za-z0-9]+$/;
-const targetPattern = /^(?:https:\/\/[A-Za-z0-9.-]+\.vercel\.app|dpl_[A-Za-z0-9]+)$/;
+const deploymentPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const targetPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function extractDeploymentRefs(text) {
   const source = String(text ?? "");
-  const urls = [...source.matchAll(/https:\/\/[A-Za-z0-9.-]+\.vercel\.app\b/g)].map((match) => match[0]);
-  const ids = [...source.matchAll(/\bdpl_[A-Za-z0-9]+\b/g)].map((match) => match[0]);
-  return { urls: [...new Set(urls)], ids: [...new Set(ids)] };
+  const ids = [...source.matchAll(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g)].map((match) => match[0]);
+  return { urls: [], ids: [...new Set(ids)] };
 }
 
 export function deploymentTarget(text) {
@@ -69,7 +68,7 @@ export function buildDeploymentReport(input) {
   if (inspected.deploymentId && !created.ids.includes(inspected.deploymentId)) {
     lines.push(`inspected deployment ${inspected.deploymentId}`);
   }
-  if (created.ids.length === 0 && !inspected.deploymentId) lines.push("no Vercel deployment id was found");
+  if (created.ids.length === 0 && !inspected.deploymentId) lines.push("no DigitalOcean deployment id was found");
   if (created.ids.length > 1) {
     lines.push("more than one deployment id was reported; this job did not choose one or deploy again");
   }

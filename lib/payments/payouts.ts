@@ -4,7 +4,7 @@ import type Stripe from "stripe";
 import { stripeArrivalLabel } from "@/lib/payments/earnings-timeline";
 import { chooseBankDestination } from "@/lib/payments/payout-allocate";
 import { classifyCreateFailure, collectPaged, payoutIdsNeedingRetrieval, payoutModes, reviewListedPayouts, runPayoutPass, type AccountView, type ExternalPayout, type ListedPayout, type PayoutIo } from "@/lib/payments/payout-run";
-import { enrollmentStep, isPayoutOperatingMode, payoutsMayStart, restoreDecision, runInBatches, scheduleMatches, scheduleUpdate, type ScheduleSnapshot } from "@/lib/payments/payout-rollout";
+import { enrollmentStep, isPayoutOperatingMode, payoutsMayStart, recoveryMayRestore, restoreDecision, runInBatches, scheduleMatches, scheduleUpdate, type ScheduleSnapshot } from "@/lib/payments/payout-rollout";
 import type { PayoutGate } from "@/lib/payments/payout-settle";
 import { currentStripeLivemode } from "@/lib/payments/payments-mode";
 import { getStripeForRecordedMode } from "@/lib/stripe";
@@ -538,6 +538,7 @@ export async function enrollEligibleDrivers(supabase: ServiceClient): Promise<{ 
 export async function restoreManagedSchedules(): Promise<{ restored: number; deferred: number }> {
   const supabase = createServiceClient();
   await supabase.rpc("record_payout_recovery_heartbeat");
+  const rollout = await readRollout(supabase);
   const pending = await supabase
     .from("driver_payout_enrollments")
     .select("driver_id, livemode, state, original_interval, original_delay_days, restore_pending")
@@ -559,10 +560,16 @@ export async function restoreManagedSchedules(): Promise<{ restored: number; def
       .eq("driver_id", row.driver_id)
       .in("state", ["open", "sending", "ambiguous"])
       .limit(1);
+    const payoutOpen = (payouts.data ?? []).length > 0;
+    const claimOpen = (claims.data ?? []).length > 0;
+    if (!recoveryMayRestore(rollout.enabled, rollout.mode)) {
+      if (payoutOpen || claimOpen) deferred += 1;
+      continue;
+    }
     const decision = restoreDecision({
       restorePending: row.restore_pending === true,
-      payoutOpen: (payouts.data ?? []).length > 0,
-      claimOpen: (claims.data ?? []).length > 0,
+      payoutOpen,
+      claimOpen,
       stripeSecretConfigured: true,
     });
     if (decision === "defer") {
@@ -577,6 +584,7 @@ export async function restoreManagedSchedules(): Promise<{ restored: number; def
       .eq("livemode", row.livemode === true)
       .maybeSingle();
     if (!account.data?.stripe_account_id || !row.original_interval) {
+      await noteRestoreFailure(supabase, row.driver_id, "The original Stripe schedule could not be restored.");
       deferred += 1;
       continue;
     }
@@ -588,14 +596,28 @@ export async function restoreManagedSchedules(): Promise<{ restored: number; def
       });
       const after = await readSchedule(stripe, account.data.stripe_account_id);
       if (!scheduleMatches(after, { interval: row.original_interval, delayDays: row.original_delay_days })) {
+        await noteRestoreFailure(supabase, row.driver_id, "Stripe did not keep the restored payout schedule.");
         deferred += 1;
         continue;
       }
       const saved = await supabase.rpc("mark_payout_restored", { target_driver: row.driver_id });
-      if (!saved.error) restored += 1;
+      if (saved.error) {
+        await noteRestoreFailure(supabase, row.driver_id, "The restored schedule could not be saved.");
+        deferred += 1;
+        continue;
+      }
+      restored += 1;
     } catch {
+      await noteRestoreFailure(supabase, row.driver_id, "Stripe schedule restoration failed.");
       deferred += 1;
     }
   }
   return { restored, deferred };
+}
+
+async function noteRestoreFailure(supabase: ServiceClient, driverId: string, reason: string): Promise<void> {
+  await supabase.rpc("note_payout_restore_failure", {
+    target_driver: driverId,
+    reason,
+  });
 }
