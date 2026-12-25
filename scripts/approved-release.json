@@ -1,12 +1,12 @@
 {
   "repository": "joshtutu777/pickuply",
   "branch": "main",
-  "sha": "161217e97d259465fa57a98c639591ec8c53a547",
-  "deploymentId": "a4289ade-fcf6-4912-aefe-54528f4402aa",
+  "sha": "9c5e4efc8f308afefc81f68ecafba9e9bc3f1950",
+  "deploymentId": "2b0e6c5a-da9e-4fdd-a92a-5c40a85c8f89",
   "provider": "digitalocean",
   "appId": "89598ad1-65d8-47cf-8ace-3950e4ba3434",
-  "migration": "Hosted schema remains 0182. Migration 0183 is not applied.",
-  "tests": "DigitalOcean API verified the live deployment active and the web source hash 161217e on branch main.",
+  "migration": "Hosted schema is 0183. Migration 0183_restore_deferred_reenroll.sql was applied once.",
+  "tests": "DigitalOcean API verified the live deployment active and the web source hash 9c5e4ef on branch main.",
   "scheduler": {
     "vercel": [
       "/api/cron/sms * * * * *",
@@ -23,10 +23,10 @@
       "pickuply-payout-watchdog 3,18,33,48 * * * *",
       "pickuply-cron-history 15 7 * * *"
     ],
-    "digitalocean": "Production host. Scheduler settings were not changed in this release-guard update."
+    "digitalocean": "Production host. Scheduler settings were not changed in this payout recovery release."
   },
   "rollbackDeploymentId": "dpl_66QNCfK41LxJ7i5YyCohxV1qdr7p",
-  "previousProductionDeploymentId": "dpl_66QNCfK41LxJ7i5YyCohxV1qdr7p",
+  "previousProductionDeploymentId": "a4289ade-fcf6-4912-aefe-54528f4402aa",
   "rollbackProvider": "vercel",
-  "uploadedMetadataSha": "161217e97d259465fa57a98c639591ec8c53a547"
+  "uploadedMetadataSha": "9c5e4efc8f308afefc81f68ecafba9e9bc3f1950"
 }
