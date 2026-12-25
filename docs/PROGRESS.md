@@ -1,5 +1,15 @@
 # Pickuply progress
 
+## Production release, payout recovery (2026-12-24 night)
+
+The owner approved the permanent payout recovery fix. `feat/post-delivery-tips` was merged to `main` as `9c5e4efc8f308afefc81f68ecafba9e9bc3f1950`. Migration `0183_restore_deferred_reenroll.sql` was applied once to hosted project `uyhithfdmphilleusiom`. Hosted schema is `0183`. `complete_payout_enrollment`, `payout_enrollment_queue`, `note_payout_restore_failure`, and `payout_watchdog` match the new definitions. The migration did not create a payout, transfer, claim, earning, tip, or enrollment change.
+
+DigitalOcean app `89598ad1-65d8-47cf-8ace-3950e4ba3434` is on deployment `2b0e6c5a-da9e-4fdd-a92a-5c40a85c8f89`, source commit `9c5e4ef`. The previous production deployment is `a4289ade-fcf6-4912-aefe-54528f4402aa` at `161217e97d259465fa57a98c639591ec8c53a547`. Vercel was not deployed. The 29 environment keys, domains, and scheduler settings were left unchanged. Vercel crons remain disabled.
+
+After the deploy, HTTPS health, home, login, and request returned 200. Signed-out visits to `/admin/payouts`, `/driver`, and booking `6befa61e-8ccc-4416-bc95-642e0da04c55` redirected to login. Unsigned cron routes returned 401. SMS, replacement authorization, payout recovery, transfers, and payouts finished successfully after the new deployment went live. There are no duplicate payouts, transfers, or open claims. Enrollments remain 21 enrolled and 2 excluded. No enrollment has a `restore_error`, so `/admin/payouts` has no recovery alert to show. A signed-in admin view of that page was not opened, because that would have required a production sign-in code.
+
+Pariz remains enrolled. Payout `po_1UqJNeDGm0M28Q4cUoLJQBPC` remains paid at $148.75, and remaining earnings are 0. Booking `6befa61e-8ccc-4416-bc95-642e0da04c55` remains completed and captured at $157.50, with $127.50 driver earnings and a succeeded $50 tip. No customer was charged, and no payout was started.
+
 ## Release readiness withheld (2026-12-24 night)
 
 Production release approval stays withheld. Hosted schema is still `0182`. Migration `0183` was not applied to the hosted database. Nothing was deployed. DNS, schedulers, production environment variables, and customer transactions were left unchanged.

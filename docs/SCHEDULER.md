@@ -1,6 +1,6 @@
 # Pickuply scheduler
 
-Production is the DigitalOcean app `89598ad1-65d8-47cf-8ace-3950e4ba3434`. The live deployment is `a4289ade-fcf6-4912-aefe-54528f4402aa`, source commit `161217e97d259465fa57a98c639591ec8c53a547`. `pickuplyapp.com` is the primary domain on that app. Vercel is retained only for rollback. This note does not change schedulers.
+Production is the DigitalOcean app `89598ad1-65d8-47cf-8ace-3950e4ba3434`. The live deployment is `2b0e6c5a-da9e-4fdd-a92a-5c40a85c8f89`, source commit `9c5e4efc8f308afefc81f68ecafba9e9bc3f1950`. `pickuplyapp.com` is the primary domain on that app. Vercel is retained only for rollback. This note does not change schedulers.
 
 ## DigitalOcean
 
