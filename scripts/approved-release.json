@@ -1,10 +1,12 @@
 {
   "repository": "joshtutu777/pickuply",
   "branch": "main",
-  "sha": "03a0358ab8099b7c80a3233150ae6b6329069ed8",
-  "deploymentId": "dpl_66QNCfK41LxJ7i5YyCohxV1qdr7p",
-  "migration": "Migrations 0180_post_delivery_tips.sql, 0181_tip_receipt_notice.sql, and 0182_post_delivery_tips_ready.sql were applied before this application release. Optional post-delivery tips were released from application code.",
-  "tests": "Release regression tests, typecheck, and the production build passed before this deployment.",
+  "sha": "161217e97d259465fa57a98c639591ec8c53a547",
+  "deploymentId": "a4289ade-fcf6-4912-aefe-54528f4402aa",
+  "provider": "digitalocean",
+  "appId": "89598ad1-65d8-47cf-8ace-3950e4ba3434",
+  "migration": "Hosted schema remains 0182. Migration 0183 is not applied.",
+  "tests": "DigitalOcean API verified the live deployment active and the web source hash 161217e on branch main.",
   "scheduler": {
     "vercel": [
       "/api/cron/sms * * * * *",
@@ -21,9 +23,10 @@
       "pickuply-payout-watchdog 3,18,33,48 * * * *",
       "pickuply-cron-history 15 7 * * *"
     ],
-    "digitalocean": "Site lock remains on and SCHEDULER_ENABLED remains unset."
+    "digitalocean": "Production host. Scheduler settings were not changed in this release-guard update."
   },
-  "rollbackDeploymentId": "dpl_93vXZipm4EC76gAjuTYcH2yLsory",
-  "previousProductionDeploymentId": "dpl_93vXZipm4EC76gAjuTYcH2yLsory",
-  "uploadedMetadataSha": "03a0358ab8099b7c80a3233150ae6b6329069ed8"
+  "rollbackDeploymentId": "dpl_66QNCfK41LxJ7i5YyCohxV1qdr7p",
+  "previousProductionDeploymentId": "dpl_66QNCfK41LxJ7i5YyCohxV1qdr7p",
+  "rollbackProvider": "vercel",
+  "uploadedMetadataSha": "161217e97d259465fa57a98c639591ec8c53a547"
 }

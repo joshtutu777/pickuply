@@ -35,6 +35,7 @@ import {
   readReliableTripMilesApplied,
   readMessageFilePathApplied,
   readPostDeliveryTipsApplied,
+  readRestoreDeferredApplied,
   readMessageControlsApplied,
   readStageOneApplied,
   stageOneReleaseApplied,
@@ -76,6 +77,7 @@ import {
   reviewedPostDeliveryTipsMigration,
   reviewedTipReceiptNoticeMigration,
   reviewedPostDeliveryTipsReadyMigration,
+  reviewedRestoreDeferredMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -141,7 +143,8 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedMessageFilePathReadyMigration || options?.messageFilePathApplied !== true)
     .filter((path) => path !== reviewedPostDeliveryTipsMigration || options?.postDeliveryTipsApplied !== true)
     .filter((path) => path !== reviewedTipReceiptNoticeMigration || options?.postDeliveryTipsApplied !== true)
-    .filter((path) => path !== reviewedPostDeliveryTipsReadyMigration || options?.postDeliveryTipsApplied !== true);
+    .filter((path) => path !== reviewedPostDeliveryTipsReadyMigration || options?.postDeliveryTipsApplied !== true)
+    .filter((path) => path !== reviewedRestoreDeferredMigration || options?.restoreDeferredApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -164,7 +167,7 @@ function releaseOf(sha, patch = {}) {
     releaseMigrations: commit.migrations,
     migrationsApproved: false,
     record: {
-      deploymentId: "dpl_test",
+      deploymentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       sha,
       readyState: "READY",
       target: "production",
@@ -174,7 +177,7 @@ function releaseOf(sha, patch = {}) {
       repository: policy.repository,
       branch: policy.productionBranch,
       sha,
-      deploymentId: "dpl_test",
+      deploymentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     },
     previousApproved: null,
     githubFailures: [],
@@ -183,15 +186,26 @@ function releaseOf(sha, patch = {}) {
   };
 }
 
-test("a production list keeps each deployment and fails closed when a detail is missing", () => {
-  const list = { deployments: [{ uid: "dpl_olddeploy", target: "production", readyState: "READY" }] };
-  const details = new Map([
-    ["dpl_olddeploy", { id: "dpl_olddeploy", readyState: "READY", target: "production", meta: { gitCommitSha: "b".repeat(40) } }],
+test("a production list keeps each DigitalOcean deployment and fails closed when an id is missing", () => {
+  const list = {
+    deployments: [
+      {
+        id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        phase: "ACTIVE",
+        services: [{ source_commit_hash: "b".repeat(40) }],
+      },
+    ],
+  };
+  assert.deepEqual(productionDeploymentsFromApi(list), [
+    {
+      deploymentId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      sha: "b".repeat(40),
+      readyState: "READY",
+      target: "production",
+    },
   ]);
-  assert.deepEqual(productionDeploymentsFromApi(list, details), [
-    { deploymentId: "dpl_olddeploy", sha: "b".repeat(40), readyState: "READY", target: "production" },
-  ]);
-  assert.equal(productionDeploymentsFromApi(list, new Map()), null);
+  assert.equal(productionDeploymentsFromApi({ deployments: [{ phase: "ACTIVE" }] }), null);
+  assert.equal(productionDeploymentsFromApi({}), null);
 });
 
 test("repository names accept both GitHub URL shapes", () => {
@@ -669,6 +683,30 @@ test("E13 only the reviewed payout-wait migration can pass, and only after it is
   assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
 });
 
+test("E14 only the reviewed restore-deferred migration can pass, and only after it is applied", () => {
+  const commit = readCommit(root, "HEAD");
+  const reviewed = { path: reviewedRestoreDeferredMigration, oid: "reviewed" };
+  const baseline = commit.migrations.filter((entry) => entry.path !== reviewedRestoreDeferredMigration);
+  const blocked = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: baseline,
+      releaseMigrations: [...baseline, reviewed],
+      restoreDeferredApplied: false,
+    }),
+  );
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.failures.some((failure) => failure.includes("0183_restore_deferred_reenroll.sql")));
+
+  const allowed = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: baseline,
+      releaseMigrations: [...baseline, reviewed],
+      restoreDeferredApplied: true,
+    }),
+  );
+  assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
+});
+
 test("F a missing required route is refused", () => {
   const commit = readCommit(root, "HEAD");
   const result = evaluateRelease(
@@ -686,7 +724,7 @@ test("G a missing or unverifiable production SHA is refused", () => {
 
   const noSha = evaluateRelease(
     releaseOf(commit.sha, {
-      record: { deploymentId: "dpl_test", sha: "", readyState: "READY", target: "production", aliases: ["pickuplyapp.com"] },
+      record: { deploymentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", sha: "", readyState: "READY", target: "production", aliases: ["pickuplyapp.com"] },
       ancestor: null,
     }),
   );
@@ -696,7 +734,7 @@ test("G a missing or unverifiable production SHA is refused", () => {
   const wrongSite = evaluateRelease(
     releaseOf(commit.sha, {
       record: {
-        deploymentId: "dpl_test",
+        deploymentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         sha: commit.sha,
         readyState: "READY",
         target: "production",
@@ -713,7 +751,7 @@ test("a live deployment that differs from the approved record is refused", () =>
   const result = evaluateRelease(
     releaseOf(commit.sha, {
       record: {
-        deploymentId: "dpl_otherdeploy",
+        deploymentId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
         sha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         readyState: "READY",
         target: "production",
@@ -725,7 +763,7 @@ test("a live deployment that differs from the approved record is refused", () =>
   assert.ok(result.failures.includes("production deployment SHA does not match the approved release record"));
 });
 
-test("an unapproved Vercel deployment cannot replace the approved baseline", () => {
+test("an unapproved DigitalOcean deployment cannot replace the approved baseline", () => {
   const commit = readCommit(root, "HEAD");
   const movedSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
   const result = evaluateRelease(
@@ -734,16 +772,16 @@ test("an unapproved Vercel deployment cannot replace the approved baseline", () 
         repository: policy.repository,
         branch: policy.productionBranch,
         sha: commit.sha,
-        deploymentId: "dpl_test",
+        deploymentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       },
       approved: {
         repository: policy.repository,
         branch: policy.productionBranch,
         sha: movedSha,
-        deploymentId: "dpl_newdeploy",
+        deploymentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
       },
       record: {
-        deploymentId: "dpl_newdeploy",
+        deploymentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
         sha: movedSha,
         readyState: "READY",
         target: "production",
@@ -762,16 +800,16 @@ test("a verified record update is still refused by the release guard", () => {
     repository: policy.repository,
     branch: "feat/admin-lead-analytics",
     sha: previousSha,
-    deploymentId: "dpl_olddeploy",
+    deploymentId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   };
   const approved = {
     repository: policy.repository,
     branch: policy.productionBranch,
     sha: nextSha,
-    deploymentId: "dpl_newdeploy",
+    deploymentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
   };
   const record = {
-    deploymentId: "dpl_newdeploy",
+    deploymentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
     sha: nextSha,
     readyState: "READY",
     target: "production",
@@ -807,16 +845,16 @@ test("the record check refuses application, guard, and migration changes", () =>
       repository: policy.repository,
       branch: policy.productionBranch,
       sha: previousSha,
-      deploymentId: "dpl_olddeploy",
+      deploymentId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
     },
     approved: {
       repository: policy.repository,
       branch: policy.productionBranch,
       sha: nextSha,
-      deploymentId: "dpl_newdeploy",
+      deploymentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
     },
     record: {
-      deploymentId: "dpl_newdeploy",
+      deploymentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
       sha: nextSha,
       readyState: "READY",
       target: "production",
@@ -850,16 +888,16 @@ test("the record check refuses a deployment that is missing, unfinished, or for 
     repository: policy.repository,
     branch: policy.productionBranch,
     sha: nextSha,
-    deploymentId: "dpl_newdeploy",
+    deploymentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
   };
   const previousApproved = {
     repository: policy.repository,
     branch: policy.productionBranch,
     sha: previousSha,
-    deploymentId: "dpl_olddeploy",
+    deploymentId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   };
   const ready = {
-    deploymentId: "dpl_newdeploy",
+    deploymentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
     sha: nextSha,
     readyState: "READY",
     target: "production",
@@ -887,7 +925,7 @@ test("the record check refuses a deployment that is missing, unfinished, or for 
   assert.ok(unrelated.failures.includes("new production commit does not contain the previous production commit"));
   const differentProduction = evaluateRecordAdvance({
     ...input,
-    record: { ...ready, deploymentId: "dpl_otherdeploy", sha: previousSha },
+    record: { ...ready, deploymentId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", sha: previousSha },
   });
   assert.ok(differentProduction.failures.includes("production deployment SHA does not match the approved release record"));
   assert.ok(differentProduction.failures.includes("production deployment id does not match the approved release record"));
@@ -898,7 +936,7 @@ test("a record update cannot include another file or skip the previous commit", 
     repository: policy.repository,
     branch: policy.productionBranch,
     sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    deploymentId: "dpl_newdeploy",
+    deploymentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
   };
   const record = {
     deploymentId: approved.deploymentId,
@@ -911,7 +949,7 @@ test("a record update cannot include another file or skip the previous commit", 
     repository: policy.repository,
     branch: policy.productionBranch,
     sha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-    deploymentId: "dpl_olddeploy",
+    deploymentId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   };
   const extraFile = evaluateRecordAdvance({
     policy,
@@ -969,19 +1007,9 @@ test("the current production commit passes source and ancestry checks", { timeou
   const record = loadProductionRecord(policy);
   assert.ok(record, "production deployment could not be verified");
   assert.equal(record.deploymentId, approved.deploymentId);
-  if (record.sha === "ba8edbd73a82be108d7814a2423ffed76a17d414") {
-    assert.equal(approved.sha, "5ef222e893efee4adfdf1f1d1c82767d9e91374e");
-    assert.equal(approved.deploymentId, "dpl_AcProMutAiuUppRbyBc2iZVBs8jB");
-    assert.equal(commitContains(root, record.sha, approved.sha), true);
-    assert.ok(
-      checkApprovedAgreement(approved, record, policy).includes(
-        "production deployment SHA does not match the approved release record",
-      ),
-    );
-  } else {
-    assert.equal(record.sha, approved.sha);
-    assert.deepEqual(checkApprovedAgreement(approved, record, policy), []);
-  }
+  assert.equal(record.sha, approved.sha);
+  assert.deepEqual(checkApprovedAgreement(approved, record, policy), []);
+  assert.equal(policy.productionProvider, "digitalocean");
   const commit = readCommit(root, approved.sha);
   assert.ok(commit, "production commit is not available locally");
   const head = readCommit(root, "HEAD");
@@ -1016,6 +1044,7 @@ test("the current production commit passes source and ancestry checks", { timeou
   const reliableTripMilesApplied = await readReliableTripMilesApplied(env);
   const messageFilePathApplied = await readMessageFilePathApplied(env);
   const postDeliveryTipsApplied = await readPostDeliveryTipsApplied(env);
+  const restoreDeferredApplied = await readRestoreDeferredApplied(env);
   const messageControlsApplied = await readMessageControlsApplied(env);
   const stageOne = await readStageOneApplied(env);
   const gates = {
@@ -1039,6 +1068,7 @@ test("the current production commit passes source and ancestry checks", { timeou
     reliableTripMilesApplied,
     messageFilePathApplied,
     postDeliveryTipsApplied,
+    restoreDeferredApplied,
     messageControlsApplied,
     ...stageOne,
   };

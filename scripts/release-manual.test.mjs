@@ -29,7 +29,7 @@ const approved = {
   repository: policy.repository,
   branch: "main",
   sha: productionSha,
-  deploymentId: "dpl_olddeploy",
+  deploymentId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
 };
 const live = {
   deploymentId: approved.deploymentId,
@@ -73,7 +73,7 @@ test("a dirty checkout, wrong branch, or stale commit is refused", () => {
 
 test("a production baseline mismatch or migration change is refused", () => {
   const mismatch = evaluateManualRelease(
-    ready({ live: { ...live, deploymentId: "dpl_otherdeploy", sha: "c".repeat(40) } }),
+    ready({ live: { ...live, deploymentId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", sha: "c".repeat(40) } }),
   );
   assert.ok(mismatch.failures.includes("live production does not match the approved release record"));
   const migrations = compareMigrations(
@@ -95,7 +95,7 @@ test("failed tests or missing confirmation refuse the deploy", () => {
   const missing = evaluateManualRelease(ready({ confirmSha: undefined, confirmDeployment: undefined }));
   assert.ok(missing.failures.includes("owner confirmation is missing"));
   assert.ok(missing.failures.includes("owner confirmation is missing the production deployment"));
-  const wrong = evaluateManualRelease(ready({ confirmSha: productionSha, confirmDeployment: "dpl_otherdeploy" }));
+  const wrong = evaluateManualRelease(ready({ confirmSha: productionSha, confirmDeployment: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" }));
   assert.ok(wrong.failures.includes("owner confirmation does not match the commit"));
   assert.ok(wrong.failures.includes("owner confirmation does not match the production deployment"));
   assert.equal(evaluateManualRelease(ready()).ok, true);
@@ -109,7 +109,7 @@ test("a failed or uncertain deployment is reported and does not update the recor
       deployExitCode: 1,
       inspectExitCode: 1,
       deployStdout: "",
-      deployStderr: "Error for dpl_newdeploy\n",
+      deployStderr: "Error for cccccccc-cccc-4ccc-8ccc-cccccccccccc\n",
       inspected: null,
       live,
       approved,
@@ -119,7 +119,7 @@ test("a failed or uncertain deployment is reported and does not update the recor
   );
   assert.equal(failed.ok, false);
   assert.equal(failed.record, null);
-  assert.ok(failed.lines.includes("created deployment dpl_newdeploy"));
+  assert.ok(failed.lines.includes("created deployment cccccccc-cccc-4ccc-8ccc-cccccccccccc"));
   assert.ok(failed.lines.includes("deploy command exited 1; it was not retried"));
   assert.ok(failed.lines.includes("current production still matches the approved record"));
 
@@ -132,7 +132,7 @@ test("a failed or uncertain deployment is reported and does not update the recor
       deployStdout: "https://pickuply-reviewed.vercel.app\n",
       deployStderr: "",
       inspected: {
-        id: "dpl_newdeploy",
+        id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
         readyState: "BUILDING",
         target: "production",
         alias: [policy.productionHost],
@@ -147,7 +147,7 @@ test("a failed or uncertain deployment is reported and does not update the recor
   assert.equal(uncertain.ok, false);
   assert.equal(uncertain.record, null);
   assert.ok(uncertain.lines.includes("deployment is BUILDING"));
-  assert.ok(uncertain.lines.includes("inspected deployment dpl_newdeploy"));
+  assert.ok(uncertain.lines.includes("inspected deployment cccccccc-cccc-4ccc-8ccc-cccccccccccc"));
   assert.ok(uncertain.lines.includes("this job did not roll back, redeploy, or edit the approved release record"));
 });
 
@@ -161,14 +161,14 @@ test("successful verification prints the next record and does not deploy again",
       deployStdout: "https://pickuply-reviewed.vercel.app\n",
       deployStderr: "",
       inspected: {
-        id: "dpl_newdeploy",
+        id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
         readyState: "READY",
         target: "production",
         alias: [policy.productionHost],
         meta: { gitCommitSha: head },
       },
       live: {
-        deploymentId: "dpl_newdeploy",
+        deploymentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
         sha: head,
         readyState: "READY",
         target: "production",
@@ -184,10 +184,11 @@ test("successful verification prints the next record and does not deploy again",
     repository: policy.repository,
     branch: "main",
     sha: head,
-    deploymentId: "dpl_newdeploy",
+    deploymentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
   });
   const source = readFileSync(new URL("./release-manual.mjs", import.meta.url), "utf8");
-  assert.equal(source.match(/"deploy",/g).length, 1);
+  assert.equal(source.includes("vercel deploy") || source.includes('"deploy",'), false);
+  assert.match(source, /production deploys to DigitalOcean/);
   assert.doesNotMatch(source, /vercel rollback|vercel promote|--verify|--env |approved-release\.json", /);
 });
 
@@ -242,10 +243,10 @@ test("an existing release lock is kept and a second run cannot replace it", () =
   const input = source.indexOf("releaseInput(", mainStart);
   assert.ok(hold > mainStart && hold < fetch && hold < input);
   const finishStart = source.indexOf("function finish(");
-  const stopped = source.indexOf("releaseOnExit = false", finishStart);
-  const call = source.indexOf("deployOnce(", finishStart);
-  const deployArg = source.indexOf('"deploy",', finishStart);
-  assert.ok(stopped > finishStart && stopped < call && call < deployArg);
+  assert.ok(finishStart > 0);
+  assert.match(source.slice(finishStart), /production deploys to DigitalOcean, and this command does not deploy/);
+  assert.equal(source.includes("deployOnce("), false);
+  assert.equal(source.includes('"deploy",'), false);
 });
 
 test("the command refuses a dirty or wrong-branch checkout without deploying", () => {

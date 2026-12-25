@@ -52,9 +52,10 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
   const pilotId = settings?.payout_pilot_driver_id ?? null;
   const payoutsOn = Boolean(settings?.automated_payouts_enabled);
   const payoutMode = settings?.payout_operating_mode === "pilot" || settings?.payout_operating_mode === "all" ? settings.payout_operating_mode : "disabled";
-  const [{ data: recoveryRun }, { data: summary }] = await Promise.all([
+  const [{ data: recoveryRun }, { data: summary }, { data: restoreRows }] = await Promise.all([
     supabase.from("cron_job_runs").select("finished_at, ok, error_message").eq("job_name", "payout-recovery").maybeSingle(),
     supabase.rpc("admin_payout_rollout_summary"),
+    supabase.from("driver_payout_enrollments").select("driver_id, state, restore_error, restore_attempts, restore_pending, updated_at").not("restore_error", "is", null).order("updated_at", { ascending: false }).limit(20),
   ]);
   const rollout = summary && typeof summary === "object" ? summary as {
     connected_live?: number;
@@ -152,6 +153,18 @@ async function Payouts({ searchParams }: { searchParams: PageProps<"/admin/payou
         <p className="mt-2">Scheduler: {payoutRun ? `${payoutRun.ok ? "Succeeded" : "Failed"} ${new Date(payoutRun.finished_at).toLocaleString()}` : "No payout run has been recorded."}{settings?.payout_scheduler_stale ? " The last successful payout run is stale." : ""}</p>
         <p className="mt-2">Recovery: {recoveryRun ? `${recoveryRun.ok ? "Succeeded" : "Failed"} ${new Date(recoveryRun.finished_at).toLocaleString()}` : "No recovery run has been recorded."}{settings?.payout_watchdog_at ? ` Database watch last ran ${new Date(settings.payout_watchdog_at).toLocaleString()}.` : " The database watch has not run yet."}</p>
         <p className="mt-2">Live connected drivers: {rollout.connected_live ?? 0}. Eligible from Pickuply records: {rollout.eligible ?? 0}. Not eligible: {rollout.ineligible ?? 0}. Enrolled: {rollout.enrolled ?? 0}. Waiting to enroll: {rollout.awaiting_enrollment ?? 0}. Excluded: {rollout.excluded ?? 0}. Needs review: {rollout.needs_review ?? 0}. Waiting to restore a Stripe schedule: {(rollout.restore_pending ?? 0) + (rollout.restore_deferred ?? 0)}. Pending or in transit: {rollout.pending_payouts ?? 0}. Failed: {rollout.failed_payouts ?? 0}. Open exceptions: {rollout.exceptions ?? 0}.</p>
+        {(restoreRows ?? []).length > 0 ? (
+          <ul className="mt-2 grid gap-2">
+            {(restoreRows ?? []).map((row) => (
+              <li key={row.driver_id} className="rounded-2xl bg-paper px-3 py-3 ring-1 ring-line">
+                <p className="font-semibold">Schedule restoration needs attention</p>
+                <p><PersonLink id={row.driver_id} role="driver" name={null} fallback="Driver" /></p>
+                <p>{row.state}{row.restore_pending ? " · still waiting" : ""}{row.restore_attempts ? ` · ${row.restore_attempts} failed attempt${row.restore_attempts === 1 ? "" : "s"}` : ""}</p>
+                <p>{row.restore_error}</p>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {me?.is_test ? <p className="mt-2">A test admin cannot change live payout settings.</p> : (
           <form action={setPayoutOperatingMode} className="mt-3">
             <label htmlFor="payoutMode" className="font-semibold">Operating mode</label>

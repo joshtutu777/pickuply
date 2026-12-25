@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const shaPattern = /^[0-9a-f]{40}$/;
-const deploymentPattern = /^dpl_[A-Za-z0-9]+$/;
+const deploymentPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const appPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const projectPattern = /^prj_[A-Za-z0-9]+$/;
 const scopePattern = /^[a-z0-9-]+$/;
 
@@ -176,6 +177,7 @@ export const reviewedMessageFilePathReadyMigration = "supabase/migrations/0179_m
 export const reviewedPostDeliveryTipsMigration = "supabase/migrations/0180_post_delivery_tips.sql";
 export const reviewedTipReceiptNoticeMigration = "supabase/migrations/0181_tip_receipt_notice.sql";
 export const reviewedPostDeliveryTipsReadyMigration = "supabase/migrations/0182_post_delivery_tips_ready.sql";
+export const reviewedRestoreDeferredMigration = "supabase/migrations/0183_restore_deferred_reenroll.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -219,7 +221,8 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedMessageFilePathReadyMigration &&
       path !== reviewedPostDeliveryTipsMigration &&
       path !== reviewedTipReceiptNoticeMigration &&
-      path !== reviewedPostDeliveryTipsReadyMigration,
+      path !== reviewedPostDeliveryTipsReadyMigration &&
+      path !== reviewedRestoreDeferredMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -329,6 +332,9 @@ export function compareMigrations(baseline, release, options = {}) {
     if (added.includes(reviewedPostDeliveryTipsReadyMigration)) {
       failures.push(`new migration files block the release: ${reviewedPostDeliveryTipsReadyMigration}`);
     }
+  }
+  if (added.includes(reviewedRestoreDeferredMigration) && options.restoreDeferredApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedRestoreDeferredMigration}`);
   }
   return failures;
 }
@@ -495,6 +501,26 @@ export function readMessageFilePathApplied(env) {
 
 export function readPostDeliveryTipsApplied(env) {
   return readReadyFunction(env, "post_delivery_tips_ready");
+}
+
+export async function readRestoreDeferredApplied(env) {
+  const url = env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const key = env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  if (!url || !key) return false;
+  try {
+    const response = await fetch(`${url}/rest/v1/`, {
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        Accept: "application/openapi+json",
+      },
+    });
+    if (!response.ok) return false;
+    const spec = await response.json();
+    return Boolean(spec?.paths?.["/rpc/note_payout_restore_failure"]);
+  } catch {
+    return false;
+  }
 }
 
 export function stageOneReleaseApplied(probe) {
@@ -756,6 +782,7 @@ export function evaluateRelease(input) {
           reliableTripMilesApplied: input.reliableTripMilesApplied === true,
           messageFilePathApplied: input.messageFilePathApplied === true,
           postDeliveryTipsApplied: input.postDeliveryTipsApplied === true,
+          restoreDeferredApplied: input.restoreDeferredApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -864,108 +891,124 @@ export function vercelBin() {
   return entry;
 }
 
-function vercelApi(scope, path) {
-  if (!scopePattern.test(scope)) throw new Error("unsafe scope");
-  if (
-    !/^\/v6\/deployments\?projectId=prj_[A-Za-z0-9]+&target=production&limit=8$/.test(path) &&
-    !/^\/v13\/deployments\/dpl_[A-Za-z0-9]+$/.test(path)
-  ) {
+function digitalOceanToken() {
+  const direct = String(process.env.DIGITALOCEAN_ACCESS_TOKEN ?? "").trim();
+  if (direct) return direct;
+  const fromFile = String(loadDotEnv(process.cwd()).DIGITALOCEAN_ACCESS_TOKEN ?? "").trim();
+  if (fromFile) return fromFile;
+  const paths = [
+    join(process.env.APPDATA || "", "doctl", "config.yaml"),
+    join(process.env.USERPROFILE || process.env.HOME || "", ".config", "doctl", "config.yaml"),
+  ];
+  for (const path of paths) {
+    if (!existsSync(path)) continue;
+    const text = readFileSync(path, "utf8");
+    const current = (text.match(/^context:\s*(\S+)/m) || [])[1] || "default";
+    const tokens = {};
+    const top = (text.match(/^access-token:\s*(\S+)\s*$/m) || [])[1];
+    if (top) tokens.default = top;
+    const authBlock = text.split(/^auth-contexts:\s*$/m)[1] || "";
+    for (const line of authBlock.split(/\r?\n/)) {
+      if (/^[A-Za-z0-9_-]+:/.test(line) && !/^\s/.test(line)) break;
+      const match = line.match(/^\s+([A-Za-z0-9_-]+):\s*(\S+)\s*$/);
+      if (match) tokens[match[1]] = match[2];
+    }
+    const token = tokens[current] || tokens.default || "";
+    if (token) return token;
+  }
+  return "";
+}
+
+function digitalOceanApi(appId, path) {
+  if (!appPattern.test(appId ?? "")) throw new Error("unsafe app");
+  if (path !== `/v2/apps/${appId}` && path !== `/v2/apps/${appId}/deployments?page=1&per_page=20`) {
     throw new Error("unsafe path");
   }
-  const buffer = execFileSync(process.execPath, [vercelBin(), "api", path, "--scope", scope], {
+  const token = digitalOceanToken();
+  if (!token) throw new Error("missing token");
+  const script =
+    'const token=process.env.PICKUPLY_DO_TOKEN; const url=process.env.PICKUPLY_DO_URL; const res=await fetch(url,{headers:{Authorization:"Bearer "+token}}); if(!res.ok) process.exit(2); process.stdout.write(await res.text());';
+  const buffer = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
     encoding: "buffer",
     windowsHide: true,
+    env: {
+      ...process.env,
+      PICKUPLY_DO_TOKEN: token,
+      PICKUPLY_DO_URL: `https://api.digitalocean.com${path}`,
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
   return JSON.parse(decodeApi(buffer));
 }
 
-export function productionRecordFromApi(list, details, policy) {
-  const deployments = Array.isArray(list?.deployments) ? list.deployments : [];
-  for (const item of deployments) {
-    if (item.readyState !== "READY" || item.target !== "production") continue;
-    const id = [item.uid, item.id].find((value) => deploymentPattern.test(value ?? ""));
-    if (!id) continue;
-    const detail = details.get(id);
-    if (!detail) continue;
-    const aliases = Array.isArray(detail.alias) ? detail.alias : [];
-    const sha = detail.meta?.gitCommitSha ?? "";
-    if (!aliases.includes(policy.productionHost) || !shaPattern.test(sha)) continue;
-    if (!deploymentPattern.test(detail.id ?? "")) continue;
-    return {
-      deploymentId: detail.id,
-      sha,
-      readyState: detail.readyState,
-      target: detail.target,
-      aliases,
-    };
-  }
-  return null;
+function deploymentPhase(phase) {
+  if (phase === "ACTIVE" || phase === "SUPERSEDED") return "READY";
+  if (phase === "ERROR") return "ERROR";
+  if (phase === "CANCELED") return "CANCELED";
+  return phase || "";
 }
 
-export function productionDeploymentsFromApi(list, details) {
-  const deployments = Array.isArray(list?.deployments) ? list.deployments : [];
+function deploymentSha(deployment) {
+  const services = Array.isArray(deployment?.services) ? deployment.services : [];
+  const sha = services.map((service) => service?.source_commit_hash).find((value) => shaPattern.test(value ?? ""));
+  return sha ?? "";
+}
+
+export function productionRecordFromDigitalOcean(app, policy) {
+  if (policy.productionProvider !== "digitalocean") return null;
+  if (app?.id !== policy.digitaloceanAppId) return null;
+  const active = app?.active_deployment;
+  if (!active || active.phase !== "ACTIVE") return null;
+  const deploymentId = deploymentPattern.test(active.id ?? "") ? active.id : "";
+  const sha = deploymentSha(active);
+  const aliases = (Array.isArray(app.domains) ? app.domains : [])
+    .filter((domain) => domain?.phase === "ACTIVE")
+    .map((domain) => domain?.spec?.domain ?? domain?.domain ?? "")
+    .filter(Boolean);
+  if (!deploymentId || !shaPattern.test(sha) || !aliases.includes(policy.productionHost)) return null;
+  return {
+    deploymentId,
+    sha,
+    readyState: "READY",
+    target: "production",
+    aliases,
+  };
+}
+
+export function productionDeploymentsFromApi(list) {
+  const deployments = Array.isArray(list?.deployments) ? list.deployments : null;
+  if (!deployments) return null;
   const rows = [];
   for (const item of deployments) {
-    if (item.target && item.target !== "production") continue;
-    const id = [item.uid, item.id].find((value) => deploymentPattern.test(value ?? ""));
-    if (!id) continue;
-    const detail = details.get(id);
-    if (!detail) return null;
-    const sha = detail.meta?.gitCommitSha ?? "";
+    if (!deploymentPattern.test(item?.id ?? "")) return null;
     rows.push({
-      deploymentId: deploymentPattern.test(detail.id ?? "") ? detail.id : id,
-      sha: shaPattern.test(sha) ? sha : "",
-      readyState: detail.readyState ?? "",
-      target: detail.target ?? "",
+      deploymentId: item.id,
+      sha: deploymentSha(item),
+      readyState: deploymentPhase(item.phase),
+      target: "production",
     });
   }
   return rows;
 }
 
 export function loadProductionDeployments(policy = loadReleasePolicy()) {
-  if (!projectPattern.test(policy.vercelProjectId ?? "") || !scopePattern.test(policy.vercelScope ?? "")) return null;
-  let list;
+  if (policy.productionProvider !== "digitalocean" || !appPattern.test(policy.digitaloceanAppId ?? "")) return null;
   try {
-    list = vercelApi(policy.vercelScope, `/v6/deployments?projectId=${policy.vercelProjectId}&target=production&limit=8`);
+    const list = digitalOceanApi(policy.digitaloceanAppId, `/v2/apps/${policy.digitaloceanAppId}/deployments?page=1&per_page=20`);
+    return productionDeploymentsFromApi(list);
   } catch {
     return null;
   }
-  const details = new Map();
-  for (const item of list.deployments ?? []) {
-    const id = [item.uid, item.id].find((value) => deploymentPattern.test(value ?? ""));
-    if (!id) continue;
-    try {
-      details.set(id, vercelApi(policy.vercelScope, `/v13/deployments/${id}`));
-    } catch {
-      return null;
-    }
-  }
-  return productionDeploymentsFromApi(list, details);
 }
 
 export function loadProductionRecord(policy = loadReleasePolicy()) {
-  if (!projectPattern.test(policy.vercelProjectId ?? "") || !scopePattern.test(policy.vercelScope ?? "")) return null;
-  let list;
+  if (policy.productionProvider !== "digitalocean" || !appPattern.test(policy.digitaloceanAppId ?? "")) return null;
   try {
-    list = vercelApi(policy.vercelScope, `/v6/deployments?projectId=${policy.vercelProjectId}&target=production&limit=8`);
+    const body = digitalOceanApi(policy.digitaloceanAppId, `/v2/apps/${policy.digitaloceanAppId}`);
+    return productionRecordFromDigitalOcean(body.app ?? body, policy);
   } catch {
     return null;
   }
-  const details = new Map();
-  for (const item of list.deployments ?? []) {
-    if (item.readyState !== "READY" || item.target !== "production") continue;
-    const id = [item.uid, item.id].find((value) => deploymentPattern.test(value ?? ""));
-    if (!id) continue;
-    try {
-      details.set(id, vercelApi(policy.vercelScope, `/v13/deployments/${id}`));
-    } catch {
-      return null;
-    }
-    const record = productionRecordFromApi(list, details, policy);
-    if (record) return record;
-  }
-  return null;
 }
 
 export function releaseSnapshot(cwd, sha, status = "") {
@@ -1118,6 +1161,7 @@ async function main() {
   const reliableTripMilesApplied = await readReliableTripMilesApplied(env);
   const messageFilePathApplied = await readMessageFilePathApplied(env);
   const postDeliveryTipsApplied = await readPostDeliveryTipsApplied(env);
+  const restoreDeferredApplied = await readRestoreDeferredApplied(env);
   const result = combineRelease(evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -1154,6 +1198,7 @@ async function main() {
     reliableTripMilesApplied,
     messageFilePathApplied,
     postDeliveryTipsApplied,
+    restoreDeferredApplied,
     record,
     approved,
     previousApproved,

@@ -19,17 +19,17 @@ const approved = {
   repository: policy.repository,
   branch: policy.productionBranch,
   sha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-  deploymentId: "dpl_olddeploy",
+  deploymentId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
 };
 const readyDetail = {
-  id: "dpl_newdeploy",
+  id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
   readyState: "READY",
   target: "production",
   alias: [policy.productionHost],
   meta: { gitCommitSha: reviewed },
 };
 const readyLive = {
-  deploymentId: "dpl_newdeploy",
+  deploymentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
   sha: reviewed,
   readyState: "READY",
   target: "production",
@@ -61,8 +61,8 @@ function report(patch) {
 test("a verified deployment is accepted once and names its id", () => {
   const result = report();
   assert.equal(result.ok, true);
-  assert.equal(result.deploymentId, "dpl_newdeploy");
-  assert.ok(result.lines.includes("verified deployment dpl_newdeploy"));
+  assert.equal(result.deploymentId, "cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+  assert.ok(result.lines.includes("verified deployment cccccccc-cccc-4ccc-8ccc-cccccccccccc"));
   assert.ok(result.lines.includes("future releases are blocked until the approved record is updated to this deployment"));
   assert.ok(result.lines.includes("this job did not roll back, redeploy, or edit the approved release record"));
   assert.equal(result.lines.some((line) => line.includes("was not retried")), false);
@@ -73,14 +73,14 @@ test("a failed deploy reports its id and does not retry when production is uncha
     deployExitCode: 1,
     inspectExitCode: 1,
     deployStdout: "",
-    deployStderr: "Error: https://pickuply-reviewed.vercel.app\nCreated dpl_newdeploy\n",
+    deployStderr: "Error: https://pickuply-reviewed.vercel.app\nCreated cccccccc-cccc-4ccc-8ccc-cccccccccccc\n",
     inspected: null,
     live: previousLive,
   });
   assert.equal(result.ok, false);
-  assert.ok(result.lines.includes("created deployment dpl_newdeploy"));
+  assert.ok(result.lines.includes("created deployment cccccccc-cccc-4ccc-8ccc-cccccccccccc"));
   assert.ok(result.lines.includes("deploy command exited 1; it was not retried"));
-  assert.ok(result.lines.includes("current production deployment dpl_olddeploy"));
+  assert.ok(result.lines.includes("current production deployment bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"));
   assert.ok(result.lines.includes("current production still matches the approved record"));
   assert.equal(result.lines.some((line) => line.includes("vercel deploy")), false);
 });
@@ -93,8 +93,8 @@ test("an uncertain or wrong deployment is reported and blocks a moved baseline",
   assert.equal(building.ok, false);
   assert.ok(building.lines.includes("deployment is BUILDING"));
   assert.equal(building.lines.some((line) => line.startsWith("created deployment ")), false);
-  assert.ok(building.lines.includes("inspected deployment dpl_newdeploy"));
-  assert.equal(building.deploymentId, "dpl_newdeploy");
+  assert.ok(building.lines.includes("inspected deployment cccccccc-cccc-4ccc-8ccc-cccccccccccc"));
+  assert.equal(building.deploymentId, "cccccccc-cccc-4ccc-8ccc-cccccccccccc");
 
   const wrongDomain = report({
     inspected: { ...readyDetail, alias: ["preview.example"] },
@@ -119,31 +119,31 @@ test("an uncertain or wrong deployment is reported and blocks a moved baseline",
     live: null,
   });
   assert.equal(missing.ok, false);
-  assert.ok(missing.lines.includes("no Vercel deployment id was found"));
+  assert.ok(missing.lines.includes("no DigitalOcean deployment id was found"));
   assert.ok(missing.lines.includes("current production deployment could not be verified"));
   assert.ok(missing.lines.includes("future releases are blocked until production can be verified"));
 
   const ambiguous = report({
-    deployStdout: "https://pickuply-reviewed.vercel.app\ndpl_newdeploy\ndpl_otherdeploy\n",
+    deployStdout: "https://pickuply-reviewed.vercel.app\ncccccccc-cccc-4ccc-8ccc-cccccccccccc\ndddddddd-dddd-4ddd-8ddd-dddddddddddd\n",
   });
   assert.equal(ambiguous.ok, false);
-  assert.ok(ambiguous.lines.includes("created deployment dpl_newdeploy"));
-  assert.ok(ambiguous.lines.includes("created deployment dpl_otherdeploy"));
+  assert.ok(ambiguous.lines.includes("created deployment cccccccc-cccc-4ccc-8ccc-cccccccccccc"));
+  assert.ok(ambiguous.lines.includes("created deployment dddddddd-dddd-4ddd-8ddd-dddddddddddd"));
   assert.ok(ambiguous.lines.includes("more than one deployment id was reported; this job did not choose one or deploy again"));
 });
 
 test("the deployment target accepts one safe url and the follow-up record is exact", () => {
-  assert.equal(deploymentTarget("Production: https://pickuply-reviewed.vercel.app\n"), "https://pickuply-reviewed.vercel.app");
-  assert.equal(deploymentTarget("see dpl_newdeploy"), "dpl_newdeploy");
+  assert.equal(deploymentTarget("Production: https://pickuply-reviewed.vercel.app\n"), "");
+  assert.equal(deploymentTarget("see cccccccc-cccc-4ccc-8ccc-cccccccccccc"), "cccccccc-cccc-4ccc-8ccc-cccccccccccc");
   assert.equal(deploymentTarget("https://pickuplyapp.com"), "");
-  const record = nextApprovedRecord(policy, reviewed, "dpl_newdeploy");
+  const record = nextApprovedRecord(policy, reviewed, "cccccccc-cccc-4ccc-8ccc-cccccccccccc");
   assert.deepEqual(record, {
     repository: policy.repository,
     branch: "main",
     sha: reviewed,
-    deploymentId: "dpl_newdeploy",
+    deploymentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
   });
-  assert.equal(nextApprovedRecord(policy, "main", "dpl_newdeploy"), null);
+  assert.equal(nextApprovedRecord(policy, "main", "cccccccc-cccc-4ccc-8ccc-cccccccccccc"), null);
   assert.equal(nextApprovedRecord(policy, reviewed, "preview"), null);
 });
 
@@ -152,7 +152,7 @@ test("the report command records a failed deployment id without deploying", () =
   const outputPath = join(dir, "github-output.txt");
   writeFileSync(outputPath, "");
   writeFileSync(join(dir, "stdout.txt"), "");
-  writeFileSync(join(dir, "stderr.txt"), "Error for dpl_newdeploy\n");
+  writeFileSync(join(dir, "stderr.txt"), "Error for cccccccc-cccc-4ccc-8ccc-cccccccccccc\n");
   writeFileSync(join(dir, "live.json"), JSON.stringify(previousLive));
   writeFileSync(join(dir, "approved.json"), JSON.stringify(approved));
   let thrown = null;
@@ -193,8 +193,8 @@ test("the report command records a failed deployment id without deploying", () =
     rmSync(dir, { recursive: true, force: true });
     assert.ok(thrown, "an uncertain deploy was accepted");
     assert.equal(thrown.status, 1);
-    assert.match(`${thrown.stdout ?? ""}\n${thrown.stderr ?? ""}`, /created deployment dpl_newdeploy/);
-    assert.match(saved, /deployment-id=dpl_newdeploy/);
+    assert.match(`${thrown.stdout ?? ""}\n${thrown.stderr ?? ""}`, /created deployment cccccccc-cccc-4ccc-8ccc-cccccccccccc/);
+    assert.match(saved, /deployment-id=cccccccc-cccc-4ccc-8ccc-cccccccccccc/);
     assert.doesNotMatch(`${thrown.stdout ?? ""}\n${thrown.stderr ?? ""}`, /vercel deploy/);
   }
 });
@@ -205,7 +205,7 @@ test("a release is refused when production moved, is already current, or another
     repository: policy.repository,
     branch: "main",
     sha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-    deploymentId: "dpl_olddeploy",
+    deploymentId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   };
   const live = {
     deploymentId: approved.deploymentId,
@@ -227,7 +227,7 @@ test("a release is refused when production moved, is already current, or another
   assert.deepEqual(evaluatePreDeployment(base).failures, []);
   assert.ok(evaluatePreDeployment({ ...base, live: { ...live, sha: requested } }).failures.includes("requested commit is already serving production"));
   assert.ok(
-    evaluatePreDeployment({ ...base, live: { ...live, deploymentId: "dpl_otherdeploy" } }).failures.includes(
+    evaluatePreDeployment({ ...base, live: { ...live, deploymentId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" } }).failures.includes(
       "live production does not match the approved release record",
     ),
   );
@@ -237,13 +237,13 @@ test("a release is refused when production moved, is already current, or another
   assert.ok(
     evaluatePreDeployment({
       ...base,
-      deployments: [...base.deployments, { deploymentId: "dpl_building", sha: "", readyState: "BUILDING", target: "production" }],
+      deployments: [...base.deployments, { deploymentId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", sha: "", readyState: "BUILDING", target: "production" }],
     }).failures.includes("a production deployment is still in progress"),
   );
   assert.ok(
     evaluatePreDeployment({
       ...base,
-      deployments: [...base.deployments, { deploymentId: "dpl_newdeploy", sha: requested, readyState: "ERROR", target: "production" }],
+      deployments: [...base.deployments, { deploymentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", sha: requested, readyState: "ERROR", target: "production" }],
     }).failures.includes("a deployment for the requested commit already exists"),
   );
   assert.ok(evaluatePreDeployment({ ...base, runs: null }).failures.includes("could not verify whether another release is in progress"));
@@ -274,11 +274,12 @@ test("the draft workflow is manual, read-only, and deploys at most once", () => 
   assert.match(workflow, /if: inputs\.approval == 'approved'/);
   assert.match(workflow, /if: success\(\) && inputs\.approval == 'approved'/);
   const preflight = workflow.indexOf("release-deploy-report.mjs preflight");
-  const deploy = workflow.indexOf("node_modules/vercel/dist/vc.js deploy");
-  assert.ok(preflight > 0 && deploy > preflight);
-  assert.equal(workflow.match(/vc\.js deploy/g).length, 1);
-  assert.equal(workflow.match(/vc\.js inspect/g).length, 1);
-  assert.equal(workflow.match(/--production-json/g).length, 2);
+  const refuse = workflow.indexOf("Production deploys to DigitalOcean. This draft does not deploy.");
+  assert.ok(preflight > 0 && refuse > preflight);
+  assert.equal(workflow.includes("vc.js deploy"), false);
+  assert.equal(workflow.includes("vc.js inspect"), false);
+  assert.match(workflow, /DIGITALOCEAN_ACCESS_TOKEN/);
+  assert.equal(workflow.match(/--production-json/g).length, 1);
   assert.equal(workflow.match(/--production-list/g).length, 1);
   assert.doesNotMatch(workflow, /vercel rollback|vercel promote|supabase|git commit|git push|RELEASE_MIGRATIONS|--verify|--env /);
   assert.equal(workflow.includes("cancel-in-progress: false"), true);

@@ -1,5 +1,52 @@
 # Pickuply progress
 
+## Release readiness withheld (2026-12-24 night)
+
+Production release approval stays withheld. Hosted schema is still `0182`. Migration `0183` was not applied to the hosted database. Nothing was deployed. DNS, schedulers, production environment variables, and customer transactions were left unchanged.
+
+The exposed DigitalOcean token `pickuply-release-guard` was revoked. Replacement token `pickuply-release-guard-v2` uses the same 90-day read-only scopes. The live DigitalOcean API verified app `89598ad1-65d8-47cf-8ace-3950e4ba3434`: deployment `a4289ade-fcf6-4912-aefe-54528f4402aa` is active, source commit `161217e97d259465fa57a98c639591ec8c53a547`, and `pickuplyapp.com` is an active domain. `scripts/approved-release.json` matches that deployment and commit.
+
+The candidate branch `feat/post-delivery-tips` is `ab9236ffe9b5a57a841e5d8948f26885a5eb619d` and contains production commit `161217e`. The diff against `origin/main` is the intended 24 files. `node scripts/release-guard.mjs` now verifies the live DigitalOcean deployment and the approved record. It still refuses this checkout because the branch is not `main` and because new migration `0183` is present. Those refusals are the expected feature-branch and unapplied-migration gates.
+
+`npm run test:unit` ran 660 tests: 659 passed, 1 skipped, and 0 failed. Targeted payout SQL tests `0165`, `0168`, `0169`, `0180`, and `0183` passed, 142 tests. Typecheck passed. The production build passed. Local schema is `0183`. The `0183` rollback restores the `0169` functions and does not delete payouts, allocations, transfers, or earnings.
+
+The full SQL suite ran on the same local database, first with the `0183` rollback applied and then with `0183` reapplied. Schema `0182` ran 65 files and 884 tests. Schema `0183` ran 65 files and 901 tests. The only result that changed is `0183_restore_deferred_reenroll.test.sql`, which failed on `0182` and passed on `0183`. The other failing files and their assertion or error text matched on both schemas. Those failures are missing local fixtures, missing historical functions, or privilege gaps on the rebuilt local database. They are not new `0183` regressions.
+
+The reported unpaid transferred amount of 14875 is integer cents, $148.75, from the local synthetic `0183` test. It is not a production liability. A fresh Stripe read shows Pariz payout `po_1UqJNeDGm0M28Q4cUoLJQBPC` paid. Pickuply also records it paid. Remaining transferred earnings for that ledger are 0. Migration `0183` replaces functions and records the schema version. It does not insert a payout. The local rollback kept a synthetic payout, allocation, claim, earning, and tip, then `0183` was reapplied. The live application commit skips `restore_deferred` and `restore_pending`, so schema `0183` does not break the current app during a later transition.
+
+DigitalOcean release procedure, waiting for owner approval:
+1. Refresh the DigitalOcean API token so the release guard can verify the live deployment.
+2. Confirm hosted schema is still `0182` and Pariz remains paid.
+3. Apply `0183_restore_deferred_reenroll.sql` only after approval. The rollback is `supabase/rollbacks/0183_restore_deferred_skip.sql`.
+4. Deploy the approved commit to DigitalOcean. Do not deploy it to Vercel.
+5. Watch `/admin/payouts`. Do not start another payout as part of this release.
+
+## Pariz Evans $148.75 payout and restore_deferred fix (2026-12-24)
+
+The owner approved one standard payout of the outstanding Ponda earning. Before sending, Stripe showed connected account `acct_1Ub29QDGm0M28Q4c` with $148.75 available and $0 pending, payouts enabled, a manual schedule with a 2-day delay, and Visa ending 8527 as the default standard destination. There was no pending or in-transit payout after paid rows on Stripe's in-transit list were retrieved. Pickuply had no open payout claim. Ledger `6dc9fef4-4e3c-4a6e-b7a5-e83409890870` still had $148.75 remaining.
+
+The automated payout job could not select Pariz because full mode requires `enrollment.state = 'enrolled'`, and his row was still `restore_deferred` from the December 9 pilot. There is no separate admin Stripe payout button. The existing claim path was used after that one enrollment row was returned to `enrolled`. The Stripe schedule was left manual. No other driver was enrolled or paid.
+
+Stripe accepted payout `po_1UqJNeDGm0M28Q4cUoLJQBPC` for $148.75, standard, not automatic, destination Visa ending 8527. Stripe later marked that payout paid. Pickuply recorded the same payout as paid. Connected available and pending balances stayed $0. Claim `97cadc8e-d240-4d0b-ac77-74b77c54980e` is recorded. `driver_payout_allocations` assigns the full $148.75 to ledger `6dc9fef4-4e3c-4a6e-b7a5-e83409890870`, and `ledger_payout_remaining` is 0. Enrollment stayed `enrolled`. Booking `6befa61e-8ccc-4416-bc95-642e0da04c55` stayed captured at $157.50 with $127.50 driver earnings, and its $50 tip stayed succeeded. No second payout was started. No platform transfer was created.
+
+Read-only enrollment audit after that payout: 21 enrolled live drivers, all on manual schedules with $0 available; 2 excluded Lawrence Harvers accounts on daily schedules with $0 available; 15 connected accounts with payouts disabled for past-due requirements and $0 transferred remaining. Susana's Stripe account could not be read. No live connected account had an available balance waiting. The earlier stuck funds were Pariz's $148.75.
+
+Local only: migration `0183_restore_deferred_reenroll.sql` lets full mode reconsider `restore_deferred` and `restore_pending` after the blocking payout or claim finishes. Recovery no longer restores a daily schedule while automated payouts are on. Restoration failures increment `restore_attempts` and save `restore_error`. A deferral that is still open 30 minutes after the payout finished is marked for admin review on `/admin/payouts`. Settlement, claim, and allocation rules are unchanged. `0183` was applied to the local database at `127.0.0.1:54322` only. Hosted schema is still `0182`. The permanent fix was not deployed.
+
+Final local validation on 2026-12-24: `npm run typecheck` passed. The production build passed. `npm run test:unit` ran 660 tests: 658 passed, 1 skipped, and 1 failed. The failure is the live release-guard check. The approved record still names `dpl_93vXZipm4EC76gAjuTYcH2yLsory`, and live production is now `dpl_66QNCfK41LxJ7i5YyCohxV1qdr7p`. That mismatch is outside this payout fix. The expanded `0183` SQL test passed 30 assertions, including the pilot leftover, re-enrollment, open claims, failed payouts, disabled accounts, excluded drivers, unchanged remaining earnings, fees, and tips, idempotent recovery, and the 30-minute alert appearing and clearing. Two concurrent `begin_payout_send` calls opened one claim: one `send` and one `lookup`. Payout and tip SQL files `0165`, `0168`, `0169`, `0180`, and `0183` passed, 142 tests. The complete local SQL suite ran 65 files and 848 tests and failed. Older quote, email, photo, and account checks failed on the rebuilt local database. `0166` and `0167` need leftover local payout fixtures that the hosted-schema restore did not include. `historical_allocation` needs a local-only function that is not on the hosted schema. Those failures are outside `0183`.
+
+On the local `/admin/payouts` page, a stale `restore_deferred` enrollment showed “Schedule restoration needs attention” and “The deferred payout has finished. Enrollment or schedule restoration still needs to run.” After that row returned to enrolled, the alert cleared.
+
+Hosted compatibility: schema is still `0182`. `0183` replaces existing functions and uses columns already present on `driver_payout_enrollments`. Hosted enrollments are 21 enrolled and 2 excluded Lawrence Harvers accounts. There is no current `restore_deferred` row. Applying `0183` would not create a payout. The two excluded drivers stay excluded because the new queue still requires `excluded_at` to be null.
+
+DigitalOcean release plan, waiting for owner approval. Do not apply `0183` to the hosted database and do not deploy until that approval.
+1. Confirm hosted schema is still `0182` and that Pariz remains enrolled with the paid $148.75 payout.
+2. Apply `0183_restore_deferred_reenroll.sql` to hosted project `uyhithfdmphilleusiom` in one transaction. The rollback is `supabase/rollbacks/0183_restore_deferred_skip.sql`.
+3. Confirm `payout_enrollment_queue` now includes `restore_deferred` and `restore_pending`, and that excluded drivers are still excluded.
+4. Deploy the matching app to DigitalOcean app `89598ad1-65d8-47cf-8ace-3950e4ba3434`. Do not deploy this release to Vercel.
+5. Watch `/admin/payouts`. Do not start another payout as part of this release.
+6. If the release must be undone, apply the `0183` rollback and redeploy the previous DigitalOcean build. The rollback restores the `0169` skip of `restore_deferred` and does not delete payouts or earnings.
+
 ## Production release, post-delivery tips (2026-12-23 night)
 
 Production is deployment `dpl_66QNCfK41LxJ7i5YyCohxV1qdr7p`, aliased to pickuplyapp.com. The application release commit is `03a0358ab8099b7c80a3233150ae6b6329069ed8`. The approved record was updated in `fba344b101696de489fb03bf27dc5d58c3bc509c`. Rollback deployment `dpl_93vXZipm4EC76gAjuTYcH2yLsory` (`78a143a2ea940a157b66d7d9fdc78ac643b059f8`) remains the previous production deployment.

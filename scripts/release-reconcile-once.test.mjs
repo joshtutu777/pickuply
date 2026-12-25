@@ -58,7 +58,7 @@ test("the one-time reconciliation accepts only the historical production mismatc
   const reused = evaluateReconcileOnce(
     ready({
       live: {
-        deploymentId: "dpl_newdeploy",
+        deploymentId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
         sha: head,
         readyState: "READY",
         aliases: [policy.productionHost],
