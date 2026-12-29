@@ -178,6 +178,7 @@ export const reviewedPostDeliveryTipsMigration = "supabase/migrations/0180_post_
 export const reviewedTipReceiptNoticeMigration = "supabase/migrations/0181_tip_receipt_notice.sql";
 export const reviewedPostDeliveryTipsReadyMigration = "supabase/migrations/0182_post_delivery_tips_ready.sql";
 export const reviewedRestoreDeferredMigration = "supabase/migrations/0183_restore_deferred_reenroll.sql";
+export const reviewedExpiredPaymentNoticeMigration = "supabase/migrations/0184_expired_payment_notice_claim.sql";
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -222,7 +223,8 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedPostDeliveryTipsMigration &&
       path !== reviewedTipReceiptNoticeMigration &&
       path !== reviewedPostDeliveryTipsReadyMigration &&
-      path !== reviewedRestoreDeferredMigration,
+      path !== reviewedRestoreDeferredMigration &&
+      path !== reviewedExpiredPaymentNoticeMigration,
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -335,6 +337,9 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   if (added.includes(reviewedRestoreDeferredMigration) && options.restoreDeferredApplied !== true) {
     failures.push(`new migration files block the release: ${reviewedRestoreDeferredMigration}`);
+  }
+  if (added.includes(reviewedExpiredPaymentNoticeMigration) && options.expiredPaymentNoticeApplied !== true) {
+    failures.push(`new migration files block the release: ${reviewedExpiredPaymentNoticeMigration}`);
   }
   return failures;
 }
@@ -518,6 +523,35 @@ export async function readRestoreDeferredApplied(env) {
     if (!response.ok) return false;
     const spec = await response.json();
     return Boolean(spec?.paths?.["/rpc/note_payout_restore_failure"]);
+  } catch {
+    return false;
+  }
+}
+
+export async function readExpiredPaymentNoticeApplied(env) {
+  const password = env.SUPABASE_DB_PASSWORD ?? "";
+  if (!password) return false;
+  try {
+    const output = execFileSync(
+      "docker",
+      [
+        "exec",
+        "-e",
+        "PGPASSWORD",
+        "supabase_db_pickuply",
+        "psql",
+        "host=aws-1-us-west-2.pooler.supabase.com port=5432 user=postgres.uyhithfdmphilleusiom dbname=postgres sslmode=require",
+        "-tAc",
+        "select position('reminder_type is distinct from ''expired''' in pg_get_functiondef('public.claim_due_payment_reminder()'::regprocedure)) > 0 and exists (select 1 from supabase_migrations.schema_migrations where version = '0184')",
+      ],
+      {
+        encoding: "utf8",
+        windowsHide: true,
+        env: { ...process.env, PGPASSWORD: password },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    return output.trim() === "t";
   } catch {
     return false;
   }
@@ -783,6 +817,7 @@ export function evaluateRelease(input) {
           messageFilePathApplied: input.messageFilePathApplied === true,
           postDeliveryTipsApplied: input.postDeliveryTipsApplied === true,
           restoreDeferredApplied: input.restoreDeferredApplied === true,
+          expiredPaymentNoticeApplied: input.expiredPaymentNoticeApplied === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -1162,6 +1197,7 @@ async function main() {
   const messageFilePathApplied = await readMessageFilePathApplied(env);
   const postDeliveryTipsApplied = await readPostDeliveryTipsApplied(env);
   const restoreDeferredApplied = await readRestoreDeferredApplied(env);
+  const expiredPaymentNoticeApplied = await readExpiredPaymentNoticeApplied(env);
   const result = combineRelease(evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -1199,6 +1235,7 @@ async function main() {
     messageFilePathApplied,
     postDeliveryTipsApplied,
     restoreDeferredApplied,
+    expiredPaymentNoticeApplied,
     record,
     approved,
     previousApproved,

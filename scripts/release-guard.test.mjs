@@ -36,6 +36,7 @@ import {
   readMessageFilePathApplied,
   readPostDeliveryTipsApplied,
   readRestoreDeferredApplied,
+  readExpiredPaymentNoticeApplied,
   readMessageControlsApplied,
   readStageOneApplied,
   stageOneReleaseApplied,
@@ -78,6 +79,7 @@ import {
   reviewedTipReceiptNoticeMigration,
   reviewedPostDeliveryTipsReadyMigration,
   reviewedRestoreDeferredMigration,
+  reviewedExpiredPaymentNoticeMigration,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -144,7 +146,8 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedPostDeliveryTipsMigration || options?.postDeliveryTipsApplied !== true)
     .filter((path) => path !== reviewedTipReceiptNoticeMigration || options?.postDeliveryTipsApplied !== true)
     .filter((path) => path !== reviewedPostDeliveryTipsReadyMigration || options?.postDeliveryTipsApplied !== true)
-    .filter((path) => path !== reviewedRestoreDeferredMigration || options?.restoreDeferredApplied !== true);
+    .filter((path) => path !== reviewedRestoreDeferredMigration || options?.restoreDeferredApplied !== true)
+    .filter((path) => path !== reviewedExpiredPaymentNoticeMigration || options?.expiredPaymentNoticeApplied !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -707,6 +710,30 @@ test("E14 only the reviewed restore-deferred migration can pass, and only after 
   assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
 });
 
+test("E15 only the reviewed expired-payment notice migration can pass, and only after it is applied", () => {
+  const commit = readCommit(root, "HEAD");
+  const reviewed = { path: reviewedExpiredPaymentNoticeMigration, oid: "reviewed" };
+  const baseline = commit.migrations.filter((entry) => entry.path !== reviewedExpiredPaymentNoticeMigration);
+  const blocked = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: baseline,
+      releaseMigrations: [...baseline, reviewed],
+      expiredPaymentNoticeApplied: false,
+    }),
+  );
+  assert.equal(blocked.ok, false);
+  assert.ok(blocked.failures.some((failure) => failure.includes("0184_expired_payment_notice_claim.sql")));
+
+  const allowed = evaluateRelease(
+    releaseOf(commit.sha, {
+      baselineMigrations: baseline,
+      releaseMigrations: [...baseline, reviewed],
+      expiredPaymentNoticeApplied: true,
+    }),
+  );
+  assert.equal(allowed.failures.some((failure) => failure.includes("new migration files")), false);
+});
+
 test("F a missing required route is refused", () => {
   const commit = readCommit(root, "HEAD");
   const result = evaluateRelease(
@@ -1045,6 +1072,7 @@ test("the current production commit passes source and ancestry checks", { timeou
   const messageFilePathApplied = await readMessageFilePathApplied(env);
   const postDeliveryTipsApplied = await readPostDeliveryTipsApplied(env);
   const restoreDeferredApplied = await readRestoreDeferredApplied(env);
+  const expiredPaymentNoticeApplied = await readExpiredPaymentNoticeApplied(env);
   const messageControlsApplied = await readMessageControlsApplied(env);
   const stageOne = await readStageOneApplied(env);
   const gates = {
@@ -1069,6 +1097,7 @@ test("the current production commit passes source and ancestry checks", { timeou
     messageFilePathApplied,
     postDeliveryTipsApplied,
     restoreDeferredApplied,
+    expiredPaymentNoticeApplied,
     messageControlsApplied,
     ...stageOne,
   };

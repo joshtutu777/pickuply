@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { transactionalProviderStatus } from "@/lib/notifications/transactional";
 import { mapTwilioStatus, providerErrorCode } from "@/lib/sms/center";
 import { twilioSignatureValid } from "@/lib/sms/signature";
+import { trustedTwilioWebhookUrl } from "@/lib/sms/webhook";
 import { createServiceClient } from "@/lib/supabase/service";
 
 /** Twilio delivery updates. A repeated callback does not create a second message. */
@@ -12,7 +13,8 @@ export async function POST(request: Request) {
   const raw = await request.text();
   const params = new URLSearchParams(raw);
   const signature = request.headers.get("x-twilio-signature") ?? "";
-  if (!twilioSignatureValid(request.url, params, token, signature)) {
+  const webhookUrl = trustedTwilioWebhookUrl("/api/twilio/status");
+  if (!webhookUrl || !twilioSignatureValid(webhookUrl, params, token, signature)) {
     return new Response("unauthorized", { status: 401 });
   }
   const sid = params.get("MessageSid") ?? "";

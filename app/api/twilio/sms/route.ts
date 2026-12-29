@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { inboundKeyword, inboundSaveResponse } from "@/lib/sms/center";
 import { twilioSignatureValid } from "@/lib/sms/signature";
+import { trustedTwilioWebhookUrl } from "@/lib/sms/webhook";
 import { createServiceClient } from "@/lib/supabase/service";
 
 function reply(message: string) {
@@ -25,7 +26,8 @@ export async function POST(request: Request) {
   const raw = await request.text();
   const params = new URLSearchParams(raw);
   const signature = request.headers.get("x-twilio-signature") ?? "";
-  if (!twilioSignatureValid(request.url, params, token, signature)) {
+  const webhookUrl = trustedTwilioWebhookUrl("/api/twilio/sms");
+  if (!webhookUrl || !twilioSignatureValid(webhookUrl, params, token, signature)) {
     return new Response("unauthorized", { status: 401 });
   }
 

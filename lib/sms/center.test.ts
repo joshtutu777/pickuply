@@ -202,8 +202,16 @@ test("promotional texts still wait for 8:00 AM to 9:00 PM Eastern", () => {
 
 test("inbound keywords and delivery status stay idempotent", () => {
   assert.equal(inboundKeyword(" stop "), "stop");
+  assert.equal(inboundKeyword("STOPALL"), "stop");
+  assert.equal(inboundKeyword("UNSUBSCRIBE"), "stop");
+  assert.equal(inboundKeyword("CANCEL"), "stop");
+  assert.equal(inboundKeyword("END"), "stop");
+  assert.equal(inboundKeyword("QUIT"), "stop");
   assert.equal(inboundKeyword("START"), "start");
+  assert.equal(inboundKeyword("UNSTOP"), "start");
+  assert.equal(inboundKeyword("YES"), "start");
   assert.equal(inboundKeyword("HELP"), "help");
+  assert.equal(inboundKeyword("INFO"), "help");
   assert.match(inboundReply("stop"), /unsubscribed/i);
   assert.equal(mapTwilioStatus("delivered"), "delivered");
   assert.equal(mapTwilioStatus("undelivered"), "failed");
