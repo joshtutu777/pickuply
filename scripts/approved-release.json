@@ -1,12 +1,12 @@
 {
   "repository": "joshtutu777/pickuply",
   "branch": "main",
-  "sha": "9c5e4efc8f308afefc81f68ecafba9e9bc3f1950",
-  "deploymentId": "2b0e6c5a-da9e-4fdd-a92a-5c40a85c8f89",
+  "sha": "4f8fd279584d2efe22cff3cc6fed84c745dcea5a",
+  "deploymentId": "a3d92a7c-afb8-4949-a942-90c5c1cc79ad",
   "provider": "digitalocean",
   "appId": "89598ad1-65d8-47cf-8ace-3950e4ba3434",
-  "migration": "Hosted schema is 0183. Migration 0183_restore_deferred_reenroll.sql was applied once.",
-  "tests": "DigitalOcean API verified the live deployment active and the web source hash 9c5e4ef on branch main.",
+  "migration": "Hosted schema is 0184. Migration 0184_expired_payment_notice_claim.sql was applied once and was not applied again for this deploy.",
+  "tests": "DigitalOcean API verified the live deployment active and the web source hash 4f8fd27 on branch main. Live Twilio webhooks accepted public URL signatures and rejected localhost, invalid, and unsigned requests. Thirty-minute monitoring stayed healthy.",
   "scheduler": {
     "vercel": [
       "/api/cron/sms * * * * *",
@@ -23,10 +23,10 @@
       "pickuply-payout-watchdog 3,18,33,48 * * * *",
       "pickuply-cron-history 15 7 * * *"
     ],
-    "digitalocean": "Production host. Scheduler settings were not changed in this payout recovery release."
+    "digitalocean": "Production host. Scheduler settings were not changed in this Twilio webhook repair and credential workflow release."
   },
   "rollbackDeploymentId": "dpl_66QNCfK41LxJ7i5YyCohxV1qdr7p",
-  "previousProductionDeploymentId": "a4289ade-fcf6-4912-aefe-54528f4402aa",
+  "previousProductionDeploymentId": "2b0e6c5a-da9e-4fdd-a92a-5c40a85c8f89",
   "rollbackProvider": "vercel",
-  "uploadedMetadataSha": "9c5e4efc8f308afefc81f68ecafba9e9bc3f1950"
+  "uploadedMetadataSha": "4f8fd279584d2efe22cff3cc6fed84c745dcea5a"
 }
