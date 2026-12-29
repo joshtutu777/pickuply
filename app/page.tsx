@@ -6,15 +6,22 @@ import { HomeDeliveryCount } from "@/components/landing/home-delivery-count";
 import { LandingAccount, LandingAccountFallback } from "@/components/landing/landing-account";
 import { LandingPage } from "@/components/landing/landing-page";
 import { verifiedDeliveryBaseline } from "@/lib/marketing/delivery-count";
+import { serviceAreaCopy } from "@/lib/marketing/service-area";
+import { loadServiceAreaMarkets } from "@/lib/marketing/service-area-load";
 
-export const metadata: Metadata = {
-  title: { absolute: "Pickuply — Say yes to the deal" },
-  description: "Arrange local pickups, deliveries, free-item pickups and junk hauling with Pickuply in Georgia.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: { absolute: "Pickuply — Say yes to the deal" },
+    description: serviceAreaCopy(await loadServiceAreaMarkets()).description,
+  };
+}
 
-export default function HomePage() {
+export default async function HomePage() {
+  // Cached, so the homepage stays prerendered.
+  const markets = await loadServiceAreaMarkets();
   return (
     <LandingPage
+      markets={markets}
       account={
         <Suspense fallback={<LandingAccountFallback />}>
           <LandingAccount />

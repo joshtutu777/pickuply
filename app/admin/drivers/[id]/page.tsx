@@ -4,10 +4,12 @@ import { Suspense } from "react";
 import { reopenDriver, requestDocuments, reviewDriver } from "@/app/admin/drivers/actions";
 import { ApprovalSignal } from "@/components/analytics/approval-signal";
 import { AccountControls } from "@/components/admin/account-controls";
+import { DisciplinaryRemoval } from "@/components/admin/disciplinary-removal";
 import { DriverMarkets } from "@/components/admin/driver-markets";
 import { BackLink } from "@/components/back-link";
 import { LoadingMain } from "@/components/loading-main";
 import { coverageSummary } from "@/lib/driver/coverage";
+import { loadCoverageSummaries } from "@/lib/driver/coverage-summaries";
 import { formatUsPhone } from "@/lib/phone";
 import { requireAdmin } from "@/lib/auth/session";
 import { currentStripeLivemode } from "@/lib/payments/payments-mode";
@@ -17,7 +19,6 @@ const actions = [
   ["approve_active", "Approve driver"],
   ["decline", "Decline"],
   ["pause", "Pause"],
-  ["remove", "Remove"],
 ] as const;
 
 const documentItems = ["license", "vehicle", "insurance", "services", "equipment", "agreement", "training"] as const;
@@ -80,6 +81,7 @@ async function DriverDetail({
         cities: coverage.cities ?? [],
         zips: coverage.zips ?? [],
         radiusMiles: coverage.radius_miles,
+        summary: (await loadCoverageSummaries(supabase, id)).get(id),
       })
     : "";
   const [licenseUrl, insuranceUrl, profileUrl, vehicleUrl] = await Promise.all([
@@ -210,6 +212,10 @@ async function DriverDetail({
             Approve anyway
           </label>
         ) : null}
+        <p className="text-base text-ink">
+          Decline closes this application, for example when documents are missing or onboarding did not work out. It
+          does not block the person&apos;s phone number. For misconduct, use Disciplinary removal below.
+        </p>
         <div className="grid gap-3">
           {actions.map(([decision, label]) => (
             <button
@@ -224,6 +230,7 @@ async function DriverDetail({
           ))}
         </div>
       </form>
+      <DisciplinaryRemoval driverId={id} />
     </main>
   );
 }

@@ -50,6 +50,7 @@ import {
   type TransactionalIo,
   type TransactionalSettings,
 } from "@/lib/notifications/transactional";
+import { isJobAvailabilityAlert, prelaunchLookup } from "@/lib/notifications/prelaunch";
 import { assignedAckDue, pickupReminderDue } from "@/lib/notifications/sms-due";
 
 type ServiceClient = ReturnType<typeof createServiceClient>;
@@ -1074,6 +1075,10 @@ function createIo(supabase: ServiceClient): TransactionalIo {
           .maybeSingle();
         if (error) throw new Error("recheck failed");
         if (!job || job.status !== "delivered" || job.customer_confirmed_at) return "already_completed";
+      }
+      if (isJobAvailabilityAlert(plan.kind) && plan.profileId) {
+        const prelaunch = prelaunchLookup(await supabase.rpc("driver_prelaunch_market", { driver: plan.profileId }));
+        if (prelaunch) return "market_prelaunch";
       }
       if (plan.kind !== "message_alert" && plan.kind !== "unread_message") return null;
       return directDispatchBlock(supabase, plan.dedupeKey, plan.kind);

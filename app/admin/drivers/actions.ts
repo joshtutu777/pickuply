@@ -11,8 +11,8 @@ const decisions = new Set([
   "request_changes",
   "decline",
   "pause",
-  "remove",
 ]);
+// Removals go through removeDriverForCause, which requires a category and an end date.
 
 export async function reviewDriver(formData: FormData) {
   await connection();

@@ -12,12 +12,21 @@ import { LoadingMain } from "@/components/loading-main";
 import { singleQuery } from "@/lib/auth/query";
 import { requireSignedIn } from "@/lib/auth/session";
 import { defaultFeeSettings } from "@/lib/fees";
+import { loadDriverTerms } from "@/lib/legal/driver-terms-server";
+import {
+  acceptableDriverTermsVersion,
+  driverTermsErrorMessage,
+  driverTermsSatisfied,
+} from "@/lib/legal/driver-terms-version";
 import { driverMarkets } from "@/lib/markets";
 import { hasOtherMarket } from "@/lib/markets/rules";
 import { formatCents } from "@/lib/money";
 import { applicationStatusCopy } from "@/lib/driver/application-status";
+import { prelaunchPayoutLine } from "@/lib/driver/prelaunch";
+import { loadPrelaunchMarket } from "@/lib/driver/prelaunch-load";
 import { checklistItems, checklistProgress } from "@/lib/driver/checklist";
 import type { CoverageDraft } from "@/lib/driver/coverage";
+import { loadCoverageSummaries } from "@/lib/driver/coverage-summaries";
 import { ledgerBuckets } from "@/lib/payments/ledger-summary";
 import { createClient } from "@/lib/supabase/server";
 
@@ -89,6 +98,7 @@ async function DriverContent({
         zips: coverageRow.zips ?? [],
         radius: coverageRow.radius_miles,
         radiusZip: coverageRow.radius_zip ?? "",
+        summary: (await loadCoverageSummaries(supabase, session.userId)).get(session.userId),
       }
     : { cities: [], zips: [], radius: null, radiusZip: "" };
   const { data: vehicle } = await supabase
@@ -111,14 +121,21 @@ async function DriverContent({
         notes: noteMap,
       })
     : [];
-  const statusCopy = applicationStatusCopy(application?.status ?? null);
   const approved = application && ["active", "approved_new"].includes(application.status);
-  const statusLine =
-    application?.status === "pending_review" || application?.status === "applied"
-      ? "⏳ Application in review"
-      : approved
-        ? "✅ Approved"
-        : null;
+  const waiting = application?.status === "pending_review" || application?.status === "applied";
+  // A driver who is still Online keeps the switch so they can turn it off.
+  const prelaunch =
+    (approved || waiting) && !application?.is_online ? await loadPrelaunchMarket(session.userId) : null;
+  const statusCopy = applicationStatusCopy(application?.status ?? null, prelaunch);
+  const statusLine = waiting
+    ? prelaunch
+      ? "⏳ Application received"
+      : "⏳ Application in review"
+    : approved
+      ? prelaunch
+        ? `✅ Approved for ${prelaunch}`
+        : "✅ Approved"
+      : null;
   const progress = checklistProgress(items);
   const checklist =
     application && application.status !== "removed" ? (
@@ -126,12 +143,13 @@ async function DriverContent({
         items={items}
         statusLine={statusLine}
         collapsed={Boolean(approved && progress.done === progress.total)}
+        prelaunch={prelaunch}
       />
     ) : null;
 
   if (session.role === "driver" || application) {
     let earnings: ReturnType<typeof ledgerBuckets> | null = null;
-    const [{ data: ledger }, { data: feeRow }, { data: myOffers }, markets] = await Promise.all([
+    const [{ data: ledger }, { data: feeRow }, { data: myOffers }, markets, terms] = await Promise.all([
       approved
         ? supabase.from("ledger_entries").select("status, amount_cents").eq("driver_id", session.userId)
         : Promise.resolve({ data: null }),
@@ -144,6 +162,7 @@ async function DriverContent({
         .order("created_at", { ascending: false })
         .limit(10),
       driverMarkets(session.userId),
+      loadDriverTerms(),
     ]);
     if (ledger) earnings = ledgerBuckets(ledger);
     const fees = feeRow
@@ -159,12 +178,28 @@ async function DriverContent({
         <DriverHome
           isOnline={Boolean(application?.is_online)}
           userId={session.userId}
-          showFeed={Boolean(application) && application?.status !== "removed"}
+          showFeed={Boolean(application) && application?.status !== "removed" && !prelaunch}
+          prelaunch={
+            prelaunch && statusCopy ? (
+              <section aria-label="Application status" className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
+                <h2 className="font-display text-2xl font-semibold text-ink">{statusCopy.title}</h2>
+                <p className="mt-2 text-base leading-relaxed text-ink">{statusCopy.body}</p>
+                {application?.review_note ? (
+                  <p className="mt-2 text-base text-ink">Note from Pickuply: {application.review_note}</p>
+                ) : null}
+                <Link href="/driver/ready/services" className="mt-2 inline-flex min-h-12 items-center font-semibold text-brand">
+                  Edit areas I cover
+                </Link>
+              </section>
+            ) : null
+          }
           approved={Boolean(approved)}
           vehicleType={vehicle?.type ?? null}
           everOnline={Boolean(application?.first_online_at)}
           promptDismissed={(await cookies()).get("pickuply.online-prompt")?.value === "dismissed"}
-          termsAccepted={application?.terms_version === "driver-terms-v1"}
+          termsAccepted={driverTermsSatisfied(application?.terms_version, terms?.current.sufficientVersions ?? [])}
+          termsVersion={acceptableDriverTermsVersion(terms)}
+          termsAcceptError={driverTermsErrorMessage(singleQuery(params.error))}
           coverage={coverage}
           offlineAlerts={application?.offline_job_alerts !== false}
           fees={fees}
@@ -173,7 +208,7 @@ async function DriverContent({
         />
         <p className="mt-6 text-sm font-semibold tracking-wide text-brand uppercase">Driver</p>
         <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-ink">Driver home</h1>
-        <InstallPrompt audience="driver" />
+        {prelaunch ? null : <InstallPrompt audience="driver" />}
         <RestrictionNotice surface="driver" />
         <BetaNotice from="/driver" />
         {approved && !application?.insurance_url ? (
@@ -184,7 +219,7 @@ async function DriverContent({
             Saved
           </p>
         ) : null}
-        {statusCopy ? (
+        {statusCopy && !prelaunch ? (
           <section className="mt-4" aria-label="Application status">
             <h2 className="font-display text-2xl font-semibold text-ink">{statusCopy.title}</h2>
             <p className="mt-2 text-base leading-relaxed text-ink">{statusCopy.body}</p>
@@ -210,13 +245,17 @@ async function DriverContent({
         {approved && session.role === "driver" ? (
           <section className="mt-4 rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
             <h2 className="font-display text-2xl font-semibold text-ink">Set up payouts to get paid</h2>
+            {prelaunch ? (
+              <p className="mt-2 text-base text-ink">{prelaunchPayoutLine(prelaunch)}</p>
+            ) : (
             <p className="mt-2 text-base text-ink">Earnings stay held until payouts are set up. This does not block going Online. Your earnings become eligible for transfer after the customer's payment is captured and Stripe makes the funds available. A transfer is not a bank deposit.</p>
+            )}
             <Link href="/driver/earnings" className="mt-3 inline-flex min-h-12 items-center font-semibold text-brand">
               Set up payouts
             </Link>
           </section>
         ) : null}
-        {application?.status === "approved_new" ? (
+        {application?.status === "approved_new" && !prelaunch ? (
           <p className="mt-3 text-base text-muted">
             New drivers see jobs an admin invites them to. You will not see the full public feed yet.
           </p>

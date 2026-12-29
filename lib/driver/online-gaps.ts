@@ -1,3 +1,5 @@
+import { driverTermsSatisfied } from "../legal/driver-terms-version";
+
 export type OnlineGap = {
   label: string;
   href: string | null;
@@ -12,6 +14,8 @@ export function onlineGaps(input: {
   checklistRequired: boolean;
   agreementSigned: boolean;
   termsVersion: string | null;
+  /** From current_driver_terms() in the database. */
+  sufficientTermsVersions: readonly string[];
   trainingDone: boolean;
   serviceCount: number;
   today: string;
@@ -43,7 +47,7 @@ export function onlineGaps(input: {
       href: "/driver/ready/insurance",
     });
   }
-  if (input.checklistRequired && input.termsVersion !== "driver-terms-v1") {
+  if (input.checklistRequired && !driverTermsSatisfied(input.termsVersion, input.sufficientTermsVersions)) {
     gaps.push({
       label: "Accept the Driver Terms to go Online.",
       href: "/terms/driver",

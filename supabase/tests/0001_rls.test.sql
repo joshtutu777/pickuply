@@ -761,7 +761,7 @@ where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
 select pg_temp.as_user('44444444-4444-4444-8444-444444444444');
 set local role authenticated;
 select is(
-  (select count(*)::int from public.job_private where job_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'),
+  (select count(*)::int from public.driver_job_details('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1')),
   1,
   'the assigned driver can read private details'
 );

@@ -5,6 +5,13 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { requireAdmin } from "@/lib/auth/session";
 import { clearanceExpiry, coordinate, isUuid, marketActionError, requirementKey } from "@/lib/markets/admin";
+import {
+  activationStageProblem,
+  launchStageColumns,
+  stageAuthorized,
+  stageBlockedMessage,
+  type LaunchStages,
+} from "@/lib/markets/launch-stages";
 import { createClient } from "@/lib/supabase/server";
 
 function text(formData: FormData, name: string): string {
@@ -45,13 +52,27 @@ async function driverPage(formData: FormData): Promise<{ page: string; marketId:
   return { page: `/admin/drivers/${driverId}`, marketId, driverId };
 }
 
+/** Null when it cannot be read. The database then gives the answer. */
+async function launchStages(marketId: string): Promise<LaunchStages | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("markets").select(launchStageColumns).eq("id", marketId).maybeSingle();
+  return (data as LaunchStages | null) ?? null;
+}
+
 export async function saveMarketActivation(formData: FormData) {
   const { page, marketId } = await marketPage(formData);
+  const requests = checked(formData, "requests");
+  const paidBookings = checked(formData, "paidBookings");
+  if (requests || paidBookings) {
+    const stages = await launchStages(marketId);
+    const problem = stages ? activationStageProblem(stages, { requests, paidBookings }) : null;
+    if (problem) fail(page, problem);
+  }
   await run(page, "set_market_activation", {
     target_market: marketId,
     recruitment: checked(formData, "recruitment"),
-    requests: checked(formData, "requests"),
-    paid_bookings: checked(formData, "paidBookings"),
+    requests,
+    paid_bookings: paidBookings,
   });
 }
 
@@ -112,6 +133,10 @@ export async function saveMarketRequirement(formData: FormData) {
 
 export async function reviewDriverMarket(formData: FormData) {
   const { page, marketId, driverId } = await driverPage(formData);
+  if (text(formData, "decision") === "approved") {
+    const stages = await launchStages(marketId);
+    if (stages && !stageAuthorized(stages, "driver_approval")) fail(page, stageBlockedMessage.driver_approval);
+  }
   await run(page, "review_driver_market", {
     target_driver: driverId,
     target_market: marketId,

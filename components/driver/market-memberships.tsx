@@ -1,6 +1,8 @@
 import { requestMarket } from "@/app/driver/markets/actions";
 import { PendingButton } from "@/components/pending-button";
-import { loadMarkets } from "@/lib/markets";
+import { marketAwaitingLaunch, noGuaranteeLine, prelaunchHeadline, prelaunchMembershipNote } from "@/lib/driver/prelaunch";
+import { marketPublicName } from "@/lib/markets/status";
+import { loadStatusMarkets } from "@/lib/markets/status-load";
 import { credentialColumns, credentialLabel, type Credential, type Requirement } from "@/lib/markets/admin";
 import { membershipLabel } from "@/lib/markets/rules";
 import { createClient } from "@/lib/supabase/server";
@@ -20,7 +22,7 @@ export async function MarketMemberships({
 }) {
   const supabase = await createClient();
   const [markets, members] = await Promise.all([
-    loadMarkets(),
+    loadStatusMarkets(),
     supabase.from("driver_markets").select("market_id, status, review_note").eq("driver_id", driverId),
   ]);
   if (!markets || members.error) {
@@ -54,10 +56,12 @@ export async function MarketMemberships({
           const status = String(row?.status ?? "");
           const blocked = status === "approved" && !ready.find((item) => item.market_id === market.id)?.credentials_ok;
           const today = zonedDateISO(new Date(), market.timezone);
+          const launchNote = marketAwaitingLaunch(market) ? prelaunchMembershipNote(marketPublicName(market), status) : null;
           return (
             <li key={market.id} className="text-base text-ink">
               <p className="font-semibold">{market.name}</p>
               <p>{status === "follows_account" ? (approved ? "Approved" : "Follows your account status") : membershipLabel(status)}</p>
+              {launchNote ? <p>{launchNote}</p> : null}
               {row?.review_note ? <p className="text-muted">{row.review_note}</p> : null}
               {blocked ? (
                 <p className="font-semibold text-danger">
@@ -88,6 +92,11 @@ export async function MarketMemberships({
       {open.map((market) => (
         <form key={market.id} action={requestMarket}>
           <input type="hidden" name="marketId" value={market.id} />
+          {marketAwaitingLaunch(market) ? (
+            <p className="mb-2 text-base text-ink">
+              {prelaunchHeadline(marketPublicName(market))} You can ask to join ahead of our launch. {noGuaranteeLine}
+            </p>
+          ) : null}
           <PendingButton
             idle={`Ask to drive in ${market.name}`}
             pendingLabel="Sending"

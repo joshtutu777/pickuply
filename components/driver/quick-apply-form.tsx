@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Camera, CheckCircle, IdCard, Map, MapPin, Truck, Upload, User } from "lucide-react";
 import { CoverageEditor } from "@/components/driver/coverage-editor";
-import { emptyPlace, PlaceField, type PlaceValue } from "@/components/maps/place-field";
+import { HomeZipField, useHomeZip } from "@/components/driver/home-zip-field";
+import { HomeZipPrelaunchNotice } from "@/components/driver/prelaunch-notice";
+import { emptyPlace, type PlaceValue } from "@/components/maps/place-field";
 import { TextField } from "@/components/request/fields";
 import { saveDriverPlace } from "@/lib/maps/save-places";
-import { manualAddressError } from "@/lib/maps/address";
-import { defaultCoverage, type CoverageDraft } from "@/lib/driver/coverage";
+import { cleanZip, homeLocationError } from "@/lib/driver/home-zip";
+import { coveragePayload, defaultCoverage, hasCoverage, type CoverageDraft } from "@/lib/driver/coverage";
 import { validateFullName } from "@/lib/auth/name";
 import { driverApplyEmailError } from "@/lib/validation/email";
 import { internalLeadAllowed, pushTrackingEvent } from "@/components/analytics/analytics-root";
@@ -45,12 +47,14 @@ async function uploadDoc(userId: string, name: "profile" | "license", file: File
 
 export function QuickApplyForm({
   userId,
+  termsVersion,
   defaultName = "",
   defaultEmail = "",
   multiMarket = false,
 }: {
   multiMarket?: boolean;
   userId: string;
+  termsVersion: string;
   defaultName?: string;
   defaultEmail?: string;
 }) {
@@ -58,6 +62,8 @@ export function QuickApplyForm({
   const [fullName, setFullName] = useState(defaultName);
   const [email, setEmail] = useState(defaultEmail);
   const [home, setHome] = useState<PlaceValue>(emptyPlace);
+  const homeZip = useHomeZip(home.zip);
+  const homeCity = homeZip.result.kind === "ok" ? homeZip.result.city : "";
   const [coverage, setCoverage] = useState<CoverageDraft>(defaultCoverage);
   const [vehicleType, setVehicleType] = useState("pickup");
   const [serviceLevel, setServiceLevel] = useState("light");
@@ -84,12 +90,16 @@ export function QuickApplyForm({
       setError(emailProblem);
       return;
     }
-    const addressError = manualAddressError(home, multiMarket);
+    const addressError = homeLocationError(homeZip.result, home);
     if (addressError) {
       setError(addressError);
       return;
     }
-    if (coverage.cities.length === 0 && coverage.zips.length === 0 && coverage.radius == null) {
+    if (coverage.forZip !== cleanZip(home.zip)) {
+      setError("Your area choices aren't ready yet. Check Areas I cover and try again.");
+      return;
+    }
+    if (!hasCoverage(coverage)) {
       setError("Choose at least one area you cover.");
       return;
     }
@@ -117,14 +127,9 @@ export function QuickApplyForm({
         payload: {
           full_name: fullName.trim(),
           email: email.trim(),
-          home_city: home.city.trim(),
-          home_zip: home.zip.trim(),
-          coverage: {
-            cities: coverage.cities,
-            zips: coverage.zips,
-            radius: coverage.radius,
-            radius_zip: coverage.radius && coverage.radiusZip ? coverage.radiusZip : null,
-          },
+          home_city: homeCity,
+          home_zip: cleanZip(home.zip),
+          coverage: coveragePayload(coverage),
           vehicle_type: vehicleType,
           service_level: serviceLevel,
           photo_path: photoPath,
@@ -132,11 +137,12 @@ export function QuickApplyForm({
           license_expires: licenseExpires,
           contact_ok: "true",
           terms_ok: "true",
+          terms_version: termsVersion,
         },
       });
       if (saveError) throw new Error(saveError.message);
       if (internalLeadAllowed()) await attachDriverAttribution();
-      const placeError = await saveDriverPlace(home);
+      const placeError = await saveDriverPlace({ ...home, city: homeCity, zip: cleanZip(home.zip) });
       if (placeError) throw new Error(placeError);
       void recordFunnel({ event: "driver_submitted", step: "submitted" });
       pushTrackingEvent("driver_application_submitted", "driver_application_submitted");
@@ -167,13 +173,14 @@ export function QuickApplyForm({
         <MapPin aria-hidden="true" className="size-5 text-brand" />
         Home address
       </div>
-      <PlaceField label="Home address" value={home} onChange={setHome} purpose="recruitment" />
+      <HomeZipField value={home} onChange={setHome} result={homeZip.result} onRetry={homeZip.retry} multiMarket={multiMarket} />
+      {multiMarket && homeZip.result.kind === "ok" ? <HomeZipPrelaunchNotice zip={homeZip.result.zip} /> : null}
       <fieldset className="space-y-3 rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
         <legend className="flex items-center gap-2 text-base font-semibold text-ink">
           <Map aria-hidden="true" className="size-5 text-brand" />
           Areas I cover
         </legend>
-        <CoverageEditor value={coverage} onChange={setCoverage} homeZip={home.zip} />
+        <CoverageEditor value={coverage} onChange={setCoverage} homeZip={homeZip.result.kind === "ok" ? homeZip.result.zip : ""} />
       </fieldset>
       <label className="block text-base font-semibold text-ink" htmlFor="vehicleType">
         <span className="inline-flex items-center gap-2">

@@ -3,6 +3,7 @@ import "server-only";
 import { addressFromComponents, type PlaceSuggestion } from "@/lib/maps/address";
 import { googleQuotaExceeded } from "@/lib/maps/autocomplete";
 import { googlePlacesPaused, pauseGooglePlaces } from "@/lib/maps/google-quota";
+import { classifyPlacesFailure, logPlacesFailure, placesFailure, type PlacesOperation } from "@/lib/maps/places-diagnostics";
 import { georgiaBox, type PlaceBox } from "@/lib/markets/rules";
 
 async function readJson(response: Response): Promise<unknown> {
@@ -13,6 +14,21 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
+/** Calls Google and logs any failure. The error text is dropped because it can include the URL. */
+async function callGoogle(operation: PlacesOperation, url: string, init: RequestInit) {
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch (error) {
+    logPlacesFailure(placesFailure(operation, "network"));
+    throw error;
+  }
+  const body = await readJson(response);
+  if (!response.ok) logPlacesFailure(classifyPlacesFailure(operation, response.status, body));
+  else if (body == null) logPlacesFailure(placesFailure(operation, "server", response.status));
+  return { response, body };
+}
+
 export async function googleSuggestions(
   query: string,
   session: string,
@@ -20,7 +36,7 @@ export async function googleSuggestions(
   box: PlaceBox = georgiaBox,
 ): Promise<{ suggestions: PlaceSuggestion[] | null; paused: boolean }> {
   if (googlePlacesPaused("autocomplete")) return { suggestions: null, paused: true };
-  const response = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
+  const { response, body } = await callGoogle("autocomplete", "https://places.googleapis.com/v1/places:autocomplete", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -33,7 +49,6 @@ export async function googleSuggestions(
       locationRestriction: { rectangle: box },
     }),
   });
-  const body = await readJson(response);
   if (!response.ok) {
     if (googleQuotaExceeded(response.status, body)) {
       pauseGooglePlaces("autocomplete");
@@ -59,9 +74,13 @@ export async function googleSuggestions(
 
 export async function googlePlaceDetails(placeId: string, session: string) {
   const key = process.env.GOOGLE_PLACES_API_KEY;
-  if (!key) return { place: null, paused: false };
+  if (!key) {
+    logPlacesFailure(placesFailure("details", "missing_key"));
+    return { place: null, paused: false };
+  }
   if (googlePlacesPaused("details")) return { place: null, paused: true };
-  const response = await fetch(
+  const { response, body } = await callGoogle(
+    "details",
     `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?sessionToken=${encodeURIComponent(session)}`,
     {
       headers: {
@@ -70,7 +89,6 @@ export async function googlePlaceDetails(placeId: string, session: string) {
       },
     },
   );
-  const body = await readJson(response);
   if (!response.ok) {
     if (googleQuotaExceeded(response.status, body)) {
       pauseGooglePlaces("details");

@@ -291,11 +291,11 @@ update public.account_deletion_requests
 set grace_ends_at = now() - interval '1 minute'
 where profile_id = 'c1630000-0000-4000-8000-000000000008' and status = 'pending';
 select set_config('pickuply.phone_hmac_secret', '', true);
-select lives_ok($$select public.process_due_deletions()$$, 'a missing secret still deletes a clear account');
+select lives_ok($$select public.process_due_deletions()$$, 'a missing secret does not stop the deletion batch');
 select is(
-  (select phone is null and deleted_at is not null from public.profiles where id = 'c1630000-0000-4000-8000-000000000008'),
+  (select phone is not null and deleted_at is null from public.profiles where id = 'c1630000-0000-4000-8000-000000000008'),
   true,
-  'deletion finishes and skips the phone restriction'
+  'deletion waits until the phone restriction can be recorded'
 );
 select lives_ok(
   $$select pg_temp.make_user('c1630000-0000-4000-8000-000000000009', 'pol-new@pickuply.test')$$,

@@ -4,7 +4,9 @@ import { SmsComposeForm } from "@/components/admin/sms-compose-form";
 import { SmsSectionNav } from "@/components/admin/sms-section";
 import { LoadingMain } from "@/components/loading-main";
 import { requireAdmin } from "@/lib/auth/session";
+import { loadMarkets } from "@/lib/markets";
 import { formatUsPhone } from "@/lib/phone";
+import { smsMarket } from "@/lib/sms/market-audience";
 import { createClient } from "@/lib/supabase/server";
 import type { SmsPerson } from "@/app/admin/sms/actions";
 
@@ -29,6 +31,7 @@ async function Compose({ searchParams }: { searchParams: Promise<Record<string, 
   const query = await searchParams;
   const ids = (Array.isArray(query.ids) ? query.ids : typeof query.ids === "string" ? [query.ids] : []).filter((id) => uuidPattern.test(id));
   const supabase = await createClient();
+  const markets = await loadMarkets();
   const people: SmsPerson[] = [];
   for (const id of ids.slice(0, 25)) {
     const found = await supabase.rpc("admin_sms_search", { query: id });
@@ -56,7 +59,7 @@ async function Compose({ searchParams }: { searchParams: Promise<Record<string, 
       <p className="text-sm font-semibold tracking-wide text-brand uppercase">Admin</p>
       <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-ink">New Text Message</h1>
       <SmsSectionNav current="compose" />
-      <SmsComposeForm initialPeople={people} />
+      <SmsComposeForm initialPeople={people} markets={markets ? markets.map(smsMarket) : null} />
     </main>
   );
 }

@@ -5,6 +5,7 @@ import { LoadingMain } from "@/components/loading-main";
 import { schedulerStatusText } from "@/lib/cron/health";
 import { cronJobs, cronRunLabel } from "@/lib/cron/jobs";
 import { requireAdmin } from "@/lib/auth/session";
+import { loadPhoneProtection } from "@/lib/admin/phone-protection-load";
 import { resolveTestLane } from "@/lib/admin/test-lane-server";
 import { createClient } from "@/lib/supabase/server";
 
@@ -38,7 +39,7 @@ async function AdminHealth() {
   await requireAdmin("/admin/health");
   const lane = await resolveTestLane(false);
   const supabase = await createClient();
-  const { data: phoneReady } = await supabase.rpc("admin_phone_protection_ready");
+  const phoneProtection = await loadPhoneProtection();
   const runs =
     lane === "test"
       ? { data: [] as CronRow[], error: null }
@@ -53,8 +54,12 @@ async function AdminHealth() {
       <p className="text-sm font-semibold tracking-wide text-brand uppercase">Admin</p>
       <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-ink">Health</h1>
       <p className="mt-3 text-base text-ink">
-        Phone protection: {phoneReady === false ? "not configured" : phoneReady === true ? "configured" : "not checked"}
+        Phone protection: {phoneProtection.summary}
       </p>
+      {phoneProtection.banner ? <p className="mt-1 text-base text-danger">{phoneProtection.banner}</p> : null}
+      {phoneProtection.details.map((line) => (
+        <p key={line} className="mt-1 text-base text-muted">{line}</p>
+      ))}
       <p className="mt-3 text-base text-ink">
         Container scheduler: {process.env.SCHEDULER_ENABLED === "true" ? "on" : "off"}
       </p>

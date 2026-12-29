@@ -4,6 +4,7 @@ import { publicSiteUrl } from "@/lib/blog/site";
 import { smsSegments } from "@/lib/communications/sms";
 import { sendAdminSms } from "@/lib/sms";
 import { runSmsDispatch, type DispatchCampaign, type DispatchIo, type SmsAudience } from "@/lib/sms/center";
+import { storedMarketAudience } from "@/lib/sms/market-audience";
 import { createServiceClient } from "@/lib/supabase/service";
 
 function statusCallback(): string | undefined {
@@ -17,6 +18,9 @@ function audience(value: unknown): SmsAudience {
   if (record.kind === "phone" && record.phone) return { kind: "phone", phone: record.phone };
   if (record.kind === "person" && Array.isArray(record.ids)) return { kind: "person", ids: record.ids };
   if (record.kind === "selected" && Array.isArray(record.ids)) return { kind: "selected", ids: record.ids };
+  // The database applies these filters again when it lists recipients.
+  const filtered = storedMarketAudience(value);
+  if (filtered) return filtered;
   if (record.kind === "customers" || record.kind === "drivers" || record.kind === "online_drivers") return { kind: record.kind };
   return { kind: "person", ids: [] };
 }

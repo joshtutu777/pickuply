@@ -66,6 +66,7 @@ async function JobEntry({
   if (entry === "sign-in") redirect(`/login?next=${encodeURIComponent(`/jobs/${id}`)}`);
   const loaded = await readJobDetail(id);
   if (loaded.unavailable) return <JobUnavailable id={id} />;
+  if (loaded.assignedDriver && session?.role === "driver") redirect(`/driver/jobs/${id}`);
   const job = loaded.job;
   if (!job) return <JobMissing />;
   const [notice, driver] = await Promise.all([

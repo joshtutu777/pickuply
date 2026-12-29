@@ -13,13 +13,14 @@ import { BackLink } from "@/components/back-link";
 import { LoadingMain } from "@/components/loading-main";
 import { requireAdmin } from "@/lib/auth/session";
 import { clearanceLabel, reusesDriverDocument, reviewLabel, type Clearance, type Requirement } from "@/lib/markets/admin";
+import { stageAuthorized, stageBlockedMessage, type LaunchStages } from "@/lib/markets/launch-stages";
 import { marketColumns, type Market } from "@/lib/markets/rules";
 import { formatCents } from "@/lib/money";
 import { liveCustomerChargesPaused } from "@/lib/payments/paid-bookings";
 import { createClient } from "@/lib/supabase/server";
 import { formatSignupDate, formatUsWhen } from "@/lib/time/when";
 
-type AdminMarket = Market & {
+type AdminMarket = Market & LaunchStages & {
   legacy_compliance_exempt: boolean;
   legacy_transition_ended_at: string | null;
   activation_locked: boolean;
@@ -47,6 +48,19 @@ type Summary = {
   accepts_paid_bookings: boolean;
 };
 
+/** A switch the owner has not authorized yet. */
+function BlockedCheck({ id, label, reason }: { id: string; label: string; reason: string }) {
+  return (
+    <div>
+      <label className="flex min-h-12 items-center gap-3 text-base font-semibold text-muted">
+        <input type="checkbox" disabled aria-describedby={id} className="size-5 shrink-0" />
+        {label}
+      </label>
+      <p id={id} className="pl-8 text-base text-ink">{reason}</p>
+    </div>
+  );
+}
+
 export default function MarketsPage({ searchParams }: PageProps<"/admin/markets">) {
   return (
     <Suspense fallback={<LoadingMain />}>
@@ -63,7 +77,7 @@ async function MarketsContent({ searchParams }: { searchParams: PageProps<"/admi
     await Promise.all([
       supabase
         .from("markets")
-        .select(`${marketColumns}, legacy_compliance_exempt, legacy_transition_ended_at, activation_locked, campaign_tag`)
+        .select(`${marketColumns}, legacy_compliance_exempt, legacy_transition_ended_at, activation_locked, campaign_tag, driver_approval_authorized, requests_authorized, paid_bookings_authorized`)
         .order("legacy_operating", { ascending: false })
         .order("name"),
       supabase.rpc("admin_market_summary"),
@@ -222,9 +236,30 @@ async function MarketsContent({ searchParams }: { searchParams: PageProps<"/admi
                 <form action={saveMarketActivation} className="space-y-2">
                   {hidden}
                   <h3 className="text-lg font-semibold text-ink">Activation</h3>
+                  {market.legacy_operating ? null : (
+                    <p className="text-base text-ink">
+                      Unlocking this market allows recruitment. Driver approval, customer requests, and paid bookings each
+                      need separate authorization from the owner.
+                    </p>
+                  )}
                   <Check label="Driver recruitment open" name="recruitment" on={market.recruitment_open} />
-                  <Check label="New customer requests open" name="requests" on={market.requests_open} />
-                  <Check label="New paid bookings open" name="paidBookings" on={market.paid_bookings_open} />
+                  {market.legacy_operating ? null : (
+                    <p className="text-base text-ink">
+                      {stageAuthorized(market, "driver_approval")
+                        ? "Driver approval is authorized. Approve drivers from their application."
+                        : stageBlockedMessage.driver_approval}
+                    </p>
+                  )}
+                  {stageAuthorized(market, "customer_requests") ? (
+                    <Check label="New customer requests open" name="requests" on={market.requests_open} />
+                  ) : (
+                    <BlockedCheck id={`${market.slug}-requests`} label="New customer requests open" reason={stageBlockedMessage.customer_requests} />
+                  )}
+                  {stageAuthorized(market, "paid_bookings") ? (
+                    <Check label="New paid bookings open" name="paidBookings" on={market.paid_bookings_open} />
+                  ) : (
+                    <BlockedCheck id={`${market.slug}-paid`} label="New paid bookings open" reason={stageBlockedMessage.paid_bookings} />
+                  )}
                   {!market.legacy_compliance_exempt && !summary?.clearance_ok ? (
                     <p className="text-base text-ink">
                       {market.paid_bookings_open

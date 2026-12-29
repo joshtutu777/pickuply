@@ -5,6 +5,8 @@ import { BackLink } from "@/components/back-link";
 import { ReadyStep, type ReadyExisting } from "@/components/driver/ready-step";
 import { LoadingMain } from "@/components/loading-main";
 import { requireSignedIn } from "@/lib/auth/session";
+import { commercialInsuranceLine } from "@/lib/driver/prelaunch";
+import { loadCommercialInsuranceMarkets } from "@/lib/driver/prelaunch-load";
 import { createClient } from "@/lib/supabase/server";
 
 const steps = new Set(["license", "insurance", "vehicle", "equipment", "services", "agreement", "training"]);
@@ -94,6 +96,8 @@ async function ReadyContent({
       radiusZip: coverageRow.radius_zip ?? "",
     };
   }
+  const insuranceNote =
+    step === "insurance" ? commercialInsuranceLine(await loadCommercialInsuranceMarkets(session.userId)) : null;
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-8 pb-24">
       <BackLink href="/driver" label="Get Ready to Drive" />
@@ -103,6 +107,7 @@ async function ReadyContent({
         step={step}
         userId={session.userId}
         existing={existing}
+        insuranceNote={insuranceNote}
         error={typeof query.error === "string" ? query.error : undefined}
       />
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper px-4 py-2" aria-label="Back">

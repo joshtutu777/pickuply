@@ -73,11 +73,10 @@ test("three people walk a pickup from signup through delivery", async ({ browser
       await driver.getByLabel("Your name").fill(driverPerson.name);
       await driver.getByLabel("Email address").fill("walk.driver@pickuply.test");
       await driver.getByLabel("Street").fill("10 Test Street");
-      await driver.getByLabel("City", { exact: true }).fill("Austell");
-      await driver.getByLabel("ZIP", { exact: true }).fill("30106");
-      const coverageCity = driver.locator("#coverage-city");
-      await expect(coverageCity.locator("option", { hasText: "Austell" })).toBeAttached();
-      await coverageCity.selectOption("Austell");
+      await driver.getByLabel("Home ZIP code", { exact: true }).fill("30106");
+      await expect(driver.getByLabel("City", { exact: true })).toHaveValue("Austell");
+      await driver.locator("#coverage-city").fill("Austell");
+      await driver.locator("#coverage-city-results").getByRole("button", { name: "Austell", exact: true }).click();
       await driver.locator("#vehicleType").selectOption("pickup");
       await driver.getByRole("radio", { name: "Light load" }).check();
       await driver.locator("#licenseExpires").fill("2027-12-31");

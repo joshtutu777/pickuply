@@ -6,6 +6,7 @@ import { useSearchableMarkets, useZipMarket } from "@/lib/markets/client";
 import { hasOtherMarket, stateName, unsupportedPlaceMessage, type PlacePurpose } from "@/lib/markets/rules";
 import {
   AUTOCOMPLETE_DEBOUNCE_MS,
+  hintParam,
   isAutocompleteSession,
   normalizeAutocompleteQuery,
   shouldSearchAutocomplete,
@@ -30,7 +31,7 @@ function purposeParam(purpose: PlacePurpose): string {
   return purpose === "recruitment" ? "&for=recruitment" : "";
 }
 
-function useAddressSearch(purpose: PlacePurpose = "requests") {
+function useAddressSearch(purpose: PlacePurpose = "requests", hintZip?: string) {
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [note, setNote] = useState<string | null>(null);
@@ -40,6 +41,11 @@ function useAddressSearch(purpose: PlacePurpose = "requests") {
   const skipSearch = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const googlePaused = useRef(false);
+  // Read when a search runs, so a changed hint never starts a search by itself.
+  const hintRef = useRef("");
+  useEffect(() => {
+    hintRef.current = hintParam(hintZip);
+  }, [hintZip]);
 
   useEffect(() => {
     if (skipSearch.current) {
@@ -68,7 +74,7 @@ function useAddressSearch(purpose: PlacePurpose = "requests") {
     const id = ++requestId.current;
     try {
       const response = await fetch(
-        `/api/places/suggest?q=${encodeURIComponent(next)}&session=${session}${purposeParam(purpose)}`,
+        `/api/places/suggest?q=${encodeURIComponent(next)}&session=${session}${purposeParam(purpose)}${hintRef.current}`,
         { signal: controller.signal },
       );
       if (id !== requestId.current) return;
@@ -120,22 +126,30 @@ function useAddressSearch(purpose: PlacePurpose = "requests") {
 
 async function loadPlaceDetails(placeId: string, session: string, purpose: PlacePurpose = "requests") {
   if (!isAutocompleteSession(session)) return { place: null, googlePaused: false };
-  const response = await fetch(`/api/places/details?id=${encodeURIComponent(placeId)}&session=${session}${purposeParam(purpose)}`);
-  return (await response.json()) as {
-    place?: (PlaceSuggestion & { verified?: boolean }) | null;
-    unsupported?: boolean;
-    googlePaused?: boolean;
-  };
+  try {
+    const response = await fetch(`/api/places/details?id=${encodeURIComponent(placeId)}&session=${session}${purposeParam(purpose)}`);
+    return (await response.json()) as {
+      place?: (PlaceSuggestion & { verified?: boolean }) | null;
+      unsupported?: boolean;
+      googlePaused?: boolean;
+    };
+  } catch {
+    // The caller still starts a new session and falls back to manual entry.
+    return { place: null, googlePaused: false };
+  }
 }
 
 export function AddressLookup({
   label,
   onPick,
+  hintZip,
 }: {
   label: string;
   onPick: (suggestion: PlaceSuggestion) => void;
+  /** Optional ZIP already chosen elsewhere, such as the pickup ZIP. Narrows a multi-market search. */
+  hintZip?: string;
 }) {
-  const search = useAddressSearch();
+  const search = useAddressSearch("requests", hintZip);
 
   return (
     <div>
@@ -202,16 +216,19 @@ export function PlaceField({
   value,
   onChange,
   purpose = "requests",
+  hintZip,
 }: {
   label: string;
   value: PlaceValue;
   onChange: (next: PlaceValue) => void;
   purpose?: PlacePurpose;
+  /** Optional ZIP the person already chose. Narrows a multi-market search to that ZIP's market. */
+  hintZip?: string;
 }) {
-  const search = useAddressSearch(purpose);
   const markets = useSearchableMarkets(purpose);
-  const market = useZipMarket(value.zip, markets);
   const multiMarket = hasOtherMarket(markets);
+  const search = useAddressSearch(purpose, multiMarket ? hintZip : undefined);
+  const market = useZipMarket(value.zip, markets);
 
   async function choose(suggestion: PlaceSuggestion) {
     search.chooseLabel(suggestion.label);

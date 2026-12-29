@@ -74,3 +74,50 @@ label {
   scroll-margin-top: 6rem;
   scroll-margin-bottom: 8rem;
 }
+
+/* Admin pages only. The page scrolls on <html>, so scroll padding goes there. */
+html:has([data-admin-shell]) {
+  scroll-padding-bottom: 2rem;
+}
+
+/* Scroll padding replaces the shared margins here, so the two do not add up. */
+[data-app-scroll]:has([data-admin-shell]) :is(input, textarea, button, select, label) {
+  scroll-margin-top: 0;
+  scroll-margin-bottom: 0;
+}
+
+/* Phones: the tall admin header scrolls away with the page. */
+@media (max-width: 767px) {
+  html:has([data-admin-shell]) {
+    scroll-padding-top: 1.5rem;
+  }
+
+  body:has([data-admin-shell]) [data-app-header] {
+    position: relative;
+  }
+
+  [data-app-scroll]:has([data-admin-shell]) {
+    scroll-padding-top: 1.5rem;
+    scroll-padding-bottom: 2rem;
+  }
+}
+
+/* Desktop: the header stays pinned, so leave room for its wrapped rows. */
+@media (min-width: 768px) {
+  html:has([data-admin-shell]) {
+    scroll-padding-top: min(13rem, 40vh);
+  }
+}
+
+/* Focusing a link inside the pinned header should not move the page. */
+@media (min-width: 768px) {
+  html:has([data-admin-shell]):has([data-app-header] :focus) {
+    scroll-padding-top: 0;
+  }
+}
+
+@media (min-width: 1024px) {
+  html:has([data-admin-shell]) {
+    scroll-padding-top: min(10rem, 40vh);
+  }
+}

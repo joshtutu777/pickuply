@@ -59,7 +59,10 @@ function reset() {
   `);
 }
 
+// Unlocking allows recruitment only. reset() relocks, which revokes every stage.
 const unlock = () => sql(`select public.set_market_activation_lock('dallas-fort-worth', false, 'Local browser test only');`);
+const authorize = (stage: "driver_approval" | "customer_requests" | "paid_bookings") =>
+  sql(`select public.set_market_stage_authorization('dallas-fort-worth', '${stage}', true, 'Local browser test only');`);
 
 async function signIn(browser: Browser, person: { phone: string; code: string; name: string }, next: string, landing?: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
@@ -165,7 +168,12 @@ test("Dallas recruitment, approval, clearance, and isolation work through the ap
   unlock();
   await boss.reload();
   await expect(tx.getByLabel("Driver recruitment open")).not.toBeChecked();
+  await expect(tx.getByLabel("New customer requests open")).toBeDisabled();
+  await expect(tx.getByLabel("New paid bookings open")).toBeDisabled();
 
+  // Even with the owner's authorization, paid bookings need clearance.
+  authorize("paid_bookings");
+  await boss.reload();
   await tx.getByLabel("New paid bookings open").check();
   await submit(boss, tx, "Save Dallas-Fort Worth activation", /clearance/);
   await tx.getByLabel("Driver recruitment open").check();
@@ -198,10 +206,15 @@ test("Dallas recruitment, approval, clearance, and isolation work through the ap
   await fresh.getByLabel("Search for an address").fill("");
   const home = fresh.getByRole("group", { name: "Home address" });
   await home.getByLabel("Street").fill("10 Test Street");
-  await home.getByLabel("City").fill("Dallas");
+  await home.getByLabel("ZIP").fill("30132");
+  await expect(home.getByLabel("City")).toHaveValue("Dallas");
+  await expect(home.getByLabel("State")).toHaveValue("Georgia");
   await home.getByLabel("ZIP").fill("75201");
   await expect(home.getByLabel("State")).toHaveValue("Texas");
-  await fresh.locator("#coverage-city").selectOption("Irving");
+  await expect(home.getByLabel("City")).toHaveValue("Dallas");
+  await fresh.locator("#coverage-city").fill("Irv");
+  await fresh.locator("#coverage-city-results").getByRole("button", { name: "Irving", exact: true }).click();
+  await expect(fresh.getByRole("button", { name: "Irving · Remove" })).toBeVisible();
   await fresh.locator("#vehicleType").selectOption("pickup");
   await fresh.getByRole("radio", { name: "Light load" }).check();
   await fresh.locator("#licenseExpires").fill("2028-12-31");
@@ -211,16 +224,21 @@ test("Dallas recruitment, approval, clearance, and isolation work through the ap
   await fresh.getByRole("checkbox", { name: /Pickuply Driver Terms/ }).check();
   await expect(fresh.getByText("Required photos and terms are ready.")).toBeVisible();
   await home.getByLabel("ZIP").fill("75074");
-  await expect(home.getByLabel("State")).toHaveValue("Set by ZIP");
+  await expect(home.getByLabel("State")).toHaveValue("");
+  await expect(home.getByText("Pickuply doesn't serve that ZIP code.")).toBeVisible();
   await fresh.getByRole("button", { name: "Submit application" }).click();
-  await expect(fresh.getByText("Enter a home ZIP code in an area where Pickuply is recruiting.")).toBeVisible();
+  await expect(fresh.getByRole("main").getByRole("alert")).toContainText("Pickuply doesn't serve that ZIP code.");
   await home.getByLabel("ZIP").fill("75201");
   await expect(home.getByLabel("State")).toHaveValue("Texas");
+  await expect(fresh.getByRole("button", { name: "Irving · Remove" })).toBeVisible();
   await fresh.getByRole("button", { name: "Submit application" }).click();
   await fresh.waitForURL(/\/driver\?saved=applied/);
-  await expect(fresh.getByRole("heading", { name: /All Dallas-Fort Worth Requests/ })).toBeVisible();
+  await expect(fresh.getByRole("heading", { name: "Application submitted" })).toBeVisible();
+  await expect(fresh.getByText(/join our driver network in Dallas/)).toBeVisible();
+  await expect(fresh.getByRole("switch")).toHaveCount(0);
   expect(sql(`select utm_campaign || ' ' || meta_campaign_id from public.driver_attribution where driver_id = '${userId(applicant)}' and campaign_market_id = ${dfw}`)).toBe("dfw_localtest 12345");
   await fresh.goto("/driver/ready/insurance");
+  await expect(fresh.getByText(/insurance must cover commercial delivery/)).toBeVisible();
   await fresh.waitForFunction(() => Object.keys(document.querySelector("#insurance-expires") ?? {}).some((key) => key.startsWith("__react")));
   await fresh.locator("#insurance-photo-library").setInputFiles({ name: "insurance.png", mimeType: "image/png", buffer: png });
   await fresh.locator("#insurance-expires").fill("2028-12-31");
@@ -231,12 +249,17 @@ test("Dallas recruitment, approval, clearance, and isolation work through the ap
   // The admin reviews credentials before approving.
   const group = boss.getByRole("group", { name: "Dallas-Fort Worth" });
   await boss.goto(`/admin/drivers/${userId(applicant)}`);
+  await submit(boss, boss, "Approve driver", /owner's authorization/);
+  authorize("driver_approval");
+  await boss.reload();
   await submit(boss, boss, "Approve driver", /required credential/);
   for (const label of ["Driver license", "Insurance", "Vehicle"]) await approveCredential(boss, group, label);
   await expect(group.getByText("All required credentials are current.")).toBeVisible();
   await boss.getByRole("button", { name: "Approve driver" }).click();
   await expect(boss.getByText(/active · role driver/)).toBeVisible();
   await expect(group.locator("p").filter({ hasText: /^Approved$/ })).toBeVisible();
+  await fresh.goto("/driver");
+  await expect(fresh.getByRole("heading", { name: "Approved for Dallas" })).toBeVisible();
 
   await boss.goto(`/admin/drivers/${userId(georgiaDriver)}`);
   await submit(boss, group, "Save membership", /required credential/);
@@ -245,8 +268,13 @@ test("Dallas recruitment, approval, clearance, and isolation work through the ap
   await driver.goto("/driver");
   await expect(driver.getByRole("heading", { name: /All Georgia and Dallas-Fort Worth Requests/ })).toBeVisible();
   await driver.goto("/driver/areas");
-  await expect(driver.locator("#coverage-city option", { hasText: "Irving" })).toHaveCount(1);
-  await expect(driver.locator("#coverage-city option", { hasText: "Austell" })).toHaveCount(1);
+  // Georgia is the home area and comes first. The second area has its own choices.
+  await driver.locator("#coverage-city").fill("Austell");
+  await expect(driver.getByRole("button", { name: /^Austell( · Remove)?$/ })).toHaveCount(1);
+  await driver.locator("#coverage-city").fill("Irving");
+  await expect(driver.getByText("No cities found in Georgia.")).toBeVisible();
+  await driver.locator("#coverage-city-2").fill("Irving");
+  await expect(driver.locator("#coverage-city-2-results").getByRole("button", { name: "Irving", exact: true })).toHaveCount(1);
 
   // Clearance, configuration, and paid activation.
   await boss.goto("/admin/markets");
@@ -273,6 +301,8 @@ test("Dallas recruitment, approval, clearance, and isolation work through the ap
   await fold.getByLabel("New credential name").fill("Test permit");
   await submit(boss, fold, "Add credential");
   await expect(tx.getByText("Test permit: optional")).toBeVisible();
+  authorize("customer_requests");
+  await boss.reload();
   await tx.getByLabel("New customer requests open").check();
   await tx.getByLabel("New paid bookings open").check();
   await submit(boss, tx, "Save Dallas-Fort Worth activation");
@@ -283,6 +313,7 @@ test("Dallas recruitment, approval, clearance, and isolation work through the ap
     1, 'medium', 0, 0, 0, false, false, 'asap', 'fixed', 5000);`);
 
   await fresh.goto("/driver");
+  await expect(fresh.getByRole("heading", { name: /All Dallas-Fort Worth Requests/ })).toBeVisible();
   await expect(fresh.getByText("Dallas, 75201").first()).toBeVisible();
   await expect(fresh.getByText("Austell, 30106")).toHaveCount(0);
 
@@ -366,6 +397,7 @@ test("customer requests and checkout follow the market", async ({ browser }) => 
   expect(savedMarket("georgia")).toBe("georgia");
 
   unlock();
+  authorize("customer_requests");
   sql(`update public.markets set requests_open = true where id = ${dfw};`);
   await startRequest(buyer, "mixed", "75201", "30126");
   // 00:30 in Georgia is still the day before in Dallas.

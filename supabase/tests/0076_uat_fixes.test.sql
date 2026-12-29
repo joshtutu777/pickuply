@@ -191,7 +191,7 @@ reset role;
 select pg_temp.as_user('c1760000-0000-4000-8000-000000000002');
 set local role authenticated;
 select is(
-  (select count(*)::int from public.job_private where job_id = 'c1760000-0000-4000-8000-000000000011'),
+  (select count(*)::int from public.driver_job_details('c1760000-0000-4000-8000-000000000011')),
   1,
   'the assigned driver can read the private row'
 );

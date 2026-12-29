@@ -58,30 +58,134 @@ This repo cannot see the Google Cloud console. Before launch, confirm the browse
 
 ## Phone protection secret
 
-Restricted-phone records store an HMAC, not the phone number. The database function `phone_hmac_secret()` reads them in this order:
+Restricted-phone records in `phone_restrictions` store an HMAC of the phone number, a category, an end date, and which secret produced the HMAC. They do not store the phone number. This section describes migration `0191`.
 
-1. The PostgreSQL setting `pickuply.phone_hmac_secret`, when that setting is present. An empty value means the secret is missing. It does not fall through to Vault.
-2. A Supabase Vault secret named `phone_hmac_secret`, only when the PostgreSQL setting is unset.
+### What creates a restriction
 
-Creating a Vault secret does not set `pickuply.phone_hmac_secret`. The two stores are not interchangeable. This app's database code reads the setting first and Vault second. Do not expect a Vault row to populate the setting by itself.
+A restriction is stored when an account is deleted, or when its phone is released through "No, start a new account", and one of these is active:
 
-Generate a 32-byte value and keep it out of git, logs, and screenshots:
+- An account suspension. Category `suspension`. It lasts until the suspension ends, or 3 years from deletion for an indefinite suspension.
+- A disciplinary removal in `driver_disciplinary_removals`. Category `fraud`, `abuse`, `safety`, or `disciplinary`, with an end date at most 3 years away.
 
-`openssl rand -hex 32`
+Declined applications, missing documents, unfinished onboarding, and voluntary deletion create no restriction. `drivers.status` is `removed` for both a decline and a removal, so the separate record is what counts.
 
-On hosted Supabase, store it with the SQL editor as a privileged user:
+- Admins use Disciplinary removal on the driver page (`remove_driver_for_cause`). The explanation is shown to the driver.
+- The older `review_driver` call with `remove` still works. For a driver who was approved before, it records a `disciplinary` removal for 3 years. For a never-approved applicant it only closes the application.
+- A never-approved applicant can get a restriction only when an admin explicitly chooses fraud, abuse, or safety.
+- "Approved before" means an active status, a logged approval, having gone Online, or having had a job. A paused driver with no review history also counts.
+- Reapplying, reopening, or a later decline does not clear a removal. Approving the driver again, or Lift restriction, ends it. Both are audited.
+- Drivers removed before `0191` were classified from `audit_log`. Only a latest `remove` decision on a previously approved driver counts, for 3 years from that decision. Unknown history stays unrestricted.
+- `admin_remove_customer` and `admin_release_account` refuse while a restriction is active. The admin has to lift it first.
 
-`select vault.create_secret('<generated value>', 'phone_hmac_secret', 'phone hmac');`
+### Where the secret lives
 
-Leave `pickuply.phone_hmac_secret` unset in production so the function uses that Vault row. Confirm with `select public.phone_hmac_secret() is not null;` and do not select the value.
+`phone_hmac_secret()` reads, in order:
 
-Local development uses the same Vault name in the local database. The value also stays in the ignored `.local/phone-hmac-secret` file. `scripts/set-local-phone-hmac.mjs` creates the Vault row from that file when the name is missing. It does not print the value. `.env.local` and `.env.test.local` are not used for this secret.
+1. The PostgreSQL setting `pickuply.phone_hmac_secret`, when present. An empty value means missing and does not fall through to Vault. SQL tests use this.
+2. The Supabase Vault secret `phone_hmac_secret`. Production uses this. Leave the setting unset.
 
-To rotate, set `pickuply.phone_hmac_secret_previous` to the old value, store the new value as the current secret, and leave the previous setting in place until every old HMAC has expired. New rows use the current secret. Old rows still match while the previous value is set. The phone numbers are not kept, so an old HMAC cannot be rebuilt without the previous secret.
+### First-time setup
 
-If the secret is missing, sign-up and account deletion still proceed. The restricted-phone check is skipped, a `phone_protection_missing` row is written to `audit_log`, and `/admin` shows a red banner: "Phone protection secret is not configured." The admin health line on that page reports the same item. People who already have accounts can still sign in. An expired temporary restriction is deleted by the retention cleanup and does not become a permanent ban.
+1. Apply migration `0191`.
+2. Open `scripts/sql/configure-phone-hmac.sql` in the Supabase SQL editor as the database owner.
+3. Replace the placeholder with who approved the setup and why, then run it.
+4. Expect `configured = true`, `key_check_recorded = true`, `active_restrictions = 0`. `/admin/health` then shows "Phone protection: configured".
 
-Dispute photos and driver documents stay while a dispute is open and for 365 days after `resolved_at`. After that they follow the normal 90-day deletion rule.
+The database generates the secret and stores it in Vault. The script refuses the placeholder, a second run, and any active restriction. No Vercel or app environment variable is needed.
+
+Check the state at any time without exposing the secret:
+
+```sql
+select public.phone_protection_state();
+```
+
+Local development uses the same Vault name. `scripts/set-local-phone-hmac.mjs` creates that row from the ignored `.local/phone-hmac-secret` file. `.env.local` and `.env.test.local` are not used for this secret.
+
+### When the secret is missing or wrong
+
+`phone_hmac_keys` holds a check value for each secret (an HMAC of a fixed string). Each restriction records which one made it. The state is `ready`, `missing`, or `mismatch`.
+
+| Situation | Result |
+| --- | --- |
+| Secret missing, no active restrictions | Sign-up and ordinary deletion work. `/admin` shows "Phone protection secret is not configured". |
+| Secret missing or wrong, active restrictions exist | Accounts created at or after the oldest unverifiable restriction cannot post requests or take jobs. Older accounts keep working. `/admin` shows a separate warning and `/admin/health` shows the counts. |
+| A deletion must store a restriction and the state is not `ready` | That deletion stays pending with "Phone restriction is not ready". Other deletions in the batch continue. It finishes on a later run once the state is `ready`. |
+
+Sign-in itself is never blocked. With no active restrictions, a new secret is accepted. `admin_phone_protection_ready()` still returns true or false for the older app.
+
+### Backup
+
+- Supabase physical backups and point-in-time recovery restored onto the same project keep Vault secrets.
+- A logical `pg_dump` of `public` does not include Vault. It does include the restrictions and key checks, so restoring only that dump leaves the state `missing`. Encrypted Vault rows copied to another project cannot be read without the original project's root encryption key.
+- Keep Supabase physical backups enabled and confirm they are current. Do not display, export, or copy the secret value. It never belongs in git, chat, tickets, screenshots, logs, or a file.
+- Supabase documents a way to move the project's root encryption key for a migration to another project. Confirm that procedure with Supabase before relying on it, and treat that key like the secret itself.
+- After any restore, run `select public.phone_protection_state();` before reopening sign-ups.
+
+### Recovery
+
+1. **Vault row lost, backup of the project available.** Restore a physical backup or point in time from before the loss. This also rolls back other data, so weigh that first.
+2. **Moving to another project.** Follow Supabase's current procedure for transferring the root encryption key, then confirm the state is `ready`. A wrong value shows `mismatch`.
+3. **Secret gone for good.** The phone numbers were never stored, so those restrictions cannot be rebuilt. Either wait for them to expire, which keeps newer accounts on hold, or have the owner decide in writing to give them up. In that case the database owner deletes only the rows returned by `public.unverifiable_phone_restrictions()`, writes an `audit_log` row with the count and the decision, and then runs first-time setup. Suspensions and removals on accounts that still exist are unaffected.
+
+### Rotation
+
+Rotate only when needed, because old restrictions depend on the old secret until they expire (up to 3 years). The previous secret is read from `pickuply.phone_hmac_secret_previous`, or from the Vault secret `phone_hmac_secret_previous` when the current secret comes from Vault. Use Vault in production. This block moves the old value and creates the new one inside the database:
+
+```sql
+do $$
+declare
+  current_id uuid;
+  old_secret text;
+begin
+  if public.phone_protection_state() <> 'ready' then
+    raise exception 'phone protection must be ready before rotation';
+  end if;
+  if exists (select 1 from vault.secrets where name = 'phone_hmac_secret_previous') then
+    raise exception 'an earlier rotation is still in progress';
+  end if;
+  if exists (select 1 from public.phone_restrictions
+             where key_check is null and (expires_at is null or expires_at > now())) then
+    raise exception 'older restrictions have no key check; wait for them to expire';
+  end if;
+  select id, decrypted_secret into current_id, old_secret
+  from vault.decrypted_secrets where name = 'phone_hmac_secret';
+  perform vault.create_secret(old_secret, 'phone_hmac_secret_previous', 'previous phone hmac');
+  perform vault.update_secret(current_id, encode(extensions.gen_random_bytes(32), 'hex'));
+  perform public.record_phone_hmac_key(public.phone_hmac_secret());
+  if public.phone_protection_state() <> 'ready' then
+    raise exception 'rotation check failed';
+  end if;
+  insert into public.audit_log (actor_id, action, target_type, target_id, data)
+  values (null, 'rotate_phone_hmac', 'phone_hmac_keys', null, '{"store": "vault"}');
+end $$;
+```
+
+When every old restriction has expired, retire the previous secret:
+
+```sql
+do $$
+declare
+  old_check text := public.phone_hmac_key_check(public.phone_hmac_secret_previous());
+begin
+  if old_check is null then
+    raise exception 'there is no previous secret';
+  end if;
+  if exists (select 1 from public.phone_restrictions
+             where (key_check = old_check or key_check is null)
+               and (expires_at is null or expires_at > now())) then
+    raise exception 'active restrictions still need the previous secret';
+  end if;
+  delete from vault.secrets where name = 'phone_hmac_secret_previous';
+  insert into public.audit_log (actor_id, action, target_type, target_id, data)
+  values (null, 'retire_phone_hmac', 'phone_hmac_keys', null, '{"store": "vault"}');
+end $$;
+```
+
+Removing it early turns the state into `mismatch`.
+
+### Related retention
+
+An expired restriction is deleted by the retention cleanup and does not become a permanent ban. Dispute photos and driver documents stay while a dispute is open and for 365 days after `resolved_at`. After that they follow the normal 90-day deletion rule.
 
 ## Admin recovery
 

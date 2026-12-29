@@ -3,6 +3,8 @@
 import { useActionState, useState, useTransition } from "react";
 import { composeSms, searchSmsPeople, type ComposeState, type SmsPerson } from "@/app/admin/sms/actions";
 import { PersonLink } from "@/components/admin/person-link";
+import { SmsMarketFields } from "@/components/admin/sms-market-fields";
+import { applyMarketChoice, audienceChoiceKey, describeMarketAudience, isDriverAudience, marketAudience, type SmsMarket } from "@/lib/sms/market-audience";
 import { applyComposeChoice, easternLabel, formatEstimate, optionalSmsBody, smsEstimateCents } from "@/lib/sms/center";
 import { quietWindow, resolveNyWall, smsSegments } from "@/lib/communications/sms";
 import { normalizeUsPhone, formatUsPhone } from "@/lib/phone";
@@ -24,7 +26,7 @@ function scheduleLabel(date: string, time: string): string | null {
   return easternLabel(resolved.utc);
 }
 
-export function SmsComposeForm({ initialPeople }: { initialPeople: SmsPerson[] }) {
+export function SmsComposeForm({ initialPeople, markets }: { initialPeople: SmsPerson[]; markets: SmsMarket[] | null }) {
   const [state, action, pending] = useActionState<ComposeState, FormData>(composeSms, null);
   const [body, setBody] = useState("");
   const [audience, setAudience] = useState("people");
@@ -38,12 +40,29 @@ export function SmsComposeForm({ initialPeople }: { initialPeople: SmsPerson[] }
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [searching, startSearch] = useTransition();
+  const [, startSubmit] = useTransition();
+  const [marketIds, setMarketIds] = useState<string[]>([]);
+  const [driverStatus, setDriverStatus] = useState("");
+  // The preview the admin confirmed. A new preview clears the confirmation.
+  const [confirmedReview, setConfirmedReview] = useState<ComposeState>(null);
   const segments = body.trim().length > 1 ? smsSegments(optionalSmsBody(body)) : 0;
   const normalized = normalizeUsPhone(phone);
   const quiet = quietWindow(new Date());
   const waiting = purpose === "promotional" && delivery === "now" && !quiet.allowed;
   const knownCount = audience === "phone" ? (normalized ? 1 : 0) : audience === "people" ? selected.length : null;
   const planned = scheduleLabel(date, time);
+  const driverGroup = isDriverAudience(audience);
+  const status = audience === "online_drivers" ? "approved" : driverStatus;
+  const choice = driverGroup ? marketAudience(audience, marketIds, status) : null;
+  const chosen = choice && "audience" in choice ? choice.audience : null;
+  const choiceKey = chosen ? audienceChoiceKey(purpose === "promotional" ? "promotional" : "operational", chosen) : null;
+  // A preview for another audience is hidden.
+  const sameAudience = state?.choiceKey ? state.choiceKey === choiceKey : !(driverGroup && state?.count != null);
+  const shown = sameAudience ? state : null;
+  if (confirmedReview && confirmedReview !== shown) setConfirmedReview(null);
+  const reviewed = driverGroup && shown?.reviewKey && (shown.count ?? 0) > 0 ? shown : null;
+  const confirmed = reviewed !== null && confirmedReview === reviewed;
+
 
   function toggle(person: SmsPerson) {
     setSelected((current) =>
@@ -69,6 +88,22 @@ export function SmsComposeForm({ initialPeople }: { initialPeople: SmsPerson[] }
       action={(formData) => {
         applyComposeChoice(formData, { audience, delivery, purpose });
         return action(formData);
+      }}
+      onSubmit={(event) => {
+        if (!driverGroup) return;
+        // Submitting here skips React's form reset, so the choices stay visible after review.
+        event.preventDefault();
+        if (pending) return;
+        const formData = new FormData(event.currentTarget);
+        applyComposeChoice(formData, { audience, delivery, purpose });
+        applyMarketChoice(formData, {
+          marketIds,
+          status,
+          intent: reviewed ? "send" : "preview",
+          reviewKey: reviewed?.reviewKey ?? "",
+          confirmed,
+        });
+        startSubmit(() => action(formData));
       }}
       onReset={(event) => event.preventDefault()}
       className="mt-6 grid gap-5 rounded-3xl bg-paper-raised p-4 ring-1 ring-line"
@@ -100,9 +135,9 @@ export function SmsComposeForm({ initialPeople }: { initialPeople: SmsPerson[] }
         {[
           ["people", "Selected people"],
           ["phone", "Enter phone number"],
-          ["drivers", "All eligible drivers"],
+          ["drivers", "Drivers by market"],
           ["customers", "All eligible customers"],
-          ["online_drivers", "Currently online eligible drivers"],
+          ["online_drivers", "Online drivers by market"],
         ].map(([value, label]) => (
           <label key={value} className="flex min-h-12 items-center gap-3">
             <input
@@ -205,12 +240,19 @@ export function SmsComposeForm({ initialPeople }: { initialPeople: SmsPerson[] }
         </div>
       ) : null}
 
-      {audience === "drivers" || audience === "customers" || audience === "online_drivers" ? (
-        <p className="text-base text-ink">
-          {audience === "online_drivers"
-            ? "Online is checked when the text is sent. You do not pick drivers one by one."
-            : "Everyone eligible is included. You do not pick people one by one."}
-        </p>
+      {audience === "customers" ? (
+        <p className="text-base text-ink">Everyone eligible is included. You do not pick people one by one.</p>
+      ) : null}
+
+      {driverGroup ? (
+        <SmsMarketFields
+          markets={markets}
+          onlineOnly={audience === "online_drivers"}
+          marketIds={marketIds}
+          status={driverStatus}
+          onMarkets={setMarketIds}
+          onStatus={setDriverStatus}
+        />
       ) : null}
 
       <label className="font-semibold text-ink" htmlFor="sms-body">
@@ -260,32 +302,59 @@ export function SmsComposeForm({ initialPeople }: { initialPeople: SmsPerson[] }
         </div>
       ) : null}
 
-      <div className="rounded-2xl bg-paper p-4 ring-1 ring-line">
-        <p className="font-semibold text-ink">
-          {knownCount == null ? "Eligible people are counted when you send." : `${knownCount} ${knownCount === 1 ? "recipient" : "recipients"}`}
-        </p>
-        <p className="mt-1 text-base text-ink">
-          {knownCount != null && segments > 0 ? `About ${formatEstimate(smsEstimateCents(segments, knownCount))}` : "The estimate appears with the recipient count."}
-        </p>
-        {audience === "online_drivers" ? <p className="mt-2 text-sm text-muted">Online drivers are resolved at send time.</p> : null}
-      </div>
-
-      {state?.error ? <p role="alert" className="text-base text-danger">{state.error}</p> : null}
-      {state && state.count != null ? (
+      {driverGroup ? (
+        reviewed ? null : (
+          <div className="rounded-2xl bg-paper p-4 ring-1 ring-line">
+            <p className="font-semibold text-ink">
+              {chosen ? describeMarketAudience(chosen, markets ?? []) : choice && "error" in choice ? choice.error : ""}
+            </p>
+            <p className="mt-1 text-base text-ink">Review the audience to see how many people would receive this text.</p>
+          </div>
+        )
+      ) : (
         <div className="rounded-2xl bg-paper p-4 ring-1 ring-line">
-          <p className="font-semibold text-ink">{state.count} {state.count === 1 ? "person would receive it" : "people would receive it"}</p>
-          <p className="mt-1 text-base text-ink">{state.segments} segment{state.segments === 1 ? "" : "s"} each · about {formatEstimate(state.cents ?? 0)}</p>
-          {state.names && state.names.length > 0 ? <p className="mt-2 text-sm text-muted">{state.names.join(", ")}{state.count > state.names.length ? "…" : ""}</p> : null}
-          {state.needsConfirm && audience !== "people" ? (
+          <p className="font-semibold text-ink">
+            {knownCount == null ? "Eligible people are counted when you send." : `${knownCount} ${knownCount === 1 ? "recipient" : "recipients"}`}
+          </p>
+          <p className="mt-1 text-base text-ink">
+            {knownCount != null && segments > 0 ? `About ${formatEstimate(smsEstimateCents(segments, knownCount))}` : "The estimate appears with the recipient count."}
+          </p>
+        </div>
+      )}
+
+      {shown?.error ? <p role="alert" className="text-base text-danger">{shown.error}</p> : null}
+      {reviewed ? (
+        <div className="rounded-2xl bg-paper p-4 ring-1 ring-line">
+          <div role="status">
+            <p className="text-sm font-semibold text-muted">Audience</p>
+            <p className="font-semibold text-ink">{reviewed.rule}</p>
+            <p className="mt-2 font-semibold text-ink">{reviewed.count} {reviewed.count === 1 ? "person would receive it" : "people would receive it"}</p>
+          </div>
+          {segments > 0 ? (
+            <p className="mt-1 text-base text-ink">{segments} segment{segments === 1 ? "" : "s"} each · about {formatEstimate(smsEstimateCents(segments, reviewed.count ?? 0))}</p>
+          ) : null}
+          {reviewed.names && reviewed.names.length > 0 ? <p className="mt-2 text-sm text-muted">{reviewed.names.join(", ")}{(reviewed.count ?? 0) > reviewed.names.length ? "…" : ""}</p> : null}
+          {delivery === "later" || waiting ? <p className="mt-2 text-sm text-muted">Recipients are checked again at send time, so the final count can change.</p> : null}
+          <label className="mt-3 flex min-h-12 items-center gap-3 font-semibold text-ink">
+            <input type="checkbox" name="confirm" value="yes" required checked={confirmed} onChange={(event) => setConfirmedReview(event.target.checked ? reviewed : null)} />
+            I confirm this text goes to {reviewed.count} {reviewed.count === 1 ? "person" : "people"}: {reviewed.rule}.
+          </label>
+        </div>
+      ) : shown && shown.count != null && !driverGroup ? (
+        <div className="rounded-2xl bg-paper p-4 ring-1 ring-line">
+          <p className="font-semibold text-ink">{shown.count} {shown.count === 1 ? "person would receive it" : "people would receive it"}</p>
+          <p className="mt-1 text-base text-ink">{shown.segments} segment{shown.segments === 1 ? "" : "s"} each · about {formatEstimate(shown.cents ?? 0)}</p>
+          {shown.names && shown.names.length > 0 ? <p className="mt-2 text-sm text-muted">{shown.names.join(", ")}{shown.count > shown.names.length ? "…" : ""}</p> : null}
+          {shown.needsConfirm && audience !== "people" ? (
             <label className="mt-3 flex min-h-12 items-center gap-3 font-semibold text-ink">
-              <input type="checkbox" name="confirm" value="yes" /> I confirm this text goes to {state.count} people.
+              <input type="checkbox" name="confirm" value="yes" /> I confirm this text goes to {shown.count} people.
             </label>
           ) : null}
         </div>
       ) : null}
 
-      <button type="submit" name="intent" value="send" disabled={pending} className="inline-flex min-h-12 items-center justify-center rounded-full bg-brand px-6 font-semibold text-white">
-        {pending ? "Saving…" : delivery === "later" || waiting ? "Schedule Message" : "Send Message"}
+      <button type="submit" name="intent" value={driverGroup && !reviewed ? "preview" : "send"} disabled={pending || (driverGroup && !markets?.length)} className="inline-flex min-h-12 items-center justify-center rounded-full bg-brand px-6 font-semibold text-white">
+        {driverGroup && !reviewed ? (pending ? "Checking…" : "Review Audience") : pending ? "Saving…" : delivery === "later" || waiting ? "Schedule Message" : "Send Message"}
       </button>
     </form>
   );

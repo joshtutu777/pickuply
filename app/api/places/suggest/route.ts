@@ -3,6 +3,9 @@ import { NextResponse } from "next/server";
 import type { PlaceSuggestion } from "@/lib/maps/address";
 import { isAutocompleteSession, normalizeAutocompleteQuery, shouldSearchAutocomplete } from "@/lib/maps/autocomplete";
 import { googleSuggestions } from "@/lib/maps/google-places";
+import { googlePlacesPaused } from "@/lib/maps/google-quota";
+import { planMarketSearch, searchMarkets, zipsToLookUp, type ZipOwners } from "@/lib/maps/market-routing";
+import { logPlacesFailure, placesFailure } from "@/lib/maps/places-diagnostics";
 import { allowPlacesSearch } from "@/lib/maps/places-limit";
 import { loadMarkets } from "@/lib/markets";
 import { hasOtherMarket, interleave, placeBoxes, placePurpose, searchableMarkets, type Market } from "@/lib/markets/rules";
@@ -28,6 +31,28 @@ async function cityZipSuggestions(query: string, markets: Market[]): Promise<Pla
   }));
 }
 
+/** Which searchable market owns each ZIP. A failed lookup leaves the search wide. */
+async function zipOwners(zips: string[], markets: Market[]): Promise<ZipOwners> {
+  if (zips.length === 0) return {};
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("market_zips")
+    .select("zip, market_id")
+    .in("zip", zips)
+    .in("market_id", markets.map((market) => market.id));
+  return Object.fromEntries((data ?? []).map((row) => [row.zip, row.market_id]));
+}
+
+/**
+ * Query parameters:
+ * - q: the text to search.
+ * - session: a UUID that ties searches to the chosen place.
+ * - for: "recruitment" for driver signup. Anything else means customer requests.
+ * - near (optional): a 5-digit ZIP the person already chose, such as a driver's home ZIP.
+ *   Used only when more than one market is searchable. If that ZIP belongs to a searchable
+ *   market, only that market is searched, and the others are tried when it finds nothing.
+ *   A ZIP or state typed in `q` wins over `near`. An invalid or unserved ZIP is ignored.
+ */
 export async function GET(request: Request) {
   await connection();
   const url = new URL(request.url);
@@ -42,12 +67,24 @@ export async function GET(request: Request) {
   }
   const key = process.env.GOOGLE_PLACES_API_KEY;
   let googlePaused = false;
+  if (!key && isAutocompleteSession(session)) logPlacesFailure(placesFailure("autocomplete", "missing_key"));
   if (key && isAutocompleteSession(session) && (await allowPlacesSearch(request, "suggest"))) {
     try {
-      const results = await Promise.all(placeBoxes(markets).map((box) => googleSuggestions(query, session, key, box)));
-      googlePaused = results.some((result) => result.paused);
-      const lists = results.map((result) => result.suggestions ?? []);
-      const suggestions = lists.length === 1 ? lists[0] : interleave(lists);
+      let suggestions: PlaceSuggestion[];
+      if (hasOtherMarket(markets) && markets.length > 1) {
+        const hint = url.searchParams.get("near");
+        const owners = googlePlacesPaused("autocomplete") ? {} : await zipOwners(zipsToLookUp(query, hint), markets);
+        const found = await searchMarkets(planMarketSearch(query, markets, owners, hint), markets, (box) =>
+          googleSuggestions(query, session, key, box),
+        );
+        googlePaused = found.paused;
+        suggestions = found.suggestions;
+      } else {
+        const results = await Promise.all(placeBoxes(markets).map((box) => googleSuggestions(query, session, key, box)));
+        googlePaused = results.some((result) => result.paused);
+        const lists = results.map((result) => result.suggestions ?? []);
+        suggestions = lists.length === 1 ? lists[0] : interleave(lists);
+      }
       if (suggestions.length > 0) {
         return NextResponse.json({ suggestions, googlePaused: false });
       }

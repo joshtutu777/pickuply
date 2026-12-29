@@ -5,6 +5,8 @@ import { refreshPayoutSetup, startPayoutSetup } from "@/app/driver/connect/actio
 import { BackLink } from "@/components/back-link";
 import { LoadingMain } from "@/components/loading-main";
 import { requireSignedIn } from "@/lib/auth/session";
+import { prelaunchPayoutLine } from "@/lib/driver/prelaunch";
+import { loadPrelaunchMarket } from "@/lib/driver/prelaunch-load";
 import { payoutSetupLabel, requirementLabels } from "@/lib/payments/requirements";
 import { refreshConnectAccount } from "@/lib/payments/connect";
 import { currentStripeLivemode } from "@/lib/payments/payments-mode";
@@ -70,6 +72,7 @@ async function Earnings({ searchParams }: { searchParams: PageProps<"/driver/ear
     supabase.rpc("driver_earnings_board"),
     supabase.rpc("driver_payout_statements"),
   ]);
+  const prelaunch = ready ? null : await loadPrelaunchMarket(session.userId);
   const totals = ledgerBuckets(entries ?? []);
   const weekAgo = new Date().getTime() - 7 * 24 * 60 * 60 * 1000;
   const week = (entries ?? []).filter((entry) => new Date(entry.created_at).getTime() >= weekAgo);
@@ -102,7 +105,7 @@ async function Earnings({ searchParams }: { searchParams: PageProps<"/driver/ear
           <p className="mt-2 text-base text-ink">Stripe can send your earnings. Bank deposit timing is separate and shows after a transfer.</p>
         ) : (
           <p className="mt-2 text-base text-ink">
-            You can still take jobs. Earnings stay held until Stripe can pay you, unless an admin records an outside payment.
+            {prelaunch ? prelaunchPayoutLine(prelaunch) : "You can still take jobs."} Earnings stay held until Stripe can pay you, unless an admin records an outside payment.
           </p>
         )}
         {fresh?.disabled_reason ? (

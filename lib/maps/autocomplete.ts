@@ -18,6 +18,12 @@ export function isAutocompleteSession(value: string): boolean {
   return uuidPattern.test(value);
 }
 
+/** Optional `&near=` hint for /api/places/suggest. Empty unless the hint is a 5-digit ZIP. */
+export function hintParam(hintZip: string | null | undefined): string {
+  const zip = hintZip?.trim() ?? "";
+  return /^\d{5}$/.test(zip) ? `&near=${zip}` : "";
+}
+
 type GoogleErrorBody = {
   error?: { status?: string; message?: string; code?: number };
 };

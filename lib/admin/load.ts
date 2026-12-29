@@ -3,6 +3,7 @@ import "server-only";
 import { cache } from "react";
 import { inTestLane, type TestLane } from "@/lib/admin/test-lane";
 import { coverageSummary } from "@/lib/driver/coverage";
+import { loadCoverageSummaries } from "@/lib/driver/coverage-summaries";
 import { adminNavBadges } from "@/lib/admin/badges";
 import { requireAdmin } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
@@ -167,10 +168,12 @@ export const loadAdminDashboard = cache(async function loadAdminDashboard(lane: 
     }));
 
     const changedDrivers = new Set((reviewsResult.data ?? []).map((row) => row.driver_id));
+    const extraSummaries = await loadCoverageSummaries(supabase);
     const coverageByDriver = new Map(
       (coverageResult.data ?? []).map((row) => [
         row.profile_id,
         coverageSummary({
+          summary: extraSummaries.get(row.profile_id),
           cities: row.cities ?? [],
           zips: row.zips ?? [],
           radiusMiles: row.radius_miles,

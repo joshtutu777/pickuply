@@ -1,5 +1,6 @@
 import "server-only";
 
+import { jobRecordAccess } from "@/lib/jobs/contact-access";
 import { createClient } from "@/lib/supabase/server";
 import { embeddedTimeZone } from "@/lib/time/zone";
 
@@ -149,7 +150,8 @@ export async function listAllJobs(): Promise<{ jobs: JobSummary[]; error: boolea
   return listOwnJobs();
 }
 
-export type JobRead = { job: JobDetail | null; unavailable: boolean };
+/** assignedDriver is true when the viewer is the job's driver, who belongs on the driver page. */
+export type JobRead = { job: JobDetail | null; unavailable: boolean; assignedDriver?: boolean };
 
 export async function getJobDetail(id: string): Promise<JobDetail | null> {
   const result = await readJobDetail(id);
@@ -162,15 +164,28 @@ export async function readJobDetail(id: string): Promise<JobRead> {
   }
   try {
     const supabase = await createClient();
-    const { data: job, error } = await supabase
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) return { job: null, unavailable: false };
+    const { data: row, error } = await supabase
       .from("jobs")
       .select(
-        "id, service, status, created_at, updated_at, pricing_method, offer_cents, budget_min_cents, budget_max_cents, price_cents, driver_pay_cents, platform_fee_cents, service_fee_cents, payment_due_at, customer_confirmed_at, captured_cents, refunded_cents, trip_fee_cents, pickup_area, dropoff_area, description, pieces, size, needs_value_approval, preferred_date, time_window, source, junk_load_size, payment_status, dump_fee_cents, require_disposal_receipt, assigned_driver_id, distance_miles, distance_source, pickup_review_until, dropoff_arrived_at, delivered_at, markets(timezone)",
+        "id, customer_id, service, status, created_at, updated_at, pricing_method, offer_cents, budget_min_cents, budget_max_cents, price_cents, driver_pay_cents, platform_fee_cents, service_fee_cents, payment_due_at, customer_confirmed_at, captured_cents, refunded_cents, trip_fee_cents, pickup_area, dropoff_area, description, pieces, size, needs_value_approval, preferred_date, time_window, source, junk_load_size, payment_status, dump_fee_cents, require_disposal_receipt, assigned_driver_id, distance_miles, distance_source, pickup_review_until, dropoff_arrived_at, delivered_at, markets(timezone)",
       )
       .eq("id", id)
       .maybeSingle();
     if (error) return { job: null, unavailable: true };
-    if (!job) return { job: null, unavailable: false };
+    if (!row) return { job: null, unavailable: false };
+
+    // Decide access before any private field is requested.
+    let isAdmin = false;
+    if (row.customer_id !== auth.user.id) {
+      const admin = await supabase.rpc("is_admin");
+      if (admin.error) return { job: null, unavailable: true };
+      isAdmin = admin.data === true;
+    }
+    const access = jobRecordAccess({ userId: auth.user.id, isAdmin }, row);
+    if (access !== "full") return { job: null, unavailable: false, assignedDriver: access === "driver" };
+    const job = row;
 
     const [privateResult, eventResult, photoResult] = await Promise.all([
       supabase

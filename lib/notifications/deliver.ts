@@ -3,6 +3,7 @@ import "server-only";
 import { sendEmail } from "@/lib/email";
 import { channelPlan, externalDeliveryAllowed } from "@/lib/notifications/channels";
 import { legacyMessageSms } from "@/lib/notifications/message-sms";
+import { needsPrelaunchCheck, prelaunchAlert, prelaunchLookup } from "@/lib/notifications/prelaunch";
 import { sendPush } from "@/lib/push";
 import { sendSms } from "@/lib/sms";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -45,7 +46,15 @@ export async function deliverPendingAlerts(): Promise<number> {
 async function deliverOne(row: AlertRow, platformSms: boolean): Promise<boolean> {
   const supabase = createServiceClient();
   const { data: profile } = await supabase.from("profiles").select("is_test").eq("id", row.profile_id).maybeSingle();
-  if (!externalDeliveryAllowed(profile?.is_test === true)) {
+  let copy: { title: string; body: string } | null = row;
+  if (externalDeliveryAllowed(profile?.is_test === true) && needsPrelaunchCheck(row.kind)) {
+    try {
+      copy = prelaunchAlert(row, prelaunchLookup(await supabase.rpc("driver_prelaunch_market", { driver: row.profile_id })));
+    } catch {
+      return false; // Try again on the next pass.
+    }
+  }
+  if (!externalDeliveryAllowed(profile?.is_test === true) || !copy) {
     const now = new Date().toISOString();
     const patch: Record<string, string> = {};
     if (row.push_sent_at == null) patch.push_sent_at = now;
@@ -104,16 +113,16 @@ async function deliverOne(row: AlertRow, platformSms: boolean): Promise<boolean>
     let sent = false;
     for (const subscription of subscriptions ?? []) {
       sent =
-        (await sendPush(subscription, { title: row.title, body: row.body, href: row.href })) || sent;
+        (await sendPush(subscription, { title: copy.title, body: copy.body, href: row.href })) || sent;
     }
     if (sent) patch.push_sent_at = now;
   }
   if (plan.email === "send") {
-    const sent = await sendEmail(email, row.title, `${row.body}\n\nOpen Pickuply to see the update.`);
+    const sent = await sendEmail(email, copy.title, `${copy.body}\n\nOpen Pickuply to see the update.`);
     if (sent) patch.email_sent_at = now;
   }
   if (plan.sms === "send" && platformSms && !messageUsesOutbox) {
-    const text = row.body.trim().toLowerCase().startsWith("pickuply:") ? row.body.trim() : `${row.title}. ${row.body}`;
+    const text = copy.body.trim().toLowerCase().startsWith("pickuply:") ? copy.body.trim() : `${copy.title}. ${copy.body}`;
     const sent = await sendSms(phone, text);
     if (sent) patch.sms_sent_at = now;
   }

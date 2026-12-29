@@ -884,6 +884,7 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
               <>
                 <AddressLookup
                   label="Search drop-off address"
+                  hintZip={draft.pickupZip}
                   onPick={(place) => {
                     const matched = Boolean(place.line1 && place.lat != null && place.lng != null);
                     if (place.line1) update("dropoffStreet", place.line1);

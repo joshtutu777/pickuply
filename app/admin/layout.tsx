@@ -3,9 +3,11 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { AdminAutoRefresh, AdminDocumentTitle } from "@/components/admin/admin-refresh";
+import { AdminShellMarker } from "@/components/admin/admin-shell-marker";
 import { LoadingMain } from "@/components/loading-main";
 import { adminTabTitle } from "@/lib/admin/ops";
 import { loadAdminBadgeCounts } from "@/lib/admin/load";
+import { loadPhoneProtection } from "@/lib/admin/phone-protection-load";
 import { resolveTestLane } from "@/lib/admin/test-lane-server";
 import { createClient } from "@/lib/supabase/server";
 
@@ -18,9 +20,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
-    <Suspense fallback={<LoadingMain />}>
-      <AdminFrame>{children}</AdminFrame>
-    </Suspense>
+    <>
+      <AdminShellMarker />
+      <Suspense fallback={<LoadingMain />}>
+        <AdminFrame>{children}</AdminFrame>
+      </Suspense>
+    </>
   );
 }
 
@@ -42,8 +47,8 @@ async function AdminFrame({ children }: { children: React.ReactNode }) {
     .from("beta_feedback")
     .select("id", { count: "exact", head: true })
     .eq("status", "new");
-  const [{ data: phoneReady }, { data: adminCount }] = await Promise.all([
-    supabase.rpc("admin_phone_protection_ready"),
+  const [phoneProtection, { data: adminCount }] = await Promise.all([
+    loadPhoneProtection(),
     supabase.rpc("admin_active_admin_count"),
   ]);
   const { data: textRows } = await supabase.from("sms_threads").select("unread_count").gt("unread_count", 0);
@@ -71,9 +76,9 @@ async function AdminFrame({ children }: { children: React.ReactNode }) {
       <AdminDocumentTitle title={title} />
       <AdminNav badges={badges} showTestData={lane !== "test"} />
       <div className="min-w-0 flex-1">
-        {phoneReady === false ? (
+        {phoneProtection.banner ? (
           <p role="alert" className="bg-danger px-4 py-3 text-base font-semibold text-white">
-            Phone protection secret is not configured
+            {phoneProtection.banner}
           </p>
         ) : null}
         {adminCount === 1 ? (
@@ -82,7 +87,7 @@ async function AdminFrame({ children }: { children: React.ReactNode }) {
           </p>
         ) : null}
         <section className="px-4 pt-4 text-sm text-muted" aria-label="Health">
-          Phone protection: {phoneReady === false ? "not configured" : phoneReady === true ? "configured" : "not checked"}
+          Phone protection: {phoneProtection.summary}
           {" · "}
           <Link href="/admin/health" className="font-semibold text-brand">
             Scheduler status

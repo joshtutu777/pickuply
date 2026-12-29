@@ -232,6 +232,7 @@ select is(pg_temp.totals(pg_temp.ga()), '(0,1,3,1,1,0)', 'Georgia is counted sep
 
 update public.drivers set insurance_url = profile_id || '/insurance.jpg', insurance_expires = current_date + 300 where profile_id = pg_temp.u(2);
 select pg_temp.credentials(2, pg_temp.dfw());
+select public.set_market_stage_authorization('dallas-fort-worth', 'driver_approval', true, 'Local test fixture only');
 select pg_temp.as_user(1);
 select public.review_driver(pg_temp.u(2), 'approve_active', 'ok', true);
 select pg_temp.clear_auth();

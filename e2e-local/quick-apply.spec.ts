@@ -83,8 +83,9 @@ test("quick apply cannot go online until the checklist is finished, then can cla
   await page.getByLabel("Email address").fill("riley.driver@pickuply.test");
   await expect(page.getByLabel("Your name")).toHaveValue(driver.name);
   await page.getByLabel("Street").fill("10 Test Street");
-  await page.getByLabel("City").fill("Austell");
   await page.getByLabel("ZIP").fill("30106");
+  await expect(page.getByLabel("City")).toHaveValue("Austell");
+  await expect(page.locator("#coverage-city")).toBeVisible();
   await page.locator("#vehicleType").selectOption("pickup");
   await page.getByRole("radio", { name: "Light load" }).check();
   await page.locator("#licenseExpires").fill("2027-12-31");

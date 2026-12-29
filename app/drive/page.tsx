@@ -4,6 +4,18 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getOptionalSession } from "@/lib/auth/session";
 import { zones } from "@/lib/constants";
+import {
+  areasAnswer,
+  driveCopy,
+  generalRecruitmentLine,
+  noGuaranteeLine,
+  prelaunchFaqs,
+  prelaunchHeadline,
+  prelaunchInvite,
+  prelaunchSteps,
+} from "@/lib/driver/prelaunch";
+import type { ServiceAreaMarket } from "@/lib/marketing/service-area";
+import { loadServiceAreaMarkets } from "@/lib/marketing/service-area-load";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -46,21 +58,66 @@ const faqs = [
   },
 ];
 
-export default function DrivePage() {
+type DriveSearch = PageProps<"/drive">["searchParams"];
+
+export default async function DrivePage({ searchParams }: PageProps<"/drive">) {
+  // Cached, so the page stays prerendered. With no pre-launch market it is unchanged.
+  const markets = (await loadServiceAreaMarkets()) ?? [];
+  const { recruiting } = driveCopy(markets, undefined);
   return (
     <main className="flex-1">
       <Suspense fallback={null}>
         <SendExistingDriverHome />
       </Suspense>
+      {recruiting.length === 0 ? (
+        <DriveContent />
+      ) : (
+        // A neutral placeholder, so no visitor first sees the other market's wording.
+        <Suspense fallback={<p className="min-h-screen px-5 py-8 text-base text-muted">Loading…</p>}>
+          <CampaignDriveContent markets={markets} searchParams={searchParams} />
+        </Suspense>
+      )}
+    </main>
+  );
+}
+
+async function CampaignDriveContent({ markets, searchParams }: { markets: ServiceAreaMarket[]; searchParams: DriveSearch }) {
+  const copy = driveCopy(markets, (await searchParams).utm_campaign);
+  return <DriveContent prelaunch={copy.prelaunch} recruiting={copy.recruiting} />;
+}
+
+function DriveContent({ prelaunch = null, recruiting = [] }: { prelaunch?: string | null; recruiting?: string[] }) {
+  const shownSteps = prelaunch ? prelaunchSteps(prelaunch) : steps;
+  const shownNeeds = prelaunch
+    ? needs.map((item) => (item === "Insurance" ? `Insurance that covers commercial delivery in ${prelaunch}` : item))
+    : needs;
+  const shownFaqs = prelaunch
+    ? prelaunchFaqs(prelaunch)
+    : faqs.map((item) => (item.question === "Which areas?" ? { ...item, answer: areasAnswer(item.answer, recruiting) } : item));
+  return (
+    <>
       <section className="px-4 pt-4 sm:pt-8">
         <div className="mx-auto max-w-3xl rounded-[2rem] bg-paper-raised px-5 py-8 ring-1 ring-line sm:px-10 sm:py-14">
-          <p className="text-sm font-semibold tracking-wide text-brand uppercase">Drive</p>
-          <h1 className="mt-3 font-display text-[clamp(2.15rem,9vw,3.5rem)] font-semibold leading-[1.08] tracking-tight text-ink">
-            Earn with your truck, van, or SUV
-          </h1>
-          <p className="mt-5 text-lg leading-relaxed text-ink">
-            You see your exact earnings before you accept any job.
-          </p>
+          {prelaunch ? (
+            <>
+              <p className="text-base font-semibold text-brand">{generalRecruitmentLine}</p>
+              <h1 className="mt-3 font-display text-[clamp(2.15rem,9vw,3.5rem)] font-semibold leading-[1.08] tracking-tight text-ink">
+                {prelaunchHeadline(prelaunch)}
+              </h1>
+              <p className="mt-5 text-lg leading-relaxed text-ink">{prelaunchInvite}</p>
+              <p className="mt-3 text-base leading-relaxed text-muted">{noGuaranteeLine}</p>
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-semibold tracking-wide text-brand uppercase">Drive</p>
+              <h1 className="mt-3 font-display text-[clamp(2.15rem,9vw,3.5rem)] font-semibold leading-[1.08] tracking-tight text-ink">
+                Earn with your truck, van, or SUV
+              </h1>
+              <p className="mt-5 text-lg leading-relaxed text-ink">
+                You see your exact earnings before you accept any job.
+              </p>
+            </>
+          )}
           <Link
             href={applyHref}
             className="mt-8 inline-flex min-h-14 w-full items-center justify-center rounded-full bg-brand px-6 text-center text-lg font-semibold text-white transition-colors hover:bg-brand-dark sm:w-auto"
@@ -76,7 +133,7 @@ export default function DrivePage() {
             How it works
           </h2>
           <ol className="mt-5 grid gap-3">
-            {steps.map((step, index) => (
+            {shownSteps.map((step, index) => (
               <li key={step.title} className="rounded-2xl bg-paper-raised p-5 ring-1 ring-line">
                 <p className="text-sm font-semibold tracking-wide text-brand uppercase">Step {index + 1}</p>
                 <h3 className="mt-2 text-xl font-semibold text-ink">{step.title}</h3>
@@ -93,7 +150,7 @@ export default function DrivePage() {
             What you need
           </h2>
           <ul className="mt-5 grid gap-3">
-            {needs.map((item) => (
+            {shownNeeds.map((item) => (
               <li key={item} className="rounded-2xl bg-paper-raised px-5 py-4 text-base text-ink ring-1 ring-line">
                 {item}
               </li>
@@ -123,7 +180,7 @@ export default function DrivePage() {
             Questions
           </h2>
           <div className="mt-5 grid gap-3">
-            {faqs.map((item) => (
+            {shownFaqs.map((item) => (
               <details key={item.question} className="rounded-2xl bg-paper-raised px-5 py-4 ring-1 ring-line">
                 <summary className="min-h-12 cursor-pointer text-base font-semibold text-ink">{item.question}</summary>
                 <p className="mt-2 text-base leading-relaxed text-muted">{item.answer}</p>
@@ -138,7 +195,7 @@ export default function DrivePage() {
           </Link>
         </div>
       </section>
-    </main>
+    </>
   );
 }
 

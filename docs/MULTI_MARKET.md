@@ -268,5 +268,7 @@ Roll back if Georgia requests, the feed, offers, checkout, or scheduled jobs fai
 
 If Dallas recruitment has opened by then, first run `select public.set_market_activation_lock('dallas-fort-worth', true, '<reason>');` and keep the schema. The older app cannot serve Dallas applicants, and the database keeps them out of Georgia jobs.
 
+Once `0193` is live, follow `docs/MAINTENANCE_READINESS.md` for launch stages and Dallas recruitment.
+
 ## Before paid Dallas bookings
 Independent review should cover Texas entity registration, sales tax, TxDMV household-goods and motor-carrier rules, any delivery-network rules, city permits, and commercial auto and cargo insurance. Also confirm enough approved drivers, run a Stripe test-mode Dallas booking, and decide whether admin SMS campaigns need market targeting and Central time.

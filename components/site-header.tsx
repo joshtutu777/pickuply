@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { AppNav } from "@/components/app-nav";
+import { DriveLink } from "@/components/landing/drive-link";
+import type { MarketCampaignInput } from "@/lib/markets/status";
 import { InstallButton } from "@/components/pwa/install-button";
 import { BetaBadge } from "@/components/beta-badge";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -13,7 +15,7 @@ const navLink =
   "inline-flex min-h-12 items-center justify-center rounded-full border border-line bg-paper-raised px-3 text-center text-sm font-semibold text-ink transition-colors hover:border-brand sm:px-4 sm:text-base";
 
 export type HeaderState =
-  | { status: "signed-out" }
+  | { status: "signed-out"; campaigns?: MarketCampaignInput[] }
   | {
       status: "signed-in";
       firstName: string | null;
@@ -103,12 +105,18 @@ export function SiteHeader({ state }: { state: HeaderState }) {
           <Link href="/blog" className={navLink}>
             Blog
           </Link>
+          {state.status === "signed-out" && state.campaigns?.length ? (
+            <DriveLink markets={state.campaigns} className={navLink}>
+              Drive with us
+            </DriveLink>
+          ) : (
           <Link
             href={state.status === "signed-in" ? state.driveHref : "/drive"}
             className={`${navLink}${state.status === "signed-in" && state.appNav ? " max-sm:hidden" : ""}`}
           >
             Drive with us
           </Link>
+          )}
         </nav>
       </div>
       {state.status === "signed-in" && state.accountLinks && state.accountLinks.length > 0 ? (

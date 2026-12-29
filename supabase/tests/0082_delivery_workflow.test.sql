@@ -200,8 +200,8 @@ select lives_ok(
   'arriving twice does not add another event'
 );
 select is(
-  (select count(*) from public.job_events
-   where job_id = 'c1820000-0000-4000-8000-000000000011' and type = 'dropoff_arrived'),
+  (select count(*) from public.driver_job_timeline('c1820000-0000-4000-8000-000000000011')
+   where type = 'dropoff_arrived'),
   1::bigint,
   'one drop-off arrival is recorded'
 );

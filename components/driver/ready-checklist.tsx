@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ChecklistItem } from "@/lib/driver/checklist";
 import { checklistProgress } from "@/lib/driver/checklist";
+import { prelaunchChecklistLine } from "@/lib/driver/prelaunch";
 
 const markLabel = {
   todo: "To do",
@@ -20,10 +21,12 @@ export function ReadyChecklist({
   items,
   statusLine,
   collapsed,
+  prelaunch = null,
 }: {
   items: ChecklistItem[];
   statusLine: string | null;
   collapsed: boolean;
+  prelaunch?: string | null;
 }) {
   const { done, total } = checklistProgress(items);
   const body = (
@@ -43,7 +46,9 @@ export function ReadyChecklist({
         <div className="h-full bg-brand" style={{ width: `${total === 0 ? 0 : (done / total) * 100}%` }} />
       </div>
       {statusLine ? <p className="mt-3 text-base text-ink">{statusLine}</p> : null}
-      <p className="mt-2 text-base text-muted">Finish these steps. Once we approve you, you can go Online.</p>
+      <p className="mt-2 text-base text-muted">
+        {prelaunch ? prelaunchChecklistLine(prelaunch) : "Finish these steps. Once we approve you, you can go Online."}
+      </p>
       <ul className="mt-4 space-y-2">
         {items.map((item) => (
           <li key={item.id} className="rounded-2xl px-1 py-2">

@@ -9,12 +9,16 @@ export type SmsPurpose = "promotional" | "operational";
 export type AudienceKind = "person" | "selected" | "customers" | "drivers" | "online_drivers" | "phone";
 export type SmsDeliveryStatus = "queued" | "accepted" | "sent" | "delivered" | "failed" | "unknown" | "skipped";
 
+export type SmsDriverStatus = "approved" | "pending" | "both";
+/** Stored with the campaign. Without these fields the database uses approved drivers in Georgia. */
+export type SmsDriverFilter = { market_ids?: string[]; driver_status?: SmsDriverStatus };
+
 export type SmsAudience =
   | { kind: "person"; ids: string[] }
   | { kind: "selected"; ids: string[] }
   | { kind: "customers" }
-  | { kind: "drivers" }
-  | { kind: "online_drivers" }
+  | ({ kind: "drivers" } & SmsDriverFilter)
+  | ({ kind: "online_drivers" } & SmsDriverFilter)
   | { kind: "phone"; phone: string };
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -121,6 +125,8 @@ export function recipientDecision(person: RecipientCheck, audience: AudienceKind
   } else return "skip";
   if (audience === "customers" && person.role !== "customer") return "skip";
   if (audience === "drivers" || audience === "online_drivers") {
+    // For a market-filtered campaign the database reports every chosen person,
+    // including pending applicants, as an eligible driver.
     if (person.role !== "driver" || !person.driverEligible) return "skip";
     if (audience === "online_drivers" && !person.online) return "skip";
   }

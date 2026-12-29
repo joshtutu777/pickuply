@@ -57,11 +57,13 @@ export function ReadyStep({
   userId,
   existing,
   error,
+  insuranceNote = null,
 }: {
   step: string;
   userId: string;
   existing: ReadyExisting;
   error?: string;
+  insuranceNote?: string | null;
 }) {
   const [photoError, setPhotoError] = useState("");
   const [path, setPath] = useState("");
@@ -118,6 +120,7 @@ export function ReadyStep({
       {step === "insurance" ? (
         <form action={saveInsurance} className="space-y-4" onSubmit={requirePhoto}>
           <input type="hidden" name="path" value={path} />
+          {insuranceNote ? <p className="rounded-2xl bg-brand-soft p-4 text-base text-ink">{insuranceNote}</p> : null}
           {existing.insuranceUrl ? <p className="text-base text-ink">Your insurance photo is already on file. Upload a new one only if you need to replace it.</p> : null}
           <PhotoField
             id="insurance-photo"

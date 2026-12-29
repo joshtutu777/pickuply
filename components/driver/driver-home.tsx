@@ -108,10 +108,13 @@ export function DriverHome({
   everOnline,
   promptDismissed,
   termsAccepted,
+  termsVersion = null,
+  termsAcceptError = null,
   coverage,
   offlineAlerts,
   setup = null,
   marketName = "Georgia",
+  prelaunch = null,
 }: {
   isOnline: boolean;
   userId: string;
@@ -121,11 +124,16 @@ export function DriverHome({
   everOnline: boolean;
   promptDismissed: boolean;
   termsAccepted: boolean;
+  /** The version this page offers. Null blocks acceptance. */
+  termsVersion?: string | null;
+  termsAcceptError?: string | null;
   coverage: CoverageDraft;
   offlineAlerts: boolean;
   fees: FeeSettings;
   setup?: ReactNode;
   marketName?: string;
+  /** Shown in place of the Online switch while this driver's market has not launched. */
+  prelaunch?: ReactNode;
 }) {
   const [online, setOnline] = useState(isOnline);
   const [offlineAlertsOn, setOfflineAlertsOn] = useState(offlineAlerts);
@@ -154,7 +162,7 @@ export function DriverHome({
   const loadRef = useRef<() => Promise<void>>(async () => {});
   const pullStart = useRef(0);
   const sentinel = useRef<HTMLDivElement | null>(null);
-  const summary = coverageSummary({ cities: areas.cities, zips: areas.zips, radiusMiles: areas.radius });
+  const summary = coverageSummary({ cities: areas.cities, zips: areas.zips, radiusMiles: areas.radius, summary: areas.summary });
 
   const finishFlight = useCallback(() => {
     inFlight.current = false;
@@ -375,18 +383,31 @@ export function DriverHome({
     {termsAccepted ? null : (
       <section id="driver-terms" className="mb-4 rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
         <h2 className="text-lg font-semibold text-ink">Driver Terms</h2>
-        <p className="mt-2 text-base text-ink">
-          <a href="/terms/driver" className="font-semibold text-brand">
-            Review the Driver Terms
-          </a>
-        </p>
-        <form action={acceptDriverTerms} className="mt-3">
-          <button type="submit" className="inline-flex min-h-12 items-center justify-center rounded-full bg-brand px-5 font-semibold text-white">
-            Review and accept the updated Driver Terms
-          </button>
-        </form>
+        {termsVersion ? (
+          <>
+            {termsAcceptError ? (
+              <p role="alert" className="mt-2 text-base text-danger">{termsAcceptError}</p>
+            ) : null}
+            <p className="mt-2 text-base text-ink">
+              <a href="/terms/driver" className="font-semibold text-brand">
+                Review the Driver Terms
+              </a>
+            </p>
+            <form action={acceptDriverTerms} className="mt-3">
+              <input type="hidden" name="termsVersion" value={termsVersion} />
+              <button type="submit" className="inline-flex min-h-12 items-center justify-center rounded-full bg-brand px-5 font-semibold text-white">
+                Review and accept the updated Driver Terms
+              </button>
+            </form>
+          </>
+        ) : (
+          <p role="alert" className="mt-2 text-base text-danger">
+            The Driver Terms are unavailable right now. Please try again later.
+          </p>
+        )}
       </section>
     )}
+    {prelaunch ?? (
     <section aria-label="Availability">
       <button
         type="button"
@@ -438,6 +459,7 @@ export function DriverHome({
         </p>
       ) : null}
     </section>
+    )}
     <div className={setup ? "flex flex-col" : undefined}>
     {setup ? <div className="order-1 sm:order-2">{setup}</div> : null}
     {showFeed ? (

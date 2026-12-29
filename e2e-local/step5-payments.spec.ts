@@ -1119,10 +1119,10 @@ async function onboard(page: Page, name: string) {
     await email.fill(`${(nameParts[0] ?? "driver").toLowerCase()}.${(nameParts[1] ?? "driver").toLowerCase()}@pickuply.test`);
   }
   await page.getByLabel("Street", { exact: true }).fill("10 Test Street");
-  await page.getByLabel("City", { exact: true }).fill("Austell");
-  await page.getByLabel("ZIP", { exact: true }).fill("30106");
-  await expect(page.locator("#coverage-city option", { hasText: "Austell" })).toBeAttached({ timeout: 20_000 });
-  await page.locator("#coverage-city").selectOption({ label: "Austell" });
+  await page.getByLabel("Home ZIP code", { exact: true }).fill("30106");
+  await expect(page.getByLabel("City", { exact: true })).toHaveValue("Austell");
+  await page.locator("#coverage-city").fill("Austell", { timeout: 20_000 });
+  await page.locator("#coverage-city-results").getByRole("button", { name: "Austell", exact: true }).click();
   await page.locator("#vehicleType").selectOption("pickup");
   await page.getByRole("radio", { name: "Light load" }).check();
   await page.locator("#licenseExpires").fill("2027-12-31");

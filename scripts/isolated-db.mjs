@@ -9,6 +9,7 @@
 //   node scripts/isolated-db.mjs test [name-filter]
 //   node scripts/isolated-db.mjs reset [--through 0184]
 //   node scripts/isolated-db.mjs rehearse
+//   node scripts/isolated-db.mjs rehearse-maintenance
 //   node scripts/isolated-db.mjs seed
 //   node scripts/isolated-db.mjs dev
 //   node scripts/isolated-db.mjs e2e [spec-filter] [--app <previous checkout>]
@@ -20,8 +21,9 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { accessFingerprint, maintenanceMigrationSql, tableFingerprint } from "./apply-maintenance-migrations.mjs";
 import { marketMigrationSql } from "./apply-market-migrations.mjs";
-import { multiMarketProbeSql } from "./release-guard.mjs";
+import { maintenanceProbeSql, multiMarketProbeSql } from "./release-guard.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const projectId = "pickuply-markets";
@@ -107,6 +109,7 @@ function reset(through) {
     create schema public authorization pg_database_owner;
     grant usage on schema public to public, postgres, anon, authenticated, service_role;
     delete from auth.users;
+    delete from vault.secrets where name like 'phone_hmac_secret%';
     set local storage.allow_delete_query = 'true';
     delete from storage.objects;
     delete from storage.buckets;
@@ -229,8 +232,8 @@ function rehearse() {
 
   query(`select rehearsal.make_driver(20, '30132'); select rehearsal.make_job(105, 2, 'Dallas, 30132');
     update rehearsal.before_state set f = rehearsal.fingerprint();`);
-  migrate("9999");
-  expect("recovery applies the remaining migrations", query("select max(version) from supabase_migrations.schema_migrations") >= "0189");
+  migrate("0189");
+  expect("recovery applies the remaining migrations", query("select max(version) from supabase_migrations.schema_migrations") === "0189");
   expect("existing records are unchanged after all migrations", same());
   expect("no driver's access changed", query(`select count(*) from rehearsal.access_before b
     where b.sees is distinct from rehearsal.sees(b.n, 100) or b.eligible is distinct from rehearsal.eligible(b.n, 100)`) === "0");
@@ -240,7 +243,7 @@ function rehearse() {
   console.log(query(readFileSync(join(root, "scripts", "sql", "market-verify.sql"), "utf8")));
 
   const done = query("select rehearsal.market_state()");
-  migrate("9999");
+  migrate("0189");
   expect("running the migrations again changes nothing", query("select rehearsal.market_state()") === done);
   for (const version of ["0185", "0186", "0187", "0188", "0189"]) {
     expect(`applying ${version} a second time by hand is refused`, inTransaction(file(version)).status !== 0);
@@ -269,6 +272,80 @@ function rehearse() {
   expect("the release guard accepts the result", query(multiMarketProbeSql()).endsWith("multi-market-ready"));
 }
 
+// Rehearses the 0190-0195 release, its rollback, and the Dallas and Vault procedures.
+function rehearseMaintenance() {
+  if (query("select max(version) from supabase_migrations.schema_migrations") !== baselineVersion
+    || query("select count(*) from public.drivers") !== "0") {
+    fail("Start a fresh stack with: reset --through 0184");
+  }
+  const script = (name) => readFileSync(join(root, "scripts", "sql", name), "utf8");
+  const run = (input) => {
+    const result = psql(input);
+    if (result.status !== 0) fail(result.stderr);
+    return result.stdout.trim();
+  };
+  const latest = () => query("select max(version) from supabase_migrations.schema_migrations");
+  const schema = () => query(`select md5(string_agg(x, '|' order by x)) from (
+    select replace(pg_get_functiondef(oid), chr(13), '') || coalesce((select string_agg(a::text, ',' order by a::text) from unnest(proacl) a), '') x
+    from pg_proc where pronamespace = 'public'::regnamespace
+    union all select pg_get_triggerdef(oid) from pg_trigger where not tgisinternal
+    union all select table_name || column_name || udt_name from information_schema.columns where table_schema = 'public'
+    union all select tablename || policyname || coalesce(qual, '') from pg_policies where schemaname = 'public'
+    union all select conname from pg_constraint where connamespace = 'public'::regnamespace) s`);
+  const records = () => query(`select md5(string_agg(name || ${tableFingerprint}, ',' order by name) || ${accessFingerprint}) from rehearsal.maintenance_tables`);
+
+  run(script("market-rehearsal.sql"));
+  run(marketMigrationSql());
+  run(`update public.drivers set terms_version = 'driver-terms-v2', terms_accepted_at = now() - interval '20 days' where profile_id = rehearsal.u(10);
+    update public.drivers set terms_version = 'driver-terms-v1', terms_accepted_at = now() - interval '60 days' where profile_id = rehearsal.u(11);
+    create table rehearsal.maintenance_tables as select tablename::text as name from pg_tables where schemaname = 'public';`);
+  const original = schema();
+  const before = records();
+  const release = maintenanceMigrationSql();
+
+  expect("the release guard refuses the database before the migrations", psql(maintenanceProbeSql()).status !== 0);
+  const tampered = psql(release.replace("set constraints all immediate;", "update public.drivers set license_expires = current_date where profile_id = rehearsal.u(10);\nset constraints all immediate;"));
+  expect("a change to an existing record stops the release", /existing records changed.*drivers/.test(tampered.stderr));
+  const broken = psql(release.replace("notify pgrst", "select 1/0;\nnotify pgrst"));
+  expect("a failed release leaves the 0189 schema and records", broken.status !== 0 && latest() === "0189" && schema() === original && records() === before);
+
+  const started = Date.now();
+  expect("the release transaction applies 0190-0195", run(release).endsWith("maintenance migrations applied") && latest() === "0195");
+  console.log(`  took ${((Date.now() - started) / 1000).toFixed(1)}s`);
+  expect("existing records, driver access, coverage, and pricing are unchanged", records() === before);
+  expect("no driver's browsing or eligibility changed", query(`select count(*) from rehearsal.access_before b
+    where b.sees is distinct from rehearsal.sees(b.n, 100) or b.eligible is distinct from rehearsal.eligible(b.n, 100)`) === "0");
+  expect("terms history keeps each version and time", query(`select count(*) from public.driver_terms_acceptances a join public.drivers d on d.profile_id = a.driver_id
+    where a.version = d.terms_version and a.accepted_at = d.terms_accepted_at`) === "2");
+  expect("a second release transaction is refused", /not at migration 0189/.test(psql(release).stderr));
+  expect("the release guard accepts the result", run(maintenanceProbeSql()).endsWith("maintenance-ready"));
+  expect("the earlier market check still passes", psql(script("market-verify.sql")).status === 0);
+
+  const undo = ["0195", "0194", "0193", "0192", "0191", "0190"]
+    .map((v) => `${readFileSync(join(root, "supabase", "rollbacks", `${v}_rollback.sql`), "utf8")}\n;\n`).join("");
+  const undone = inTransaction(`${undo}\ndelete from supabase_migrations.schema_migrations where version > '0189';`);
+  if (undone.status !== 0) fail(undone.stderr);
+  expect("the schema rollback restores the 0189 schema and records", schema() === original && records() === before);
+  run(release);
+  expect("the release applies again after a rollback", latest() === "0195" && records() === before);
+
+  const open = script("dallas-recruitment-open.sql");
+  expect("opening Dallas without an approval reason is refused", /replace the placeholder/.test(psql(open).stderr));
+  run(open.replace("<REPLACE WITH WHO APPROVED AND WHY>", "Local rehearsal approval only"));
+  run(script("dallas-recruitment-verify.sql"));
+  expect("Dallas opens for recruitment only", true);
+  expect("Dallas requests cannot be opened during recruitment",
+    psql("update public.markets set requests_open = true where slug = 'dallas-fort-worth'").status !== 0);
+  run(script("dallas-recruitment-rollback.sql"));
+  run(script("dallas-recruitment-rollback.sql"));
+  expect("the Dallas rollback relocks the market and can be repeated", query("select activation_locked and not recruitment_open from public.markets where slug = 'dallas-fort-worth'") === "t");
+
+  const vault = script("configure-phone-hmac.sql");
+  expect("configuring the phone secret without a reason is refused", psql(vault).status !== 0);
+  const configured = run(`begin;\ndelete from vault.secrets where name = 'phone_hmac_secret';\n${vault.replace("REPLACE_THIS_WITH_YOUR_REASON", "Local rehearsal approval only")}\nselect public.phone_protection_state();\nrollback;`);
+  expect("the phone secret procedure reports only status", /^t\|t\|0\r?\nready$/.test(configured));
+}
+
 function seed() {
   execFileSync(process.execPath, [join(root, "scripts", "seed-local.mjs")], { cwd: root, env: localEnv(), stdio: "inherit" });
 }
@@ -287,7 +364,7 @@ function serve(env, cwd = root) {
 
 async function e2e(filter, previousApp) {
   // Older specs write straight to the shared database.
-  if (!/^market(-compat|s\.spec)?$/.test(filter)) fail("Use markets.spec, market-compat, or market.");
+  if (!/^(market(-compat|s\.spec)?|maintenance\.spec)$/.test(filter)) fail("Use markets.spec, market-compat, market, or maintenance.spec.");
   const env = localEnv();
   // Repeated runs would otherwise hit the sign-in limit.
   query("delete from public.rate_limit_events");
@@ -336,6 +413,7 @@ async function main() {
   else if (command === "test") runTests(rest[0]);
   else if (command === "reset") reset(through);
   else if (command === "rehearse") rehearse();
+  else if (command === "rehearse-maintenance") rehearseMaintenance();
   else if (command === "seed") seed();
   else if (command === "dev") serve(localEnv());
   else if (command === "e2e") await e2e(rest[0] ?? "markets.spec", rest[1] === "--app" ? rest[2] : undefined);
@@ -343,7 +421,7 @@ async function main() {
     if (!existsSync(workdir)) fail("There is no isolated stack.");
     execFileSync("supabase", ["stop", "--project-id", projectId, "--workdir", workdir, ...(command === "destroy" ? ["--no-backup"] : [])], { stdio: "inherit" });
     if (command === "destroy") rmSync(workdir, { recursive: true, force: true });
-  } else fail("Commands: start, migrate, reset, status, sql, test, rehearse, seed, dev, e2e, stop, destroy");
+  } else fail("Commands: start, migrate, reset, status, sql, test, rehearse, rehearse-maintenance, seed, dev, e2e, stop, destroy");
 }
 
 if (process.argv[1]?.replaceAll("\\", "/").endsWith("/scripts/isolated-db.mjs")) await main();

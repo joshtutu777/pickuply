@@ -82,6 +82,8 @@ import {
   reviewedExpiredPaymentNoticeMigration,
   reviewedMultiMarketMigrations,
   readMultiMarketReady,
+  reviewedMaintenanceMigrations,
+  readMaintenanceReady,
   reviewedTransactionalMigration,
   transactionalMigrationApplied,
   verifyGithubBranch,
@@ -150,7 +152,8 @@ function assertReleaseBlock(result, baseline, release, options) {
     .filter((path) => path !== reviewedPostDeliveryTipsReadyMigration || options?.postDeliveryTipsApplied !== true)
     .filter((path) => path !== reviewedRestoreDeferredMigration || options?.restoreDeferredApplied !== true)
     .filter((path) => path !== reviewedExpiredPaymentNoticeMigration || options?.expiredPaymentNoticeApplied !== true)
-    .filter((path) => !reviewedMultiMarketMigrations.includes(path) || options?.multiMarketReady !== true);
+    .filter((path) => !reviewedMultiMarketMigrations.includes(path) || options?.multiMarketReady !== true)
+    .filter((path) => !reviewedMaintenanceMigrations.includes(path) || options?.maintenanceReady !== true);
   if (added.length === 0) {
     assert.deepEqual(result.failures, []);
     assert.equal(result.ok, true);
@@ -754,6 +757,23 @@ test("E16 the five multi-market migrations pass only together and only when the 
   assert.equal(await readMultiMarketReady({}), false);
 });
 
+test("E17 the six maintenance migrations pass only together and only when the hosted check passes", async () => {
+  const commit = readCommit(root, "HEAD");
+  const reviewed = reviewedMaintenanceMigrations.map((path) => ({ path, oid: "reviewed" }));
+  const baseline = commit.migrations.filter((entry) => !reviewedMaintenanceMigrations.includes(entry.path));
+  const blockedPaths = (releaseMigrations, maintenanceReady) =>
+    evaluateRelease(releaseOf(commit.sha, { baselineMigrations: baseline, releaseMigrations, maintenanceReady }))
+      .failures.filter((failure) => failure.includes("new migration files"));
+  assert.equal(reviewed.length, 6);
+  assert.equal(blockedPaths([...baseline, ...reviewed], false).length, 6);
+  assert.equal(blockedPaths([...baseline, ...reviewed], undefined).length, 6);
+  assert.equal(blockedPaths([...baseline, ...reviewed.slice(0, 5)], true).length, 5);
+  assert.deepEqual(blockedPaths([...baseline, ...reviewed], true), []);
+  const extra = { path: "supabase/migrations/0196_unreviewed.sql", oid: "extra" };
+  assert.equal(blockedPaths([...baseline, ...reviewed, extra], true).length, 1);
+  assert.equal(await readMaintenanceReady({}), false);
+});
+
 test("F a missing required route is refused", () => {
   const commit = readCommit(root, "HEAD");
   const result = evaluateRelease(
@@ -1094,6 +1114,7 @@ test("the current production commit passes source and ancestry checks", { timeou
   const restoreDeferredApplied = await readRestoreDeferredApplied(env);
   const expiredPaymentNoticeApplied = await readExpiredPaymentNoticeApplied(env);
   const multiMarketReady = await readMultiMarketReady(env);
+  const maintenanceReady = await readMaintenanceReady(env);
   const messageControlsApplied = await readMessageControlsApplied(env);
   const stageOne = await readStageOneApplied(env);
   const gates = {
@@ -1120,6 +1141,7 @@ test("the current production commit passes source and ancestry checks", { timeou
     restoreDeferredApplied,
     expiredPaymentNoticeApplied,
     multiMarketReady,
+    maintenanceReady,
     messageControlsApplied,
     ...stageOne,
   };

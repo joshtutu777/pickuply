@@ -130,6 +130,7 @@ end;
 $$;
 
 select public.set_market_activation_lock('dallas-fort-worth', false, 'Local test fixture only');
+select public.set_market_stage_authorization('dallas-fort-worth', s, true, 'Local test fixture only') from unnest(array['driver_approval', 'customer_requests', 'paid_bookings']) s;
 select pg_temp.make_user(1, 'admin');
 select pg_temp.make_user(2);
 

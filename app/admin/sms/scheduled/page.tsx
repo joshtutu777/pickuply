@@ -4,7 +4,8 @@ import { cancelSmsCampaign, updateSmsCampaign } from "@/app/admin/sms/actions";
 import { SmsSectionNav } from "@/components/admin/sms-section";
 import { LoadingMain } from "@/components/loading-main";
 import { requireAdmin } from "@/lib/auth/session";
-import { audienceRule, type SmsAudience } from "@/lib/sms/center";
+import { loadMarkets } from "@/lib/markets";
+import { savedAudienceRule, smsMarket } from "@/lib/sms/market-audience";
 import { createClient } from "@/lib/supabase/server";
 import { formatUsWhen } from "@/lib/time/when";
 
@@ -23,12 +24,6 @@ export default function ScheduledPage({
   );
 }
 
-function rule(value: unknown): string {
-  const audience = value as SmsAudience | null;
-  if (!audience || typeof audience !== "object" || !("kind" in audience)) return "Chosen audience";
-  return audienceRule(audience);
-}
-
 async function Scheduled({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdmin("/admin/sms/scheduled");
   const query = await searchParams;
@@ -41,12 +36,13 @@ async function Scheduled({ searchParams }: { searchParams: Promise<Record<string
     .order("scheduled_for", { ascending: true })
     .limit(30);
   const rows = data ?? [];
+  const markets = ((await loadMarkets()) ?? []).map(smsMarket);
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
       <p className="text-sm font-semibold tracking-wide text-brand uppercase">Admin</p>
       <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-ink">Scheduled</h1>
-      <p className="mt-3 text-base text-ink">Times are Eastern. Online drivers are counted again at send time. Cancel a text before that time to stop it.</p>
+      <p className="mt-3 text-base text-ink">Times are Eastern. Driver audiences are counted again at send time. Cancel a text before that time to stop it.</p>
       <SmsSectionNav current="scheduled" />
       {error ? <p role="alert" className="mt-4 text-base text-danger">{error}</p> : null}
       {query.saved === "morning" ? (
@@ -60,7 +56,7 @@ async function Scheduled({ searchParams }: { searchParams: Promise<Record<string
         {rows.map((row) => (
           <li key={row.id} className="rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
             <p className="font-semibold text-ink">{row.status === "sending" ? "Sending" : formatUsWhen(row.scheduled_for)}</p>
-            <p className="mt-1 text-sm text-muted">{rule(row.audience)} · about {row.estimated_count ?? 0} when it was saved · {row.purpose}</p>
+            <p className="mt-1 text-sm text-muted">{savedAudienceRule(row.audience, markets, true)} · about {row.estimated_count ?? 0} when it was saved · {row.purpose}</p>
             <p className="mt-2 text-base text-ink">{row.body}</p>
             {row.status === "scheduled" ? (
               <div className="mt-3 grid gap-3">

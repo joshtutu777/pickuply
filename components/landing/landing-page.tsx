@@ -3,8 +3,10 @@ import Link from "next/link";
 import { CookieSettingsLink } from "@/components/analytics/cookie-settings-link";
 import { TrackedLink } from "@/components/analytics/tracked-link";
 import { BetaBadge } from "@/components/beta-badge";
+import { DriveLink } from "@/components/landing/drive-link";
 import { PaymentProtection } from "@/components/payments/payment-protection";
 import { InstallButton } from "@/components/pwa/install-button";
+import { recruitingCampaignMarkets, serviceAreaCopy, type ServiceAreaMarket } from "@/lib/marketing/service-area";
 import type { ReactNode } from "react";
 
 const services = [
@@ -42,7 +44,19 @@ const services = [
   },
 ] as const;
 
-export function LandingPage({ blog = null, account, proof }: { blog?: ReactNode; account: ReactNode; proof: ReactNode }) {
+export function LandingPage({
+  blog = null,
+  account,
+  proof,
+  markets = null,
+}: {
+  blog?: ReactNode;
+  account: ReactNode;
+  proof: ReactNode;
+  markets?: ServiceAreaMarket[] | null;
+}) {
+  const area = serviceAreaCopy(markets);
+  const campaigns = recruitingCampaignMarkets(markets);
   return (
     <div className="bg-[#F4F1EB] text-[#14211B]">
       <header className="border-b border-[#E4DED2] bg-[#FFFDF8]">
@@ -68,9 +82,9 @@ export function LandingPage({ blog = null, account, proof }: { blog?: ReactNode;
             <Link href="/blog" className="px-2 py-2 text-[13px] font-medium text-[#14211B] sm:px-3 sm:py-2.5 sm:text-base">
               Blog
             </Link>
-            <Link href="/drive" className="px-2 py-2 text-[13px] font-medium text-[#14211B] sm:px-3 sm:py-2.5 sm:text-base">
+            <DriveLink markets={campaigns} className="px-2 py-2 text-[13px] font-medium text-[#14211B] sm:px-3 sm:py-2.5 sm:text-base">
               Drive with us
-            </Link>
+            </DriveLink>
             {account}
           </nav>
         </div>
@@ -80,7 +94,7 @@ export function LandingPage({ blog = null, account, proof }: { blog?: ReactNode;
         <section id="top" className="mx-auto flex max-w-[1160px] flex-wrap items-center gap-[30px] px-6 pt-[38px] pb-10 sm:gap-14 sm:pt-[72px] sm:pb-14">
           <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-[22px]">
             <span className="self-start rounded-full bg-[#E3F0E8] px-3.5 py-1.5 text-sm font-semibold text-[#17573E]">
-              Early access · Serving Georgia
+              {area.badge}
             </span>
             <h1 className="font-display text-[clamp(40px,10vw,60px)] leading-[1.04] font-semibold tracking-[-0.02em] sm:text-[64px]">
               Say yes to the deal. We&apos;ll do the rest.
@@ -94,9 +108,9 @@ export function LandingPage({ blog = null, account, proof }: { blog?: ReactNode;
                 Post a pickup
                 <Arrow />
               </TrackedLink>
-              <TrackedLink href="/drive" event="homepage_driver_click" className="inline-flex items-center rounded-full border-[1.5px] border-[#CFC7B8] bg-[#FFFDF8] px-[26px] py-4 text-lg font-semibold text-[#14211B]">
+              <DriveLink markets={campaigns} tracked className="inline-flex items-center rounded-full border-[1.5px] border-[#CFC7B8] bg-[#FFFDF8] px-[26px] py-4 text-lg font-semibold text-[#14211B]">
                 Drive with us
-              </TrackedLink>
+              </DriveLink>
             </div>
             <div className="flex min-w-0 flex-col items-start gap-4">
               {proof}
@@ -140,12 +154,12 @@ export function LandingPage({ blog = null, account, proof }: { blog?: ReactNode;
               <div className="flex flex-col gap-2 rounded-[18px] bg-[#F4F1EB] px-4 py-3.5">
                 <div className="flex items-center gap-2.5 text-[15px]">
                   <span className="size-2.5 shrink-0 rounded-full bg-[#17573E]" />
-                  Pickup · Smyrna, GA
+                  Pickup · {area.examplePickup}
                 </div>
                 <div className="ml-1 h-3.5 border-l-2 border-dashed border-[#A8B5AD]" />
                 <div className="flex items-center gap-2.5 text-[15px]">
                   <span className="size-2.5 shrink-0 rounded-[3px] bg-[#14211B]" />
-                  Drop-off · Austell, GA
+                  Drop-off · {area.exampleDropoff}
                 </div>
               </div>
               <div className="flex items-baseline justify-between">
@@ -189,7 +203,7 @@ export function LandingPage({ blog = null, account, proof }: { blog?: ReactNode;
         <section id="atlanta" className="mx-auto max-w-[900px] px-6 pt-8 pb-2 text-left sm:pt-10">
           <div className="flex max-w-[36rem] flex-col gap-3">
             <h2 className="font-display text-[30px] leading-[1.15] font-semibold text-[#14211B] sm:text-[40px]">
-              Local Pickup &amp; Delivery in Metro Atlanta
+              {area.heading}
             </h2>
             <p className="text-base leading-relaxed text-[#46544C] sm:text-lg">
               Found something on Facebook Marketplace, Home Depot, IKEA, or at a yard sale that won&apos;t fit in your car?
@@ -257,10 +271,11 @@ export function LandingPage({ blog = null, account, proof }: { blog?: ReactNode;
             <Step n="4" title="Charged after delivery" text="Your card is authorized when you pay, and charged once your item arrives." icon="card" />
           </ol>
           <div className="flex flex-wrap items-center gap-6 rounded-[22px] border border-[#E4DED2] bg-[#FFFDF8] p-6">
-            <GeorgiaMap />
+            {area.showGeorgiaMap ? <GeorgiaMap /> : <ServiceAreaPin />}
             <div className="min-w-0 flex-1">
-              <p className="font-display text-[28px] font-semibold">Serving Georgia</p>
-              <p className="mt-2 max-w-xl text-[#46544C]">Pickup and delivery across Georgia.</p>
+              <p className="font-display text-[28px] font-semibold">{area.title}</p>
+              <p className="mt-2 max-w-xl text-[#46544C]">{area.detail}</p>
+              {area.comingSoon ? <p className="mt-2 max-w-xl text-[#46544C]">{area.comingSoon}</p> : null}
             </div>
           </div>
         </section>
@@ -287,10 +302,10 @@ export function LandingPage({ blog = null, account, proof }: { blog?: ReactNode;
               <div className="flex items-center gap-3"><PinIcon />Choose jobs in your areas</div>
               <div className="flex items-center gap-3"><WalletIcon />Set your own price on each offer</div>
               <div className="flex items-center gap-3"><ClockIcon />Work when you want</div>
-              <TrackedLink href="/drive" event="homepage_driver_click" className="mt-2 inline-flex items-center gap-2.5 self-start rounded-full bg-[#14211B] px-6 py-3.5 text-[17px] font-semibold text-[#FFFDF8]">
+              <DriveLink markets={campaigns} tracked className="mt-2 inline-flex items-center gap-2.5 self-start rounded-full bg-[#14211B] px-6 py-3.5 text-[17px] font-semibold text-[#FFFDF8]">
                 Apply to drive
                 <Arrow size={18} />
-              </TrackedLink>
+              </DriveLink>
             </div>
           </div>
         </section>
@@ -315,7 +330,7 @@ export function LandingPage({ blog = null, account, proof }: { blog?: ReactNode;
           <div className="flex flex-col gap-1.5">
             <span className="font-display text-[22px] font-semibold">Pickuply</span>
             <span className="text-[#46544C]">You Find It. We Pick It Up.</span>
-            <span className="text-[15px] text-[#46544C]">Serving Georgia · Early access</span>
+            <span className="text-[15px] text-[#46544C]">{area.footer}</span>
           </div>
           <nav aria-label="Footer" className="flex flex-wrap items-start gap-x-5 gap-y-2">
             <Link href="/terms" className="py-2 font-medium text-[#14211B]">Terms</Link>
@@ -354,6 +369,22 @@ function GeorgiaMap() {
         strokeWidth="2.5"
         strokeLinejoin="round"
       />
+    </svg>
+  );
+}
+
+/** Neutral artwork, the same size as the Georgia outline, for any other set of markets. */
+function ServiceAreaPin() {
+  return (
+    <svg viewBox="0 0 120 170" className="h-40 w-28 shrink-0 text-[#17573E]" aria-hidden="true">
+      <path
+        d="M108 70c0 34-36 70-44.6 78a5 5 0 0 1-6.8 0C48 140 12 104 12 70a48 48 0 0 1 96 0z"
+        fill="#E3F0E8"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+      />
+      <circle cx="60" cy="70" r="18" fill="none" stroke="currentColor" strokeWidth="2.5" />
     </svg>
   );
 }

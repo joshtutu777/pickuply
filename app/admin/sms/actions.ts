@@ -1,8 +1,10 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { optionalSmsBody, audienceFromForm, messagePreview, needsSendConfirm, operationalContentAllowed, scheduledInstant, smsPurposeFromForm } from "@/lib/sms/center";
+import { optionalSmsBody, messagePreview, needsSendConfirm, operationalContentAllowed, scheduledInstant, smsPurposeFromForm } from "@/lib/sms/center";
 import { dispatchDueSms } from "@/lib/sms/dispatch";
+import { audienceChoiceKey, audienceReviewKey, composeAudienceFromForm, describeMarketAudience, isMarketAudience, marketSendBlock, previewAppliedFilters, smsMarket } from "@/lib/sms/market-audience";
+import { loadMarkets } from "@/lib/markets";
 import { sendAdminSms } from "@/lib/sms";
 import { requireAdmin } from "@/lib/auth/session";
 import { formatUsPhone } from "@/lib/phone";
@@ -16,6 +18,8 @@ export type ComposeState = {
   segments?: number;
   cents?: number;
   rule?: string;
+  choiceKey?: string;
+  reviewKey?: string;
   needsConfirm?: boolean;
   deferred?: boolean;
 } | null;
@@ -44,6 +48,9 @@ function safeError(message: string): string {
     "future time",
     "happens twice",
     "does not exist",
+    "Choose at least one market",
+    "Choose approved drivers",
+    "Only approved drivers",
   ];
   if (allowed.some((item) => text.includes(item))) return text;
   return "That text could not be saved.";
@@ -51,7 +58,7 @@ function safeError(message: string): string {
 
 export async function composeSms(_previous: ComposeState, formData: FormData): Promise<ComposeState> {
   await requireAdmin("/admin/sms/compose");
-  const parsed = audienceFromForm(formData);
+  const parsed = composeAudienceFromForm(formData);
   if ("error" in parsed) return { error: parsed.error };
   const purpose = smsPurposeFromForm(formData);
   const draft = messagePreview(String(formData.get("body") ?? ""), 1);
@@ -62,7 +69,7 @@ export async function composeSms(_previous: ComposeState, formData: FormData): P
   const supabase = await createClient();
   const preview = await supabase.rpc("admin_sms_preview", { purpose, audience: parsed.audience });
   if (preview.error) return { error: safeError(preview.error.message) };
-  const result = preview.data as { count?: number; names?: string[] } | null;
+  const result = preview.data as { count?: number; names?: string[]; market_ids?: unknown; driver_status?: unknown } | null;
   const count = Number(result?.count ?? 0);
   const priced = messagePreview(String(formData.get("body") ?? ""), count);
   if ("error" in priced) return { error: priced.error };
@@ -73,6 +80,17 @@ export async function composeSms(_previous: ComposeState, formData: FormData): P
     cents: priced.cents,
     needsConfirm: needsSendConfirm(count),
   };
+  if (isMarketAudience(parsed.audience)) {
+    if (!previewAppliedFilters(parsed.audience, result)) {
+      return { error: "Market filters are not available yet. This text was not sent." };
+    }
+    const markets = await loadMarkets();
+    if (!markets) return { error: "Markets could not be loaded. Try again." };
+    state.rule = describeMarketAudience(parsed.audience, markets.map(smsMarket));
+    state.choiceKey = audienceChoiceKey(purpose, parsed.audience);
+    state.reviewKey = audienceReviewKey(purpose, parsed.audience, count);
+    state.needsConfirm = count > 0;
+  }
   if (count === 0) {
     if (parsed.audience.kind === "person") {
       return { ...state, error: "That person would not receive this text. Optional alerts are off, they opted out, or they replied STOP." };
@@ -86,6 +104,10 @@ export async function composeSms(_previous: ComposeState, formData: FormData): P
     return { ...state, error: "Nobody eligible would receive this text." };
   }
   if (formData.get("intent") !== "send") return state;
+  if (state.reviewKey) {
+    const blocked = marketSendBlock(formData, state.reviewKey);
+    if (blocked) return { ...state, error: blocked };
+  }
   if (state.needsConfirm && formData.get("confirm") !== "yes") {
     return { ...state, error: "Check the box to confirm this text." };
   }

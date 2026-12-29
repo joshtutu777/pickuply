@@ -94,7 +94,7 @@ async function HelpContent({ searchParams }: { searchParams: PageProps<"/help">[
           </ul>
         </section>
       ))}
-      <section className="mt-8">
+      <section id="support" className="mt-8 scroll-mt-24">
         <h2 className="font-display text-2xl font-semibold text-ink">Still need help?</h2>
         {error ? <p role="alert" className="mt-3 text-base text-danger">{error}</p> : null}
         <form action={createHelpRequest} className="mt-4 space-y-3">
@@ -110,7 +110,7 @@ async function HelpContent({ searchParams }: { searchParams: PageProps<"/help">[
           </label>
           <label className="block font-semibold" htmlFor="job">
             Related job
-            <select id="job" name="job" className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-paper px-4">
+            <select id="job" name="job" defaultValue={selected?.id ?? ""} className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-paper px-4">
               <option value="">None</option>
               {(jobs ?? []).map((job) => (
                 <option key={job.id} value={job.id}>

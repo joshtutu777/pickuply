@@ -3,6 +3,8 @@ import { homeFor } from "@/lib/auth/mode";
 import { readMode } from "@/lib/auth/mode-cookie";
 import { getOptionalSession } from "@/lib/auth/session";
 import { cityFromArea } from "@/lib/jobs/next-action";
+import { recruitingCampaignMarkets } from "@/lib/marketing/service-area";
+import { loadServiceAreaMarkets } from "@/lib/marketing/service-area-load";
 import { messageUnreadCount } from "@/lib/messages/unread-count";
 import { createClient } from "@/lib/supabase/server";
 import { SiteHeader } from "@/components/site-header";
@@ -24,7 +26,10 @@ import { roleBadgeForHome } from "@/lib/auth/role-badge";
 
 export async function HeaderSession() {
   const session = await getOptionalSession();
-  if (!session) return <SiteHeader state={{ status: "signed-out" }} />;
+  if (!session) {
+    const campaigns = recruitingCampaignMarkets(await loadServiceAreaMarkets());
+    return <SiteHeader state={{ status: "signed-out", campaigns }} />;
+  }
   const supabase = await createClient();
   const [{ count }, messageUnread] = await Promise.all([
     supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null),

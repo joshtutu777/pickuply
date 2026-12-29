@@ -1,6 +1,7 @@
 import { reviewDriverMarket, reviewMarketCredential } from "@/app/admin/markets/actions";
 import { Check, Choice, Field, Fold, reviewChoices, Save } from "@/components/admin/market-fields";
-import { loadMarkets } from "@/lib/markets";
+import { stageAuthorized, stageBlockedMessage } from "@/lib/markets/launch-stages";
+import { loadStatusMarkets } from "@/lib/markets/status-load";
 import { credentialColumns, credentialLabel, reusesDriverDocument, type Credential, type Requirement } from "@/lib/markets/admin";
 import { membershipLabel } from "@/lib/markets/rules";
 import { createClient } from "@/lib/supabase/server";
@@ -22,7 +23,7 @@ export async function DriverMarkets({
 }) {
   const supabase = await createClient();
   const [markets, members, readiness, requirements, credentials, history] = await Promise.all([
-    loadMarkets(),
+    loadStatusMarkets(),
     supabase.from("driver_markets").select("market_id, status, is_home, review_note").eq("driver_id", driverId),
     supabase.rpc("driver_market_readiness", { target_driver: driverId }),
     supabase.from("market_document_requirements").select("*").order("requirement"),
@@ -80,7 +81,12 @@ export async function DriverMarkets({
                     ? "All required credentials are current."
                     : "New work here is blocked until every required credential is approved and current."}
                 </p>
-                {member?.is_home && !accountApproved ? (
+                {stageAuthorized(market, "driver_approval") ? null : (
+                  <p className="rounded-2xl bg-brand-soft p-4 text-base text-ink">
+                    {stageBlockedMessage.driver_approval} You can still review credentials.
+                  </p>
+                )}
+                {member?.is_home && !accountApproved && stageAuthorized(market, "driver_approval") ? (
                   <p className="text-base text-ink">
                   Review these credentials, then use Approve driver below. Approving the account also approves this market.
                   The applicant can add missing documents from their driver home.

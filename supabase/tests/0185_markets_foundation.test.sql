@@ -261,6 +261,9 @@ select public.set_market_activation_lock('dallas-fort-worth', false, 'Local test
 select is((select row(recruitment_open, requests_open, paid_bookings_open)::text from public.markets where id = pg_temp.dfw()), '(f,f,f)', 'unlocking opens nothing');
 select is((select count(*)::int from public.audit_log where action = 'set_market_activation_lock'), 1, 'unlocking is audited');
 
+-- Launch stages are authorized so the clearance gate is what these checks test.
+select public.set_market_stage_authorization('dallas-fort-worth', s, true, 'Local test fixture only') from unnest(array['customer_requests', 'paid_bookings']) s;
+
 -- Compliance gate
 select throws_ok($$update public.markets set paid_bookings_open = true where id = pg_temp.dfw()$$, 'P0001', 'paid bookings need recorded legal and insurance clearance', 'the table itself refuses paid bookings without clearance');
 select throws_ok($$update public.markets set legacy_operating = true, legacy_compliance_exempt = true where id = pg_temp.dfw()$$, 'P0001', 'market identity cannot change', 'Dallas cannot take the legacy exemption');

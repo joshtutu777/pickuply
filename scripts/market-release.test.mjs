@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { maintenanceMigrationSql } from "./apply-maintenance-migrations.mjs";
 import { applyRefusals, marketMigrationSql } from "./apply-market-migrations.mjs";
 import { container, isolatedConfig, migrationFiles } from "./isolated-db.mjs";
-import { multiMarketProbeSql, reviewedMultiMarketMigrations } from "./release-guard.mjs";
+import { maintenanceProbeSql, multiMarketProbeSql, reviewedMaintenanceMigrations, reviewedMultiMarketMigrations } from "./release-guard.mjs";
 
 test("the isolated database uses its own project and ports", () => {
   const config = isolatedConfig(readFileSync(new URL("../supabase/config.toml", import.meta.url), "utf8"));
@@ -40,4 +41,18 @@ test("the release guard probe is read-only and requires Dallas to be locked", ()
   assert.match(sql, /begin transaction read only;/);
   assert.match(sql, /a new market is unlocked or open/);
   assert.match(sql, /Georgia activation flags are not all on/);
+});
+
+test("the maintenance release runs all six files and their checks in one transaction", () => {
+  const sql = maintenanceMigrationSql();
+  assert.ok(sql.startsWith("begin;"));
+  assert.equal(sql.match(/^commit;$/gm).length, 1);
+  const order = [...reviewedMaintenanceMigrations.map((path) => `-- ${path}`), "drivers can still read job_private",
+    "existing records changed during the migration", "\ncommit;"].map((text) => sql.indexOf(text));
+  assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])));
+  assert.equal(sql.match(/insert into supabase_migrations\.schema_migrations/g).length, 6);
+  assert.doesNotMatch(sql, /^rollback;/m);
+  const probe = maintenanceProbeSql();
+  assert.ok(probe.startsWith("set default_transaction_read_only = on;"));
+  assert.match(probe, /a new market is unlocked, open, or authorized/);
 });

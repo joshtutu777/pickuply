@@ -24,7 +24,10 @@ export async function removeCustomer(formData: FormData) {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("admin_remove_customer", { target });
   if (error) {
-    redirect(`${path}?error=${encodeURIComponent("The account could not be deleted.")}`);
+    const message = error.message.includes("lift the restriction")
+      ? "This account is suspended. Reinstate it first if this phone should be able to sign up again."
+      : "The account could not be deleted.";
+    redirect(`${path}?error=${encodeURIComponent(message)}`);
   }
   const code = typeof data === "string" ? data : "";
   if (code === "removed" || code === "already_removed") {

@@ -189,9 +189,18 @@ test("Georgia workflows work on the migrated database", async ({ browser }) => {
   await fresh.getByLabel("Email address").fill("riley.driver@pickuply.test");
   const home = fresh.getByRole("group", { name: "Home address" });
   await home.getByLabel("Street").fill("10 Test Street");
-  await home.getByLabel("City").fill("Austell");
-  await home.getByLabel("ZIP").fill("30106");
-  await fresh.locator("#coverage-city").selectOption("Austell");
+  if (await fresh.locator("#home-zip").count()) {
+    await home.getByLabel("ZIP").fill("30106");
+    await expect(home.getByLabel("City")).toHaveValue("Austell");
+    await expect(home.getByLabel("State")).toHaveValue("Georgia");
+    await fresh.locator("#coverage-city").fill("Austell");
+    await fresh.locator("#coverage-city-results").getByRole("button", { name: "Austell", exact: true }).click();
+  } else {
+    // The previous app has a typed city and a city dropdown.
+    await home.getByLabel("City").fill("Austell");
+    await home.getByLabel("ZIP").fill("30106");
+    await fresh.locator("#coverage-city").selectOption("Austell");
+  }
   await fresh.locator("#vehicleType").selectOption("pickup");
   await fresh.getByRole("radio", { name: "Light load" }).check();
   await fresh.locator("#licenseExpires").fill("2028-12-31");

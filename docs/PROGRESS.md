@@ -1,5 +1,13 @@
 # Pickuply progress
 
+## Privacy and recruitment readiness candidate (2026-12-29)
+
+Prepared locally on `maintenance/privacy-and-recruitment-readiness`. Results, procedures, and open items are in `docs/MAINTENANCE_READINESS.md`. Nothing was merged, deployed, applied to the hosted database, published, or unlocked.
+
+Built: migrations `0190`–`0195` with rollbacks and tests (contact privacy, disciplinary removals, terms versions, launch stages, coverage per market, SMS market filters); ZIP-first driver signup and searchable coverage; dynamic homepage and pre-launch wording; Places diagnostics and routing; a scrolling mobile admin header; unpublished terms drafts and a Texas checklist in `docs/legal/`; `scripts/apply-maintenance-migrations.mjs`; and `e2e-local/maintenance.spec.ts`. The inbound webhook fix `46a8565` is included.
+
+Decisions: a dispute starts the same 24-hour clock as completion. `driver-terms-v2` stays current until v3 is approved. The homepage reads as before while Georgia is the only active market. Outdated fee labels in payment screens were left for a separate change.
+
 ## Multi-market infrastructure released (2026-12-29)
 
 Commit `215c847dd31d59fcb20648ae0332abebef8bd871` is live on DigitalOcean deployment `d7c05aeb-a846-474a-9d87-3f68c16a9b69`. Hosted migrations `0185_markets_foundation`, `0186_georgia_backfill`, `0187_job_market_and_isolation`, `0188_market_recruitment_and_admin`, and `0189_market_time_zones` were applied once in one transaction, so the hosted schema is `0189`. The rollback candidate is `a3d92a7c-afb8-4949-a942-90c5c1cc79ad` (`4f8fd27`), keeping the new schema. `scripts/approved-release.json` was updated in `0e0c43eedd4bcc448871397ee2371f4c830fd702` and accepted by `node scripts/release-guard.mjs --record`. Full results are in `docs/MULTI_MARKET.md`.

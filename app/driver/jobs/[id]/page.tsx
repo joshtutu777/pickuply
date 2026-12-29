@@ -22,6 +22,7 @@ import { JobMessages } from "@/components/messages/job-messages";
 import { statusLabel } from "@/components/request/job-status";
 import { acknowledgeJob } from "@/app/driver/jobs/actions";
 import { requireSignedIn } from "@/lib/auth/session";
+import { loadDriverJobDetails, loadDriverTimeline, withUnit } from "@/lib/jobs/contact-access";
 import { buildJobTracker, customerProgress, nextDriverAction } from "@/lib/jobs/tracker";
 import { formatCents } from "@/lib/money";
 import { earningsAvailability } from "@/lib/payments/earnings";
@@ -59,13 +60,9 @@ async function DriverJob({
     .eq("id", id)
     .maybeSingle();
   if (!job) notFound();
-  const [{ data: details }, { data: events }, { data: receipts }] = await Promise.all([
-    supabase
-      .from("job_private")
-      .select("customer_name, pickup_address, dropoff_address, access_notes, pickup_lat, pickup_lng, dropoff_lat, dropoff_lng")
-      .eq("job_id", id)
-      .maybeSingle(),
-    supabase.from("job_events").select("type, created_at, data").eq("job_id", id).order("created_at"),
+  const [{ details, failed: detailsFailed }, events, { data: receipts }] = await Promise.all([
+    loadDriverJobDetails(supabase, id),
+    loadDriverTimeline(supabase, id),
     supabase.from("job_photos").select("id").eq("job_id", id).eq("stage", "dump_receipt").limit(1),
   ]);
   const { data: ledger } =
@@ -107,14 +104,7 @@ async function DriverJob({
     dumpFeeCents: job.dump_fee_cents,
     requireDisposalReceipt: job.require_disposal_receipt,
     hasDumpReceipt: (receipts ?? []).length > 0,
-    events: (events ?? []).map((event) => {
-      const data = event.data as { to?: string } | null;
-      return {
-        type: event.type,
-        createdAt: event.created_at,
-        toStatus: typeof data?.to === "string" ? data.to : null,
-      };
-    }),
+    events,
   });
   const { data: settings } = await supabase
     .from("platform_settings")
@@ -283,20 +273,42 @@ async function DriverJob({
       {details ? (
         <section className="mt-3 space-y-2 text-base text-ink">
           <h2 className="text-lg font-semibold">Addresses</h2>
-          <p>{details.pickup_address}</p>
-          {details.dropoff_address ? <p>Drop-off: {details.dropoff_address}</p> : null}
+          <p>{withUnit(details.pickup_address, details.pickup_unit)}</p>
+          {details.dropoff_address ? <p>Drop-off: {withUnit(details.dropoff_address, details.dropoff_unit)}</p> : null}
           {details.pickup_address ? (
             <MapsLink address={details.pickup_address} label="Open pickup in Maps" />
           ) : null}
           {details.dropoff_address ? (
             <MapsLink address={details.dropoff_address} label="Open drop-off in Maps" />
           ) : null}
-          {details.customer_name || details.access_notes ? (
+          {details.customer_name || details.access_notes || details.delivery_notes ? (
             <DetailsFold title="Notes">
               {details.customer_name ? <p>{details.customer_name}</p> : null}
               {details.access_notes ? <p>Access: {details.access_notes}</p> : null}
+              {details.delivery_notes ? <p>Instructions: {details.delivery_notes}</p> : null}
             </DetailsFold>
           ) : null}
+          {details.visible_until ? (
+            <p className="text-sm text-muted">
+              These details are hidden after {formatLocalWhen(details.visible_until, embeddedTimeZone(job.markets))}.
+            </p>
+          ) : null}
+        </section>
+      ) : detailsFailed ? (
+        <p role="alert" className="mt-3 text-base text-danger">
+          We couldn&apos;t load the addresses. Refresh this page to try again.
+        </p>
+      ) : job.status === "completed" || job.status === "disputed" ? (
+        <section className="mt-3 space-y-1 text-base text-ink">
+          <p>Addresses and private details are hidden 24 hours after a job ends or a problem is reported.</p>
+          <p>
+            {job.status === "disputed"
+              ? "Pickuply support can share what you need while this problem is reviewed."
+              : "If you need something from this job, ask Pickuply support."}
+          </p>
+          <Link href={`/help?job=${job.id}#support`} className="inline-flex min-h-12 items-center font-semibold text-brand">
+            Contact support
+          </Link>
         </section>
       ) : (
         <p className="mt-3 text-base text-muted">The street address appears after you are assigned.</p>
@@ -313,16 +325,7 @@ async function DriverJob({
             paymentStatus: job.payment_status,
             service: job.service,
             pricingMethod: job.pricing_method,
-            events: tracker.steps.length
-              ? (events ?? []).map((event) => {
-                  const data = event.data as { to?: string } | null;
-                  return {
-                    type: event.type,
-                    createdAt: event.created_at,
-                    toStatus: typeof data?.to === "string" ? data.to : null,
-                  };
-                })
-              : [],
+            events: tracker.steps.length ? events : [],
           })}
         />
       </DetailsFold>

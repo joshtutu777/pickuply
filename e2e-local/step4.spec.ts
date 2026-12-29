@@ -189,8 +189,9 @@ async function onboard(page: Page, name: string) {
   await page.goto("/driver/onboarding");
   await page.locator("#fullName").fill(name);
   await page.getByLabel("Street").fill("10 Test Street");
-  await page.getByLabel("City").fill("Austell");
   await page.getByLabel("ZIP").fill("30106");
+  await expect(page.getByLabel("City")).toHaveValue("Austell");
+  await expect(page.locator("#coverage-city")).toBeVisible();
   await page.locator("#vehicleType").selectOption("pickup");
   await page.getByRole("radio", { name: "Light load" }).check();
   await page.locator("#licenseExpires").fill("2027-12-31");
