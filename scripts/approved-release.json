@@ -1,12 +1,12 @@
 {
   "repository": "joshtutu777/pickuply",
   "branch": "main",
-  "sha": "215c847dd31d59fcb20648ae0332abebef8bd871",
-  "deploymentId": "fb1aaf95-945c-4305-9aac-769bc07e36ab",
+  "sha": "ea271ebe8e31a0ec3be78f3ddfaef24110ac468c",
+  "deploymentId": "f432295c-47d6-4433-891b-2d401975c1a6",
   "provider": "digitalocean",
   "appId": "89598ad1-65d8-47cf-8ace-3950e4ba3434",
-  "migration": "Hosted schema is 0189. Migrations 0185_markets_foundation.sql, 0186_georgia_backfill.sql, 0187_job_market_and_isolation.sql, 0188_market_recruitment_and_admin.sql, and 0189_market_time_zones.sql were applied once in one transaction.",
-  "tests": "DigitalOcean API verified the live deployment active and the web source hash 215c847 on branch main. Georgia stayed open with 952 ZIP codes and unchanged driver access. Dallas stayed closed and locked with 90 ZIP codes. Thirty-minute monitoring stayed healthy. The same commit was redeployed at 2026-12-29T12:40:12Z by the separately coordinated app configuration update, replacing deployment d7c05aeb-a846-474a-9d87-3f68c16a9b69. Production street address suggestions work again.",
+  "migration": "Hosted schema is 0199. Migrations 0190_customer_contact_privacy.sql through 0199_sms_opt_out_enforcement.sql were applied once in one transaction at 2026-12-29T18:54:03Z with no active real bookings. Existing rows, driver access, coverage, and pricing were unchanged. The assignment hold was lifted at 2026-12-29T19:19:26Z. phone_hmac_secret was configured in Supabase Vault at 2026-12-29T19:19:48Z.",
+  "tests": "DigitalOcean API verified the live deployment active and the web source hash ea271eb on branch main. This is approved candidate 4f64941 with only the Customer Terms date changed to December 29, 2026. 886 unit tests, typecheck, and the build passed. Read-only production checks confirmed drivers cannot read customer contact, private job fields, or payment ids, driver access expires after 24 hours, customers and admins keep access, and drivers keep history, earnings, tips, and payouts. Six SMS opt-outs are enforced and the reconciliation dry run found no others. Service fee 5%, commission 15%. Georgia stayed fully open and Dallas stayed closed and locked. Thirty-minute monitoring stayed healthy. Signed-in screens were verified locally only.",
   "scheduler": {
     "vercel": [
       "/api/cron/sms * * * * *",
@@ -23,10 +23,11 @@
       "pickuply-payout-watchdog 3,18,33,48 * * * *",
       "pickuply-cron-history 15 7 * * *"
     ],
-    "digitalocean": "Production host. Scheduler settings were not changed in this multi-market infrastructure release."
+    "digitalocean": "Production host. Scheduler settings were not changed in this privacy and maintenance release."
   },
   "rollbackDeploymentId": "dpl_66QNCfK41LxJ7i5YyCohxV1qdr7p",
-  "previousProductionDeploymentId": "a3d92a7c-afb8-4949-a942-90c5c1cc79ad",
+  "previousProductionDeploymentId": "fb1aaf95-945c-4305-9aac-769bc07e36ab",
   "rollbackProvider": "vercel",
-  "uploadedMetadataSha": "215c847dd31d59fcb20648ae0332abebef8bd871"
+  "uploadedMetadataSha": "ea271ebe8e31a0ec3be78f3ddfaef24110ac468c",
+  "recovery": "Keep schema 0199. Fix forward, or prepare the security-preserving recovery app with node scripts/prepare-maintenance-recovery.mjs --prepare and deploy it with node scripts/release-deploy.mjs, following section 9 of docs/MAINTENANCE_READINESS.md. Do not roll back to fb1aaf95-945c-4305-9aac-769bc07e36ab or the older Vercel deployment, and do not reverse 0190, 0196, or any other security migration."
 }
