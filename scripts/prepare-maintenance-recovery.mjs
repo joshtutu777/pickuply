@@ -24,6 +24,8 @@ export const privacyPaths = [
   "lib/jobs/contact-access.test.ts",
   "lib/sms.ts",
   "lib/sms/gateway.ts",
+  // scripts/reconcile-sms-opt-outs.ts stays in the recovery checkout and imports this.
+  "lib/sms/reconcile.ts",
 ];
 
 const edits = {

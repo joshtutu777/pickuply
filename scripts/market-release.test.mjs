@@ -76,6 +76,9 @@ test("the assignment hold ends only when this compatible commit is live", () => 
 test("the recovery app keeps the privacy changes and leaves the schema alone", () => {
   assert.deepEqual(restoredPaths, ["app", "components", "lib", "package.json"]);
   for (const path of privacyPaths) readFileSync(new URL(`../${path}`, import.meta.url));
+  // The reconciliation command survives recovery, so its import must survive too.
+  assert.match(readFileSync(new URL("./reconcile-sms-opt-outs.ts", import.meta.url), "utf8"), /"\.\.\/lib\/sms\/reconcile"/);
+  assert.ok(privacyPaths.includes("lib/sms/reconcile.ts"));
   const show = (path) => execFileSync("git", ["show", `${previousApp}:${path}`], { encoding: "utf8" });
   for (const path of editedPaths) applyRecoveryEdits(path, show(path));
   assert.doesNotMatch(applyRecoveryEdits("app/driver/page.tsx", show("app/driver/page.tsx")), /from\("jobs"\)/);

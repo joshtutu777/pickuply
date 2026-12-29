@@ -2,7 +2,7 @@
 
 Prepared December 29, 2026 on `maintenance/privacy-and-recruitment-readiness`, from `main` at `b866b5c`. Everything here was built and tested locally. Nothing was merged into `main`, deployed, applied to the hosted database, configured in production, published, or sent. Dallas remains locked in production.
 
-**Final candidate.** The final tested commit carries the local tag `maintenance-candidate-2026-12-29-final`. A commit cannot contain its own id, so the commands below read the full id from that tag. The literal id is in the release report given to the owner. The earlier candidates `fa80452`, `b9f6248`, and `f07cd03` are superseded.
+**Final candidate.** The final tested commit carries the local tag `maintenance-candidate-2026-12-29-final`. A commit cannot contain its own id, so the commands below read the full id from that tag. The literal id is in the release report given to the owner. The earlier candidates `fa80452`, `b9f6248`, `f07cd03`, and `f93270c` are superseded.
 
 ## Status at a glance
 
@@ -292,7 +292,7 @@ $recovery = git rev-parse HEAD
 
 With approval, run `git push origin "${recovery}:refs/heads/main"`, update the `main` checkout, and run `node scripts/release-deploy.mjs --confirm-sha $recovery --confirm-deployment <live deployment id>`. If the hold is still on, lift it with `node scripts/apply-maintenance-migrations.mjs --lift-hold --confirm-sha $recovery`.
 
-The recovery app returns to the earlier screens, fee labels, and SMS keyword list. It keeps the check that runs before every text. Database protections, including opt-outs already recorded and local sending hours, remain.
+The recovery app returns to the earlier screens, fee labels, and SMS keyword list. It keeps the check that runs before every text and the reconciliation command. Database protections, including opt-outs already recorded and local sending hours, remain.
 
 ## 10. Phone protection configuration
 
