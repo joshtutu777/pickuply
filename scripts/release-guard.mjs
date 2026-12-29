@@ -1,8 +1,11 @@
 import { inspectCheckout } from "./dev-preflight.mjs";
+import { loadDotEnv, readReleaseGuardToken } from "./digitalocean-credentials.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+export { loadDotEnv };
 
 const here = dirname(fileURLToPath(import.meta.url));
 const shaPattern = /^[0-9a-f]{40}$/;
@@ -369,28 +372,6 @@ export function transactionalMigrationApplied(probe) {
     && probe?.claimExposed === true;
 }
 
-export function loadDotEnv(cwd) {
-  const candidates = [join(cwd, ".env.local")];
-  try {
-    const common = git(cwd, ["rev-parse", "--git-common-dir"]).trim().replaceAll("/", "\\");
-    candidates.push(join(dirname(common), ".env.local"));
-  } catch {
-    // A missing git directory leaves only the checkout-local env file.
-  }
-  for (const candidate of candidates) {
-    if (!existsSync(candidate)) continue;
-    const values = {};
-    for (const raw of readFileSync(candidate, "utf8").split(/\r?\n/)) {
-      const line = raw.trim();
-      if (!line || line.startsWith("#")) continue;
-      const split = line.indexOf("=");
-      if (split < 1) continue;
-      values[line.slice(0, split).trim()] = line.slice(split + 1).trim().replace(/^["']|["']$/g, "");
-    }
-    return values;
-  }
-  return {};
-}
 
 export function offerPhotoMigrationApplied(probe) {
   return probe?.photoReady === true;
@@ -927,31 +908,7 @@ export function vercelBin() {
 }
 
 function digitalOceanToken() {
-  const direct = String(process.env.DIGITALOCEAN_ACCESS_TOKEN ?? "").trim();
-  if (direct) return direct;
-  const fromFile = String(loadDotEnv(process.cwd()).DIGITALOCEAN_ACCESS_TOKEN ?? "").trim();
-  if (fromFile) return fromFile;
-  const paths = [
-    join(process.env.APPDATA || "", "doctl", "config.yaml"),
-    join(process.env.USERPROFILE || process.env.HOME || "", ".config", "doctl", "config.yaml"),
-  ];
-  for (const path of paths) {
-    if (!existsSync(path)) continue;
-    const text = readFileSync(path, "utf8");
-    const current = (text.match(/^context:\s*(\S+)/m) || [])[1] || "default";
-    const tokens = {};
-    const top = (text.match(/^access-token:\s*(\S+)\s*$/m) || [])[1];
-    if (top) tokens.default = top;
-    const authBlock = text.split(/^auth-contexts:\s*$/m)[1] || "";
-    for (const line of authBlock.split(/\r?\n/)) {
-      if (/^[A-Za-z0-9_-]+:/.test(line) && !/^\s/.test(line)) break;
-      const match = line.match(/^\s+([A-Za-z0-9_-]+):\s*(\S+)\s*$/);
-      if (match) tokens[match[1]] = match[2];
-    }
-    const token = tokens[current] || tokens.default || "";
-    if (token) return token;
-  }
-  return "";
+  return readReleaseGuardToken(process.cwd());
 }
 
 function digitalOceanApi(appId, path) {

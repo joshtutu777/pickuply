@@ -1,5 +1,15 @@
 # Pickuply progress
 
+## DigitalOcean deploy credential workflow (2026-12-28)
+
+The read-only release guard token `DIGITALOCEAN_ACCESS_TOKEN` is unchanged. A separate reusable `DIGITALOCEAN_DEPLOY_TOKEN` is stored in the shared gitignored main-checkout `.env.local`. Worktrees resolve both tokens from that shared file without copying secrets. `doctl` still holds a different expired token and is not used for deploys.
+
+`node scripts/digitalocean-credentials.mjs` verified both tokens, confirmed the read token cannot create a deployment, confirmed the deploy token can create an App Platform deployment, and confirmed automatic deploys are disabled. The permission probe posts to nonexistent app `00000000-0000-4000-8000-000000000000`, so it cannot start a production deployment. Token values were not printed.
+
+Creating a deployment requires DigitalOcean scope `app:update`, plus the required companion scopes `app:read`, `regions:read`, `sizes:read`, and `actions:read`. Setup, expiration, and rotation are in `docs/DIGITALOCEAN_CREDENTIALS.md`. The saved deploy token can create a deployment. Live scope probes also showed broader access than those custom scopes, including account, droplet, and domain reads. Future rotation should use the custom scopes only.
+
+The Twilio webhook repair deploy is still waiting. Hosted schema remains `0184`. Migration `0184` was not applied again. Historical SMS repairs were not repeated. Production is still deployment `2b0e6c5a-da9e-4fdd-a92a-5c40a85c8f89` at commit `9c5e4efc8f308afefc81f68ecafba9e9bc3f1950`. The release guard refuses this checkout while the credential workflow files are uncommitted. Dallas development was not changed.
+
 ## Twilio webhook production repair blocked at deploy (2026-12-28)
 
 The owner approved the controlled DigitalOcean release. Commit `3824aa6a72164364fe021227e7f29089ce088c3d` is on `main`. Hosted migration `0184_expired_payment_notice_claim.sql` was applied once. Hosted schema is `0184`. DigitalOcean app `89598ad1-65d8-47cf-8ace-3950e4ba3434` is still on deployment `2b0e6c5a-da9e-4fdd-a92a-5c40a85c8f89`, source commit `9c5e4efc8f308afefc81f68ecafba9e9bc3f1950`. The rollback deployment remains `a4289ade-fcf6-4912-aefe-54528f4402aa`. The available DigitalOcean token can read the app and cannot create a deployment. The deploy request returned 403. Vercel was not deployed. DNS, Stripe, environment keys, and scheduler settings were not changed. `scripts/approved-release.json` was not updated.

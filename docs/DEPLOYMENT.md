@@ -31,6 +31,8 @@ Set these on the server. Do not put the values in git. `NEXT_PUBLIC_*` values ar
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Browser push. |
 | `VAPID_PRIVATE_KEY` | Server only. |
 | `VAPID_SUBJECT` | Server only. |
+| `DIGITALOCEAN_ACCESS_TOKEN` | Local release guard only. Read-only. Not a DigitalOcean app runtime key. |
+| `DIGITALOCEAN_DEPLOY_TOKEN` | Local production deploy only. Separate from the read-only guard token. See `docs/DIGITALOCEAN_CREDENTIALS.md`. |
 | `RESEND_API_KEY` | Server only, if email alerts are on. |
 | `RESEND_FROM` | Server only, if email alerts are on. |
 
