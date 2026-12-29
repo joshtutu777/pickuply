@@ -235,7 +235,7 @@ Every step that touches production needs the owner's explicit approval. Use Powe
    ```powershell
    git push origin "${sha}:refs/heads/main"
    ```
-3. In a clean `main` checkout at `$sha` with the release credentials, run `npm run preflight` and `node scripts/digitalocean-credentials.mjs`.
+3. In a clean `main` checkout at `$sha` with the release credentials, run `npx next typegen`, `npm run preflight`, and `node scripts/digitalocean-credentials.mjs`.
 4. Run `node scripts/release-guard.mjs`. Only the nine unapplied migrations should be refused.
 5. Run `npm run test:unit`, `npm run typecheck`, and `npm run build` now, before the hold starts.
 6. Confirm a recent backup and preserve evidence as the assessment recommends. Run `node scripts/hosted-market-check.mjs verify` and `node scripts/hosted-market-check.mjs monitor`.
@@ -257,7 +257,7 @@ Keep schema `0198`. Do not run `0190_rollback.sql` or `0196_rollback.sql` in pro
 
 1. **The migration fails.** Nothing changed. Production continues on `0189`.
 2. **The deployment fails.** `fb1aaf95` keeps serving and the hold stays on. Investigate, then deploy a fix or the recovery app. A failed commit cannot be deployed again.
-3. **The new app is live with a problem.** Prefer fixing forward. Active deliveries continue throughout, because every option uses the same schema. If the live deployment is not yet recorded, record it in its own commit and run `node scripts/release-guard.mjs --record`.
+3. **The new app is live with a problem.** Prefer fixing forward. Active deliveries continue throughout, because every option uses the same schema. If the live deployment is not yet recorded, record it in its own commit on `main`, run `node scripts/release-guard.mjs --record`, and push that commit.
 
 To prepare the recovery app, which is the previous app plus the privacy changes:
 
@@ -267,6 +267,7 @@ cd ..\maintenance-recovery
 node scripts/prepare-maintenance-recovery.mjs --prepare
 git diff --cached --stat
 npm ci
+npx next typegen
 npm run test:unit
 npm run typecheck
 npm run build
