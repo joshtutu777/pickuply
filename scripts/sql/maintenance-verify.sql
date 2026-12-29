@@ -1,4 +1,4 @@
--- Read-only check to run right after migrations 0190-0198 and before the app deploys.
+-- Read-only check to run right after migrations 0190-0199 and before the app deploys.
 -- Stops with an error if any expectation fails.
 
 begin transaction read only;
@@ -68,6 +68,8 @@ begin
 
   -- Owner-only operations.
   foreach fn in array array['public.account_restriction_active(uuid)', 'public.sms_recipient_time_zones(uuid)',
+    'public.record_sms_resubscribe(text)', 'public.apply_sms_opt_out(text,text,timestamptz,text)',
+    'public.reconcile_sms_opt_outs(jsonb,boolean)', 'public.backfill_sms_opt_outs()',
     'public.configure_phone_hmac(text)', 'public.phone_hmac_secret_previous()',
     'public.set_market_stage_authorization(text,text,boolean,text)', 'public.set_market_activation_lock(text,boolean,text)',
     'public.publish_driver_terms(text,text,text,boolean)'] loop
@@ -81,7 +83,7 @@ begin
   -- Every new table has row security.
   if exists (select 1 from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and not relrowsecurity
     and relname in ('driver_disciplinary_removals', 'phone_hmac_keys', 'driver_terms_versions',
-      'driver_terms_acceptances', 'driver_market_coverage')) then
+      'driver_terms_acceptances', 'driver_market_coverage', 'sms_opt_outs')) then
     raise exception 'a new table has row security off';
   end if;
 
@@ -103,8 +105,21 @@ begin
     or not exists (select 1 from pg_trigger where tgrelid = 'public.job_offers'::regclass and tgname = 'a_job_offers_guard_closed') then
     raise exception 'the maintenance migrations are incomplete';
   end if;
+  if (select count(*) from pg_trigger where tgname in ('transactional_sms_skip_opted_out', 'sms_consents_keep_opt_out')) <> 2
+    or not has_function_privilege('service_role', 'public.sms_send_blocked(text)', 'execute')
+    or has_function_privilege('authenticated', 'public.sms_send_blocked(text)', 'execute')
+    or has_function_privilege('anon', 'public.admin_sms_opt_outs(uuid[])', 'execute')
+    or has_table_privilege('anon', 'public.sms_opt_outs', 'select')
+    or has_table_privilege('authenticated', 'public.sms_opt_outs', 'update') then
+    raise exception 'SMS opt-out enforcement is incomplete';
+  end if;
+  if exists (select 1 from public.sms_consents c join auth.users u on u.id = c.profile_id
+    where c.opted_out_at is not null and public.sms_e164(u.phone) is not null
+      and not exists (select 1 from public.sms_opt_outs o where (o.phone = public.sms_e164(u.phone) or o.profile_id = c.profile_id) and o.restored_at is null)) then
+    raise exception 'an existing SMS opt-out was not carried over';
+  end if;
   if exists (select 1 from pg_trigger where tgenabled <> 'O' and not tgisinternal
-    and tgrelid in ('public.jobs'::regclass, 'public.drivers'::regclass, 'public.profiles'::regclass, 'public.markets'::regclass)) then
+    and tgrelid in ('public.transactional_sms'::regclass, 'public.sms_consents'::regclass, 'public.jobs'::regclass, 'public.drivers'::regclass, 'public.profiles'::regclass, 'public.markets'::regclass)) then
     raise exception 'a trigger is disabled';
   end if;
 end;
@@ -117,6 +132,7 @@ from public.markets m order by m.legacy_operating desc;
 select (select version from public.driver_terms_versions where status = 'published') as current_terms,
   (select count(*) from public.driver_terms_acceptances) as acceptances,
   (select count(*) from public.driver_disciplinary_removals) as disciplinary_removals,
+  (select count(*) from public.sms_opt_outs where restored_at is null) as sms_opt_outs,
   public.phone_protection_state() as phone_protection;
 
 rollback;

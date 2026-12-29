@@ -795,6 +795,11 @@ async function deliver(io: TransactionalIo, plan: PlannedSms, counts: { sent: nu
   try {
     await io.started?.(plan.dedupeKey);
     const result = await io.send(plan.phone ?? "", plan.body);
+    if (!result.ok && result.error === "opted_out") {
+      await io.mark(plan.dedupeKey, "skipped", null, "opted_out");
+      counts.skipped += 1;
+      return;
+    }
     const decision = smsRetryDecision(resolveSmsOutcome(result), attempt);
     if (decision === "accept") {
       await io.mark(plan.dedupeKey, "accepted", result.sid, null);

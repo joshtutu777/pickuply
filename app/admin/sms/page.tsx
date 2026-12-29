@@ -6,6 +6,7 @@ import { SmsSectionNav } from "@/components/admin/sms-section";
 import { LoadingMain } from "@/components/loading-main";
 import { requireAdmin } from "@/lib/auth/session";
 import { formatUsPhone } from "@/lib/phone";
+import { optOutsByThread } from "@/lib/sms/opt-out-status";
 import { createClient } from "@/lib/supabase/server";
 import { formatUsWhen } from "@/lib/time/when";
 
@@ -42,6 +43,8 @@ async function Inbox({ searchParams }: { searchParams: Promise<Record<string, st
   }
   const { data, error } = await request;
   const rows = data ?? [];
+  const optOuts = rows.length > 0 ? await supabase.rpc("admin_sms_opt_outs", { threads: rows.map((row) => row.id) }) : null;
+  const optedOut = optOutsByThread(optOuts?.data);
   const filters = [
     ["all", "All"],
     ["unread", "Unread"],
@@ -70,6 +73,7 @@ async function Inbox({ searchParams }: { searchParams: Promise<Record<string, st
         ))}
       </div>
       {error ? <p role="alert" className="mt-4 text-base text-danger">Conversations could not be loaded.</p> : null}
+      {optOuts?.error ? <p role="alert" className="mt-4 text-base text-danger">Opt-out status could not be loaded. Open a conversation before replying.</p> : null}
       {!error && rows.length === 0 ? <p className="mt-6 text-base text-muted">No conversations yet.</p> : null}
       <ul className="mt-4 grid gap-3">
         {rows.map((row) => (
@@ -82,6 +86,7 @@ async function Inbox({ searchParams }: { searchParams: Promise<Record<string, st
                   row.contact_name ?? "Unknown number"
                 )}
                 {row.unread_count > 0 ? <span className="ml-2 rounded-full bg-brand px-2 py-1 text-xs text-white">{row.unread_count} new</span> : null}
+                {optedOut.has(row.id) ? <span className="ml-2 inline-block rounded-full bg-amber-100 px-2 py-1 text-xs text-amber-950 ring-1 ring-amber-400">Opted out of texts</span> : null}
               </p>
               <p className="mt-1 text-sm text-muted">{formatUsPhone(row.phone) ?? "Hidden number"} · {row.contact_role ?? "No account"}{row.last_at ? ` · ${formatUsWhen(row.last_at)}` : ""}</p>
               <Link href={`/admin/sms/${row.id}`} className="mt-2 block text-base text-ink">

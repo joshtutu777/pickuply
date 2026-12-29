@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { publicSiteUrl } from "@/lib/blog/site";
 import { cityFromArea } from "@/lib/jobs/next-action";
 import { sendEmail } from "@/lib/email";
-import { sendTransactionalSms } from "@/lib/sms";
+import { optedOutProfiles, sendTransactionalSms } from "@/lib/sms";
 import { createServiceClient } from "@/lib/supabase/service";
 import {
   alertDispatchBlock,
@@ -97,11 +97,12 @@ async function loadPeople(supabase: ServiceClient, ids: string[]): Promise<Map<s
   const unique = [...new Set(ids)];
   const people = new Map<string, Person>();
   if (unique.length === 0) return people;
-  const [{ data: profiles }, { data: drivers }, { data: prefs }, { data: consents }] = await Promise.all([
+  const [{ data: profiles }, { data: drivers }, { data: prefs }, { data: consents }, stopped] = await Promise.all([
     supabase.from("profiles").select("id, role, is_test, email").in("id", unique),
     supabase.from("drivers").select("profile_id, is_online").in("profile_id", unique),
     supabase.from("notification_preferences").select("profile_id, sms_enabled, email_enabled").in("profile_id", unique),
     supabase.from("sms_consents").select("profile_id, opted_out_at, consented_at").in("profile_id", unique),
+    optedOutProfiles(unique),
   ]);
   const online = new Map((drivers ?? []).map((row) => [row.profile_id as string, Boolean(row.is_online)]));
   const enabled = new Map((prefs ?? []).map((row) => [row.profile_id as string, Boolean(row.sms_enabled)]));
@@ -127,13 +128,14 @@ async function loadPeople(supabase: ServiceClient, ids: string[]): Promise<Map<s
   );
   for (const profile of profiles ?? []) {
     const consent = latestConsent.get(profile.id as string);
+    const optedOut = Boolean(consent?.opted_out_at) || stopped.has(profile.id as string);
     people.set(profile.id as string, {
       role: roleOf(profile.role as string | null),
       isTest: Boolean(profile.is_test),
       online: online.get(profile.id as string) ?? false,
       smsEnabled: enabled.get(profile.id as string) ?? false,
-      optedOut: Boolean(consent?.opted_out_at),
-      hasConsent: Boolean(consent) && !consent?.opted_out_at,
+      optedOut,
+      hasConsent: Boolean(consent) && !optedOut,
       phone: phones.get(profile.id as string) ?? null,
       email: (profile.email as string | null) ?? null,
       emailEnabled: emailEnabled.get(profile.id as string) ?? true,
@@ -1064,7 +1066,7 @@ function createIo(supabase: ServiceClient): TransactionalIo {
         .eq("profile_id", profileId)
         .order("consented_at", { ascending: false })
         .limit(1);
-      return Boolean(data?.[0]?.opted_out_at);
+      return Boolean(data?.[0]?.opted_out_at) || (await optedOutProfiles([profileId])).has(profileId);
     },
     async beforeSend(plan) {
       if (plan.kind === "delivered" && plan.jobId) {

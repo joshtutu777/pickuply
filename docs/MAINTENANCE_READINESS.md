@@ -2,7 +2,16 @@
 
 Prepared December 29, 2026 on `maintenance/privacy-and-recruitment-readiness`, from `main` at `b866b5c`. Everything here was built and tested locally. Nothing was merged into `main`, deployed, applied to the hosted database, configured in production, published, or sent. Dallas remains locked in production.
 
-**Final candidate.** The final tested commit carries the local tag `maintenance-candidate-2026-12-29`. A commit cannot contain its own id, so the commands below read the full id from that tag. The literal id is in the release report given to the owner. The earlier candidates `fa80452` and `b9f6248` are superseded.
+**Final candidate.** The final tested commit carries the local tag `maintenance-candidate-2026-12-29-final`. A commit cannot contain its own id, so the commands below read the full id from that tag. The literal id is in the release report given to the owner. The earlier candidates `fa80452`, `b9f6248`, and `f07cd03` are superseded.
+
+## Status at a glance
+
+1. **Ready for production, pending owner approval:** migrations `0190`–`0199` and the app changes in sections 1–5. Procedure in section 8.
+2. **Awaiting review and publication:** the Customer Terms and Driver Terms drafts and the service fee refund recommendation (section 3).
+3. **Awaiting separate activation approval:** Dallas recruitment (section 11).
+4. **Required before Dallas driver approval, customer requests, and paid bookings:** see section 12.
+
+Items 2–4 do not hold up item 1.
 
 Production baseline: commit `215c847`, DigitalOcean deployment `fb1aaf95-945c-4305-9aac-769bc07e36ab`, schema `0189`. Commit `3496966` records it.
 
@@ -27,6 +36,9 @@ Production baseline: commit `215c847`, DigitalOcean deployment `fb1aaf95-945c-43
 | Suspended accounts could still receive job texts and the older feed | Suspension is checked there too | `0194` |
 | Admin release or removal of an account could clear a phone restriction | Refused until the restriction is lifted | `0191` |
 | A restricted driver could still be booked through an earlier offer, admin assignment, or replacement | Those paths refuse restricted drivers | `0198` |
+| SMS opt-outs were held in separate places. Replacement notices, admin replies after earlier opt-outs, and queued texts could bypass them, and Twilio's refusals were not recorded | One record per number, checked in the database and again before every send | `0199` |
+| A replayed START webhook could undo a later STOP | Consent changes only when a new inbound message is saved | `0199` |
+| `finish_sms_provider` always failed, so admin and campaign delivery results were never saved | The ambiguous column is qualified | `0199` |
 
 After expiry the driver keeps job history, status, dates, earnings, tips, payouts, the type and time of each proof photo (`driver_job_evidence()`), their own reports and report photos, and support. The job page links to support for anything else. No stored record or financial transaction is changed.
 
@@ -130,13 +142,15 @@ Unlocking a market allows recruitment only. `driver_approval`, `customer_request
 
 ### SMS
 - Driver campaigns require one or more markets, a status, a reviewed audience and count, and confirmation. The database enforces the filters and removes duplicates.
-- Opt-out keywords: STOP, STOPALL, QUIT, END, REVOKE, OPT OUT, CANCEL, UNSUBSCRIBE. Common requests such as "stop texting me", "please remove me from your list", and "I revoke my consent" also count (`lib/sms/opt-out.ts`). Twilio's native handling stays on and its `OptOutType` is honored. Every opt-out uses the existing consent path and one confirmation, and marks `sms_threads.opted_out` until START.
+- Opt-out keywords: STOP, STOPALL, QUIT, END, REVOKE, OPT OUT, CANCEL, UNSUBSCRIBE. Common requests such as "stop texting me", "please remove me from your list", and "I revoke my consent" also count (`lib/sms/opt-out.ts`). Twilio's native handling stays on and its `OptOutType` is honored. Every opt-out uses the existing consent path and one confirmation.
+- `0199` keeps one opt-out record per phone number, with no market column, so it applies to every market that shares the Twilio number. It covers automatic notifications, marketing campaigns, emergency dispatch, and manual admin replies. A text already waiting is cancelled, and one queued later is refused. Every send checks again immediately before Twilio is called, and a Twilio 21610 refusal is recorded. Eligibility returns only when a new inbound START, UNSTOP, or YES is saved. A replayed message cannot undo a later choice. Consent given in the app cannot lift an opt-out. START restores operational texts but never grants marketing consent, which still needs the separate promotional checkbox. Conversation history is kept, and the admin inbox shows an opt-out warning. In-app messages, active deliveries, email, and push continue.
+- Existing opt-outs are copied into the new record from consent rows, conversation flags, stored keywords, and stored Twilio 21610 refusals. `scripts/reconcile-sms-opt-outs.ts` reads Twilio's message history and stored inbound texts, prints counts only, and writes nothing unless run with `--apply` after approval. It never sends and never restores anyone. On December 29 production held six opted-out accounts: four STOP replies and two Twilio blocks (77 refused sends). None of their conversations was flagged. The backfill carries over all six, including two deleted accounts. A read-only comparison with Twilio's history the same day covered 3,916 messages on the one sender in the messaging service. It found the same six numbers and no others. Five inbound texts in Twilio are not stored in Pickuply, and none of them is an unrecorded opt-out. Step 14 of the release procedure repeats the comparison.
 - Promotional texts go out from 8:00 AM to 9:00 PM in the recipient's market time zone. A driver uses the home market and every other approved or pending market, and the window must be open in all of them. A customer uses the market of their latest job. With no known market, Eastern applies.
 - A campaign has one send time, which must suit every recipient. Eastern and Central together allow 9:00 AM to 9:00 PM Eastern. At send time the database defers a campaign that falls outside the window.
 
 ## 6. Test plan for the final candidate
 
-Results for the exact commit are in the release report. Run these from a clean checkout of `maintenance-candidate-2026-12-29`:
+Results for the exact commit are in the release report. Run these from a clean checkout of `maintenance-candidate-2026-12-29-final`:
 
 ```powershell
 node scripts/isolated-db.mjs reset --through 0184
@@ -183,12 +197,12 @@ These 16 older database test files fail identically on production schema `0189`.
 | Restrictions and Vault | DB 0191, 0198, browser, rehearsal |
 | Terms acceptance and placeholder block | DB 0192, browser, unit |
 | Service fee wording and amounts | Unit, browser, rehearsal |
-| SMS filters, opt-outs, time zones | DB 0055, 0195, 0197, unit, browser |
+| SMS filters, opt-outs, time zones, and cross-market enforcement | DB 0055, 0195, 0197, 0199, unit, browser |
 | Payments, tips, payouts, refunds | DB 0025, 0073, 0165–0169, 0180, 0190, 0196 |
 | Messaging and admin operations | DB 0017, 0047, 0057, 0060, 0129, browser |
 
 ### How to try it locally
-Run `node scripts/isolated-db.mjs start`, `reset`, `seed`, and `dev`, then open http://127.0.0.1:3011. Sign in as admin `5555550126` (code `101126`), driver `5555550124` (`101124`), or a new applicant `5555550199` (`101199`).
+Run `node scripts/isolated-db.mjs start`, `reset`, `seed`, and `dev`, then open http://127.0.0.1:3011. Sign in as admin `5555550126` (code `101126`), driver `5555550124` (`101124`), or a new applicant `5555550199` (`101199`). To see the opt-out warning, run `node scripts/isolated-db.mjs e2e maintenance.spec --only "opt-out"` with `PICKUPLY_SCREENSHOTS` set to a folder.
 
 ## 7. Migrations and compatibility
 
@@ -203,6 +217,7 @@ Run `node scripts/isolated-db.mjs start`, `reset`, `seed`, and `dev`, then open 
 | `0196_driver_job_privacy` | Job, tip, photo, and conversation privacy |
 | `0197_sms_optout_and_time_zones` | Broader opt-outs and local sending hours |
 | `0198_release_safeguards` | Restrictions enforced at booking |
+| `0199_sms_opt_out_enforcement` | One opt-out record across every sending path |
 
 Hosted history ends at `0189`. Every function and policy these migrations change matches the local copy.
 
@@ -210,9 +225,9 @@ Hosted history ends at `0189`. Every function and policy these migrations change
 | --- | --- | --- |
 | Current `215c847` | `0189` | Works, with the exposure open |
 | Candidate | `0189` | Does not work. The release guard prevents this order |
-| Current `215c847` | `0198` | Customers, browsing, signup, and admin work. Drivers cannot open assigned jobs |
-| Candidate | `0198` | Works |
-| Recovery app | `0198` | Works, with privacy kept |
+| Current `215c847` | `0199` | Customers, browsing, signup, and admin work. Drivers cannot open assigned jobs |
+| Candidate | `0199` | Works |
+| Recovery app | `0199` | Works, with privacy and the SMS opt-out check kept |
 
 A split migration was evaluated and rejected. Keeping the current app working during the change would require leaving driver access open for that interval and splitting `0190` and `0196`. The release therefore runs in a verified quiet period:
 
@@ -226,7 +241,7 @@ Every step that touches production needs the owner's explicit approval. Use Powe
 
 1. Load the candidate and compare it with the approved id:
    ```powershell
-   $sha = git rev-parse "maintenance-candidate-2026-12-29^{commit}"
+   $sha = git rev-parse "maintenance-candidate-2026-12-29-final^{commit}"
    $sha
    git fetch origin main
    ```
@@ -236,24 +251,24 @@ Every step that touches production needs the owner's explicit approval. Use Powe
    git push origin "${sha}:refs/heads/main"
    ```
 3. In a clean `main` checkout at `$sha` with the release credentials, run `npx next typegen`, `npm run preflight`, and `node scripts/digitalocean-credentials.mjs`.
-4. Run `node scripts/release-guard.mjs`. Only the nine unapplied migrations should be refused.
+4. Run `node scripts/release-guard.mjs`. Only the ten unapplied migrations should be refused.
 5. Run `npm run test:unit`, `npm run typecheck`, and `npm run build` now, before the hold starts.
 6. Confirm a recent backup and preserve evidence as the assessment recommends. Run `node scripts/hosted-market-check.mjs verify` and `node scripts/hosted-market-check.mjs monitor`.
 7. Run `node scripts/hosted-market-check.mjs quiet`. Continue only with `active_real_bookings|0`, `assignment_hold|off`, and `schema|0189`.
-8. `node scripts/apply-maintenance-migrations.mjs` prints the plan. Then run `node scripts/apply-maintenance-migrations.mjs --confirm-sha $sha`. One transaction applies all nine, checks them, compares every existing row, and starts the hold. Any error undoes everything.
-9. Run `node scripts/hosted-market-check.mjs maintenance`. Expect Georgia all on and Dallas all off and locked.
+8. `node scripts/apply-maintenance-migrations.mjs` prints the plan. Then run `node scripts/apply-maintenance-migrations.mjs --confirm-sha $sha`. One transaction applies all ten, checks them, compares every existing row, and starts the hold. Any error undoes everything.
+9. Run `node scripts/hosted-market-check.mjs maintenance`. Expect Georgia all on, Dallas all off and locked, and `sms_opt_outs` of 6 or more.
 10. Run `node scripts/release-guard.mjs`. It must pass.
 11. Run `node scripts/release-deploy.mjs --confirm-sha $sha --confirm-deployment fb1aaf95-945c-4305-9aac-769bc07e36ab`.
-12. Check `/admin/health`, `/admin/markets`, `/admin/drivers`, `/admin/requests`, `/admin/payouts`, and `/admin/sms/compose` (do not send). Check `/terms/driver` shows v2, `/request` suggests a Georgia address, and a test driver sees the feed and can open an assigned test job.
+12. Check `/admin/health`, `/admin/markets`, `/admin/drivers`, `/admin/requests`, `/admin/payouts`, `/admin/sms` (the inbox lists the 50 newest conversations; expect "Opted out of texts" on opted-out ones and open one to see the warning), and `/admin/sms/compose` (do not send). Check `/terms/driver` shows v2, `/request` suggests a Georgia address, and a test driver sees the feed and can open an assigned test job.
 13. Run `node scripts/apply-maintenance-migrations.mjs --lift-hold --confirm-sha $sha`. Then `quiet` must show `assignment_hold|off`.
-14. With approval, configure the phone secret (section 10).
+14. With approval, configure the phone secret (section 10). Run the dry run `node --import tsx scripts/reconcile-sms-opt-outs.ts`, which needs `SUPABASE_DB_PASSWORD`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER` in the environment and the local `supabase_db_pickuply` container running. If `new` is above 0, run it with `--apply` only after approval.
 15. Monitor for 30 minutes with the checklist in `docs/MULTI_MARKET.md`, using `maintenance` in place of `verify`. Then record the new deployment in its own commit that changes only `scripts/approved-release.json` and run `node scripts/release-guard.mjs --record`.
 
 Dallas stays locked and the revised terms stay unpublished.
 
 ## 9. Recovery
 
-Keep schema `0198`. Do not run `0190_rollback.sql` or `0196_rollback.sql` in production; they reopen customer data. Do not use DigitalOcean's Rollback to `fb1aaf95`, which cannot open assigned jobs. The files in `supabase/rollbacks/` are for local rehearsal.
+Keep schema `0199`. Do not run `0190_rollback.sql` or `0196_rollback.sql` in production; they reopen customer data. Do not use DigitalOcean's Rollback to `fb1aaf95`, which cannot open assigned jobs. The files in `supabase/rollbacks/` are for local rehearsal.
 
 1. **The migration fails.** Nothing changed. Production continues on `0189`.
 2. **The deployment fails.** `fb1aaf95` keeps serving and the hold stays on. Investigate, then deploy a fix or the recovery app. A failed commit cannot be deployed again.
@@ -277,7 +292,7 @@ $recovery = git rev-parse HEAD
 
 With approval, run `git push origin "${recovery}:refs/heads/main"`, update the `main` checkout, and run `node scripts/release-deploy.mjs --confirm-sha $recovery --confirm-deployment <live deployment id>`. If the hold is still on, lift it with `node scripts/apply-maintenance-migrations.mjs --lift-hold --confirm-sha $recovery`.
 
-The recovery app returns to the earlier screens, fee labels, and SMS keyword list. Database protections, including opt-outs already recorded and local sending hours, remain.
+The recovery app returns to the earlier screens, fee labels, and SMS keyword list. It keeps the check that runs before every text. Database protections, including opt-outs already recorded and local sending hours, remain.
 
 ## 10. Phone protection configuration
 
@@ -311,11 +326,14 @@ None of these blocks the security release.
 
 - Counsel review of both drafts and of the incident assessment.
 - A decision on service fee refunds.
-- Before later Dallas stages: legal and insurance review, screening, sales tax, and any stricter state SMS hours.
+- Before Dallas driver approval (checklist sections 2–4): background and driving record screening with FCRA compliance, driver and platform insurance, handling of sensitive documents, the TDLR delivery network permit, contractor status and required driver policies, TxDMV household goods and motor carrier rules, and Dallas waste rules.
+- Before Dallas customer requests (section 5): local regulation, Texas consumer privacy, household goods advertising and claims, and customer-facing claims.
+- Before Dallas paid bookings (section 6): sales tax and marketplace collection, franchise tax and driver tax forms, record retention, recorded legal and insurance clearance, and a Stripe test-mode Dallas booking.
+- Each of those stages needs its own owner authorization. Counsel should also settle any stricter Texas SMS hours.
 - Google billing, quota, and allowed APIs are owner checks.
 - Browser tests use stand-in Google responses. Payments are tested in the database and unit tests, without Stripe.
 - Reinstating a suspension takes no reason, and a deferral reason is not stored. An email-first account with no phone on its profile is outside phone protection.
-- Opt-out matching is English and pattern-based. Unusual wording reaches an admin. Opt-outs before `0197` rely on the existing consent records.
+- Opt-out matching is English and pattern-based. Unusual wording reaches an admin. The Twilio history check covers only messages still available from Twilio and the configured sender or its messaging service. A one-time confirmation still follows a newly saved opt-out, as 47 CFR 64.1200(a)(12) allows. YES is kept because Twilio treats it as opt-in. START never grants marketing consent, but a promotional checkbox the person ticked before opting out applies again after START, as before. Counsel should confirm whether that consent must be collected again. `reclaim_transactional_sms` still fails on an ambiguous column, so automatic retries do not run; fixing that is outside this release. The 354 older admin and campaign messages left as "Waiting to send" by the `finish_sms_provider` defect keep that label. Stricter state calling hours, including Texas, are not modeled.
 - `/admin/communications` still takes Eastern input. In-app announcements have no market picker.
 - A new state shows its two-letter code until added to `stateName`, and city-based Places routing needs a city list for each new market.
 

@@ -264,7 +264,7 @@ export type DispatchIo = {
   reserve(campaign: DispatchCampaign, phone: string, profileId: string | null): Promise<string | null>;
   mark(id: string, status: SmsDeliveryStatus, sid: string | null, failure: string | null): Promise<void>;
   finish(id: string, counts: { sent: number; failed: number; skipped: number }): Promise<void>;
-  send(phone: string, body: string): Promise<{ ok: boolean; sid: string | null }>;
+  send(phone: string, body: string): Promise<{ ok: boolean; sid: string | null; errorCode?: string | null }>;
 };
 
 /** Claims each due campaign once. A second claim returns nothing, so the text is not sent twice. */
@@ -299,9 +299,12 @@ export async function runSmsDispatch(io: DispatchIo, now: Date): Promise<{ campa
           delivered += 1;
           sent += 1;
           await io.mark(reserved, "accepted", result.sid, null);
+        } else if (result.errorCode === "opted_out") {
+          skipped += 1;
+          await io.mark(reserved, "skipped", null, "opted_out");
         } else {
           failed += 1;
-          await io.mark(reserved, "failed", null, "provider declined");
+          await io.mark(reserved, "failed", null, result.errorCode === "21610" ? "21610" : "provider declined");
         }
       } catch {
         failed += 1;

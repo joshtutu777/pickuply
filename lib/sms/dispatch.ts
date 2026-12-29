@@ -92,8 +92,7 @@ export async function dispatchDueSms(now = new Date()): Promise<{ campaigns: num
       });
     },
     async send(phone, body) {
-      const result = await sendAdminSms(phone, body, statusCallback());
-      return { ok: result.ok, sid: result.sid };
+      return sendAdminSms(phone, body, statusCallback());
     },
   };
   return runSmsDispatch(io, now);

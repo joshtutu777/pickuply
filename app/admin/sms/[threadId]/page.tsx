@@ -8,6 +8,7 @@ import { SmsSectionNav, deliveryLabel } from "@/components/admin/sms-section";
 import { LoadingMain } from "@/components/loading-main";
 import { requireAdmin } from "@/lib/auth/session";
 import { formatUsPhone } from "@/lib/phone";
+import { failureLabel, optOutSourceLabel, optOutsByThread } from "@/lib/sms/opt-out-status";
 import { createClient } from "@/lib/supabase/server";
 import { formatUsWhen } from "@/lib/time/when";
 
@@ -63,6 +64,9 @@ async function Thread({
     .order("created_at", { ascending: true })
     .limit(100);
   const rows = messages.data ?? [];
+  const optOuts = await supabase.rpc("admin_sms_opt_outs", { threads: [thread.id] });
+  const optOut = optOutsByThread(optOuts.data).get(thread.id);
+  const optedOut = thread.opted_out || Boolean(optOut);
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
@@ -76,8 +80,24 @@ async function Thread({
       </h1>
       <p className="mt-2 text-base text-muted">
         {formatUsPhone(thread.phone) ?? "Hidden number"} · {thread.profile_id ? thread.contact_role ?? "Account" : "No Pickuply account"}
-        {thread.opted_out ? " · Opted out" : ""}
       </p>
+      {optedOut ? (
+        <section aria-labelledby="opt-out-warning" className="mt-4 rounded-3xl border-2 border-amber-500 bg-amber-100 p-4 text-amber-950">
+          <h2 id="opt-out-warning" className="text-lg font-semibold">Opted out of texts</h2>
+          <p className="mt-2 text-base">
+            {optOut ? `Since ${formatUsWhen(optOut.opted_out_at)}. ${optOutSourceLabel(optOut.source)} ` : ""}
+            Pickuply will not text this number in any market. That includes automatic updates, campaigns, and your replies.
+          </p>
+          <p className="mt-2 text-base">
+            Only this person can turn texts back on, by texting START or UNSTOP to Pickuply. Their history stays here. Bookings, in-app messages, email, and support are not affected.
+          </p>
+          {thread.profile_id ? (
+            <Link href="/admin/messages" className="mt-2 inline-flex min-h-12 items-center font-semibold underline">
+              Use in-app messages
+            </Link>
+          ) : null}
+        </section>
+      ) : null}
       <p className="mt-3 flex flex-wrap gap-4">
         {thread.profile_id ? (
           <PersonLink
@@ -102,12 +122,14 @@ async function Thread({
           <li key={row.id} className={`rounded-3xl p-4 ring-1 ring-line ${row.direction === "out" ? "bg-paper" : "bg-paper-raised"}`}>
             <p className="text-sm font-semibold text-muted">{row.direction === "out" ? "Pickuply" : "Them"} · {deliveryLabel(row.status)} · {formatUsWhen(row.delivered_at ?? row.sent_at ?? row.created_at)}</p>
             <p className="mt-2 text-base text-ink">{row.body}</p>
-            {row.failure_reason ? <p className="mt-2 text-sm text-danger">{row.failure_reason}</p> : null}
+            {row.failure_reason ? <p className="mt-2 text-sm text-danger">{failureLabel(row.failure_reason)}</p> : null}
           </li>
         ))}
       </ol>
-      {thread.opted_out ? (
+      {optedOut ? (
         <p className="mt-6 text-base text-ink">This person opted out, so a reply cannot be sent.</p>
+      ) : optOuts.error ? (
+        <p role="alert" className="mt-6 text-base text-danger">Opt-out status could not be checked. Reload the page to reply.</p>
       ) : (
         <form action={replyToSms} className="mt-6 grid gap-3">
           <input type="hidden" name="thread" value={thread.id} />

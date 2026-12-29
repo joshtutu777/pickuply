@@ -216,7 +216,7 @@ export const driverTermsSections: LegalSection[] = [
     paragraphs: [
       "Communicate with customers through in-app messages. A conversation opens when you are assigned and closes when the Job is completed or cancelled.",
       "Do not use messages to exchange phone numbers or other contact details or to arrange outside payment. The Platform may hide contact details and block certain messages. Pickuply administrators can read conversations and may remove messages for support, safety, disputes, and enforcement of this Agreement.",
-      "Pickuply sends account and Job notices in the app and may use email or push notifications. Optional texts, including Job alerts, require your separate consent and are not required to use the Platform. Message and data rates may apply. Reply STOP to opt out or HELP for help.",
+      "Pickuply sends account and Job notices in the app and may use email or push notifications. Optional texts, including Job alerts, require your separate consent and are not required to use the Platform. Message and data rates may apply. Reply STOP to opt out of texts. Reply START or UNSTOP to opt back in. Reply HELP for help. Opting out stops texts in every market and does not affect in-app messages, email, or an active Job.",
     ],
   },
   {

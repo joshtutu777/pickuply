@@ -2,6 +2,7 @@ import { publicSiteUrl } from "@/lib/blog/site";
 import { embeddedTimeZone } from "@/lib/time/zone";
 import { nextReminderAction, paymentReminderBody, reminderQuiet } from "@/lib/payments/reminder-copy";
 import { sendTransactionalSms } from "@/lib/sms";
+import { smsOptedOut } from "@/lib/sms/gateway";
 import { createServiceClient } from "@/lib/supabase/service";
 
 type Claim = {
@@ -104,6 +105,10 @@ async function sendClaim(supabase: Service, claim: Claim, platformSms: boolean):
     await supabase.rpc("note_payment_reminder_sid", { target: claim.id, provider_sid: sent.sid });
     await finish(supabase, claim.id, "sent", sent.sid, null);
     return "sent";
+  }
+  if (sent.errorCode === smsOptedOut) {
+    await finish(supabase, claim.id, "skipped", null, smsOptedOut);
+    return "skipped";
   }
   if (sent.outcome === "temporary") {
     await finish(supabase, claim.id, "pending", null, null);

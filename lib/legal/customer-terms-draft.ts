@@ -202,7 +202,7 @@ export const customerTermsDraftSections: LegalSection[] = [
     heading: "Account and communications",
     paragraphs: [
       "You sign in with a code sent to your mobile number. Keep that code private and tell us if you think someone else has used your account.",
-      "We send service notices in the app and, depending on your settings, by email or push notification. Optional text messages are sent only if you separately agree to them. Agreeing is not a condition of using Pickuply. Message frequency varies, and message and data rates may apply. Reply STOP to opt out or HELP for help.",
+      "We send service notices in the app and, depending on your settings, by email or push notification. Optional text messages are sent only if you separately agree to them. Agreeing is not a condition of using Pickuply. Message frequency varies, and message and data rates may apply. Reply STOP to opt out of texts. Reply START or UNSTOP to opt back in. Reply HELP for help. Opting out stops texts in every market and does not affect in-app messages, email, or an active delivery.",
     ],
   },
   {

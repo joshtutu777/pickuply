@@ -199,6 +199,7 @@ export const reviewedMaintenanceMigrations = [
   "supabase/migrations/0196_driver_job_privacy.sql",
   "supabase/migrations/0197_sms_optout_and_time_zones.sql",
   "supabase/migrations/0198_release_safeguards.sql",
+  "supabase/migrations/0199_sms_opt_out_enforcement.sql",
 ];
 
 export function compareMigrations(baseline, release, options = {}) {
@@ -369,7 +370,7 @@ export function compareMigrations(baseline, release, options = {}) {
   if (markets.length > 0 && (markets.length !== reviewedMultiMarketMigrations.length || options.multiMarketReady !== true)) {
     for (const path of markets) failures.push(`new migration files block the release: ${path}`);
   }
-  // The nine maintenance migrations ship together, with Dallas still closed.
+  // The ten maintenance migrations ship together, with Dallas still closed.
   const maintenance = reviewedMaintenanceMigrations.filter((path) => added.includes(path));
   if (maintenance.length > 0 && (maintenance.length !== reviewedMaintenanceMigrations.length || options.maintenanceReady !== true)) {
     for (const path of maintenance) failures.push(`new migration files block the release: ${path}`);
@@ -585,8 +586,8 @@ export function maintenanceProbeSql() {
   return `set default_transaction_read_only = on;
 set statement_timeout = '60s';
 ${verify}
-select case when count(*) = 9 then 'maintenance-ready' else 'maintenance-missing' end
-from supabase_migrations.schema_migrations where version in ('0190', '0191', '0192', '0193', '0194', '0195', '0196', '0197', '0198');
+select case when count(*) = 10 then 'maintenance-ready' else 'maintenance-missing' end
+from supabase_migrations.schema_migrations where version in ('0190', '0191', '0192', '0193', '0194', '0195', '0196', '0197', '0198', '0199');
 `;
 }
 

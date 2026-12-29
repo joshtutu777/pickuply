@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { transactionalProviderStatus } from "@/lib/notifications/transactional";
 import { mapTwilioStatus, providerErrorCode } from "@/lib/sms/center";
+import { twilioOptedOut } from "@/lib/sms/gateway";
 import { twilioSignatureValid } from "@/lib/sms/signature";
 import { trustedTwilioWebhookUrl } from "@/lib/sms/webhook";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -22,6 +23,10 @@ export async function POST(request: Request) {
   try {
     const supabase = createServiceClient();
     const delivery = mapTwilioStatus(params.get("MessageStatus"));
+    if (providerErrorCode(params.get("ErrorCode")) === twilioOptedOut) {
+      const blocked = await supabase.rpc("record_twilio_opt_out", { target_phone: params.get("To") ?? "", sid });
+      if (blocked.error) return new Response("unavailable", { status: 503 });
+    }
     await supabase.rpc("record_transactional_delivery", {
       provider_sid: sid,
       next_status: transactionalProviderStatus(params.get("MessageStatus")),

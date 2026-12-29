@@ -38,14 +38,16 @@ export async function POST(request: Request) {
   const { keyword, phone, sid, body } = inbound;
   try {
     const supabase = createServiceClient();
-    if (keyword === "stop") await supabase.rpc("record_sms_opt_out", { target_phone: phone });
-    if (keyword === "start") await supabase.rpc("record_sms_opt_in", { target_phone: phone });
+    // Consent changes in the same step that saves the message, so a repeated
+    // delivery cannot apply an old STOP or START again.
     const { data, error } = await supabase.rpc("record_inbound_sms", {
       target_phone: phone,
       body,
       provider_sid: sid,
       keyword,
     });
+    // An opt-out is kept even when the message itself could not be saved.
+    if (error && keyword === "stop") await supabase.rpc("record_sms_opt_out", { target_phone: phone });
     const decision = inboundSaveResponse({
       keyword,
       saveFailed: Boolean(error),

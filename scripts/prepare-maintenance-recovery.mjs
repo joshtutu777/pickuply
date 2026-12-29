@@ -1,5 +1,6 @@
 // Prepares the emergency recovery app in a separate, clean checkout of the maintenance release.
-// The app returns to the code that ran before the release, except for the customer privacy changes.
+// The app returns to the code that ran before the release, except for the customer privacy changes
+// and the SMS opt-out check that runs before every text.
 // Migrations and release scripts stay as they are, so the database is not rolled back.
 // Nothing is committed or deployed.
 //   git worktree add -b recovery/maintenance <folder> <release commit>
@@ -21,6 +22,8 @@ export const privacyPaths = [
   "lib/data/job-queries.ts",
   "lib/jobs/contact-access.ts",
   "lib/jobs/contact-access.test.ts",
+  "lib/sms.ts",
+  "lib/sms/gateway.ts",
 ];
 
 const edits = {

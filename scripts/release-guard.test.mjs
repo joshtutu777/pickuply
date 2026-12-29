@@ -267,7 +267,7 @@ test("E unexpected migration changes are refused", () => {
   const commit = readCommit(root, "HEAD");
   const added = evaluateRelease(
     releaseOf(commit.sha, {
-      releaseMigrations: [...commit.migrations, { path: "supabase/migrations/0199_new.sql", oid: "abc" }],
+      releaseMigrations: [...commit.migrations, { path: "supabase/migrations/0200_new.sql", oid: "abc" }],
     }),
   );
   assert.equal(added.ok, false);
@@ -276,7 +276,7 @@ test("E unexpected migration changes are refused", () => {
   const flagged = evaluateRelease(
     releaseOf(commit.sha, {
       migrationsApproved: true,
-      releaseMigrations: [...commit.migrations, { path: "supabase/migrations/0199_new.sql", oid: "abc" }],
+      releaseMigrations: [...commit.migrations, { path: "supabase/migrations/0200_new.sql", oid: "abc" }],
     }),
   );
   assert.equal(flagged.ok, false);
@@ -320,12 +320,12 @@ test("E2 only the reviewed landing migration can pass, and only after it is appl
   const extra = evaluateRelease(
     releaseOf(commit.sha, {
       baselineMigrations: commit.migrations,
-      releaseMigrations: [...commit.migrations, reviewed, { path: "supabase/migrations/0199_new.sql", oid: "abc" }],
+      releaseMigrations: [...commit.migrations, reviewed, { path: "supabase/migrations/0200_new.sql", oid: "abc" }],
       landingLoadApplied: true,
     }),
   );
   assert.equal(extra.ok, false);
-  assert.ok(extra.failures.some((failure) => failure.includes("0199_new.sql")));
+  assert.ok(extra.failures.some((failure) => failure.includes("0200_new.sql")));
   assert.equal(extra.failures.some((failure) => failure.includes("0145_landing_load_counts.sql")), false);
   assert.equal(databaseChangesAllowed(), false);
   assert.equal(
@@ -366,12 +366,12 @@ test("E3 only the reviewed booking-text migration can pass, and only while texts
   const extra = evaluateRelease(
     releaseOf(commit.sha, {
       baselineMigrations: commit.migrations,
-      releaseMigrations: [...commit.migrations, reviewed, { path: "supabase/migrations/0199_new.sql", oid: "abc" }],
+      releaseMigrations: [...commit.migrations, reviewed, { path: "supabase/migrations/0200_new.sql", oid: "abc" }],
       transactionalSmsApplied: true,
     }),
   );
   assert.equal(extra.ok, false);
-  assert.ok(extra.failures.some((failure) => failure.includes("0199_new.sql")));
+  assert.ok(extra.failures.some((failure) => failure.includes("0200_new.sql")));
   assert.equal(extra.failures.some((failure) => failure.includes("0146_transactional_sms.sql")), false);
   const applied = {
     tableStatus: 200,
@@ -415,12 +415,12 @@ test("E4 only the reviewed open-quote migration can pass, and only after it is a
   const extra = evaluateRelease(
     releaseOf(commit.sha, {
       baselineMigrations: commit.migrations,
-      releaseMigrations: [...commit.migrations, reviewed, { path: "supabase/migrations/0199_new.sql", oid: "abc" }],
+      releaseMigrations: [...commit.migrations, reviewed, { path: "supabase/migrations/0200_new.sql", oid: "abc" }],
       quoteOfferApplied: true,
     }),
   );
   assert.equal(extra.ok, false);
-  assert.ok(extra.failures.some((failure) => failure.includes("0199_new.sql")));
+  assert.ok(extra.failures.some((failure) => failure.includes("0200_new.sql")));
   assert.equal(extra.failures.some((failure) => failure.includes("0149_open_quotes_take_offers.sql")), false);
   assert.equal(
     quoteOfferMigrationApplied({ openQuoteVisible: true, expiredQuoteHidden: true, fixedPriceVisible: true }),
@@ -488,12 +488,12 @@ test("E5 only the reviewed replacement-capture migration can pass, and only afte
   const extra = evaluateRelease(
     releaseOf(commit.sha, {
       baselineMigrations: commit.migrations,
-      releaseMigrations: [...commit.migrations, reviewed, { path: "supabase/migrations/0199_new.sql", oid: "abc" }],
+      releaseMigrations: [...commit.migrations, reviewed, { path: "supabase/migrations/0200_new.sql", oid: "abc" }],
       replacementCaptureApplied: true,
     }),
   );
   assert.equal(extra.ok, false);
-  assert.ok(extra.failures.some((failure) => failure.includes("0199_new.sql")));
+  assert.ok(extra.failures.some((failure) => failure.includes("0200_new.sql")));
   assert.equal(extra.failures.some((failure) => failure.includes("0154_replacement_capture_and_approval.sql")), false);
 });
 
@@ -522,12 +522,12 @@ test("E6 only the reviewed reminder-schedule migration can pass, and only after 
   const extra = evaluateRelease(
     releaseOf(commit.sha, {
       baselineMigrations: commit.migrations,
-      releaseMigrations: [...commit.migrations, reviewed, { path: "supabase/migrations/0199_new.sql", oid: "abc" }],
+      releaseMigrations: [...commit.migrations, reviewed, { path: "supabase/migrations/0200_new.sql", oid: "abc" }],
       reminderSchedulesApplied: true,
     }),
   );
   assert.equal(extra.ok, false);
-  assert.ok(extra.failures.some((failure) => failure.includes("0199_new.sql")));
+  assert.ok(extra.failures.some((failure) => failure.includes("0200_new.sql")));
   assert.equal(extra.failures.some((failure) => failure.includes("0155_reminder_schedules.sql")), false);
 });
 
@@ -757,19 +757,19 @@ test("E16 the five multi-market migrations pass only together and only when the 
   assert.equal(await readMultiMarketReady({}), false);
 });
 
-test("E17 the nine maintenance migrations pass only together and only when the hosted check passes", async () => {
+test("E17 the ten maintenance migrations pass only together and only when the hosted check passes", async () => {
   const commit = readCommit(root, "HEAD");
   const reviewed = reviewedMaintenanceMigrations.map((path) => ({ path, oid: "reviewed" }));
   const baseline = commit.migrations.filter((entry) => !reviewedMaintenanceMigrations.includes(entry.path));
   const blockedPaths = (releaseMigrations, maintenanceReady) =>
     evaluateRelease(releaseOf(commit.sha, { baselineMigrations: baseline, releaseMigrations, maintenanceReady }))
       .failures.filter((failure) => failure.includes("new migration files"));
-  assert.equal(reviewed.length, 9);
-  assert.equal(blockedPaths([...baseline, ...reviewed], false).length, 9);
-  assert.equal(blockedPaths([...baseline, ...reviewed], undefined).length, 9);
+  assert.equal(reviewed.length, 10);
+  assert.equal(blockedPaths([...baseline, ...reviewed], false).length, 10);
+  assert.equal(blockedPaths([...baseline, ...reviewed], undefined).length, 10);
   assert.equal(blockedPaths([...baseline, ...reviewed.slice(0, 5)], true).length, 5);
   assert.deepEqual(blockedPaths([...baseline, ...reviewed], true), []);
-  const extra = { path: "supabase/migrations/0199_unreviewed.sql", oid: "extra" };
+  const extra = { path: "supabase/migrations/0200_unreviewed.sql", oid: "extra" };
   assert.equal(blockedPaths([...baseline, ...reviewed, extra], true).length, 1);
   assert.equal(await readMaintenanceReady({}), false);
 });
@@ -931,7 +931,7 @@ test("the record check refuses application, guard, and migration changes", () =>
     changedPaths: ["scripts/approved-release.json"],
   };
   assert.deepEqual(evaluateRecordAdvance(base).failures, []);
-  for (const path of ["lib/payments/transfers.ts", "scripts/release-guard.mjs", "supabase/migrations/0199_new.sql"]) {
+  for (const path of ["lib/payments/transfers.ts", "scripts/release-guard.mjs", "supabase/migrations/0200_new.sql"]) {
     const result = evaluateRecordAdvance({ ...base, changedPaths: ["scripts/approved-release.json", path] });
     assert.equal(result.ok, false, path);
     assert.ok(result.failures.includes("production record update changes more than the approved release record"), path);

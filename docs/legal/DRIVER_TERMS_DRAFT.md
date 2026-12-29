@@ -28,7 +28,7 @@ Counsel should review the whole document. Every section is listed below. "Open b
 | 18. Prohibited items | 0 | Completeness of the list and regulated items. |
 | 19. Safety and conduct | 1 | Impairment standard; protected characteristics; handheld device rules. |
 | 20. Customer privacy | 0 | Confidentiality duties and sharing driver information with customers. |
-| 21. In-app communications | 0 | Monitoring messages; text consent and opt-out. |
+| 21. In-app communications | 0 | Monitoring messages; text consent and opt-out. Whether marketing consent given before an opt-out may apply again after START. |
 | 22. Fraud and abuse | 0 | Holding earnings during an investigation; restriction on moving Jobs off the Platform. |
 | 23. Suspension and disciplinary removal | 1 | Notice and appeal; deactivation laws; blocking a person or phone number. |
 | 24. Dispute resolution | 3 | Informal resolution; arbitration and the transportation-worker exemption; class waiver. |
@@ -317,7 +317,7 @@ Communicate with customers through in-app messages. A conversation opens when yo
 
 Do not use messages to exchange phone numbers or other contact details or to arrange outside payment. The Platform may hide contact details and block certain messages. Pickuply administrators can read conversations and may remove messages for support, safety, disputes, and enforcement of this Agreement.
 
-Pickuply sends account and Job notices in the app and may use email or push notifications. Optional texts, including Job alerts, require your separate consent and are not required to use the Platform. Message and data rates may apply. Reply STOP to opt out or HELP for help.
+Pickuply sends account and Job notices in the app and may use email or push notifications. Optional texts, including Job alerts, require your separate consent and are not required to use the Platform. Message and data rates may apply. Reply STOP to opt out of texts. Reply START or UNSTOP to opt back in. Reply HELP for help. Opting out stops texts in every market and does not affect in-app messages, email, or an active Job.
 
 ### 22. Fraud and abuse
 

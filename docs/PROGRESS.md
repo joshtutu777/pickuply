@@ -1,5 +1,9 @@
 # Pickuply progress
 
+## SMS opt-out enforcement (2026-12-29)
+
+`0199_sms_opt_out_enforcement` adds one opt-out record per phone number and applies it to automatic notifications, marketing campaigns, emergency dispatch, and manual admin replies in every market. Waiting texts are cancelled, and every send checks again immediately before Twilio is called. A Twilio 21610 refusal is recorded. Eligibility returns only when a newly saved inbound START, UNSTOP, or YES arrives. In-app consent cannot restore it, and START does not grant promotional consent. Conversation history stays, and the admin inbox shows an opt-out warning. In-app messages, active deliveries, email, and push continue. The backfill copies existing consent rows, conversation flags, stored keywords, and stored 21610 refusals. `scripts/reconcile-sms-opt-outs.ts` reads Twilio history and writes nothing unless run with `--apply` after approval. Files: `lib/sms.ts`, `lib/sms/gateway.ts`, `lib/sms/reconcile.ts`, `lib/sms/opt-out-status.ts`, `lib/sms/enforcement.test.ts`, both Twilio webhooks, the admin SMS inbox, and the release scripts. `finish_sms_provider` was repaired. Tagged locally as `maintenance-candidate-2026-12-29-final`. No text was sent. Nothing was merged, deployed, or applied to the hosted database.
+
 ## Final maintenance candidate (2026-12-29)
 
 Tagged locally as `maintenance-candidate-2026-12-29`. Procedures are in `docs/MAINTENANCE_READINESS.md`. Nothing was merged, deployed, applied to the hosted database, configured, published, or unlocked.

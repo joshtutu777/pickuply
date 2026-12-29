@@ -5,7 +5,8 @@ import { channelPlan, externalDeliveryAllowed } from "@/lib/notifications/channe
 import { legacyMessageSms } from "@/lib/notifications/message-sms";
 import { needsPrelaunchCheck, prelaunchAlert, prelaunchLookup } from "@/lib/notifications/prelaunch";
 import { sendPush } from "@/lib/push";
-import { sendSms } from "@/lib/sms";
+import { sendAdminSms } from "@/lib/sms";
+import { smsOptedOut } from "@/lib/sms/gateway";
 import { createServiceClient } from "@/lib/supabase/service";
 
 type AlertRow = {
@@ -123,8 +124,9 @@ async function deliverOne(row: AlertRow, platformSms: boolean): Promise<boolean>
   }
   if (plan.sms === "send" && platformSms && !messageUsesOutbox) {
     const text = copy.body.trim().toLowerCase().startsWith("pickuply:") ? copy.body.trim() : `${copy.title}. ${copy.body}`;
-    const sent = await sendSms(phone, text);
-    if (sent) patch.sms_sent_at = now;
+    const sent = await sendAdminSms(phone, text);
+    // An opted-out text is closed so a later START does not release it.
+    if (sent.ok || sent.errorCode === smsOptedOut) patch.sms_sent_at = now;
   }
 
   if (Object.keys(patch).length === 0) return false;

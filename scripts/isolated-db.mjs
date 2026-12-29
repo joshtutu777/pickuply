@@ -304,6 +304,8 @@ function rehearseMaintenance() {
   run(`update public.jobs set status = 'cancelled', payment_status = 'none', payment_due_at = null where id = rehearsal.u(103);
     update public.drivers set terms_version = 'driver-terms-v2', terms_accepted_at = now() - interval '20 days' where profile_id = rehearsal.u(10);
     update public.drivers set terms_version = 'driver-terms-v1', terms_accepted_at = now() - interval '60 days' where profile_id = rehearsal.u(11);
+    insert into public.sms_consents (profile_id, disclosure_version, source, opted_out_at) values (rehearsal.u(11), '2026-11-26', 'login', now() - interval '3 days');
+    insert into public.sms_threads (phone, profile_id) values ('+15551850011', rehearsal.u(11));
     create table rehearsal.maintenance_tables as select tablename::text as name from pg_tables where schemaname = 'public';`);
   const original = schema();
   const before = records();
@@ -339,6 +341,8 @@ function rehearseMaintenance() {
     where b.sees is distinct from rehearsal.sees(b.n, 100) or b.eligible is distinct from rehearsal.eligible(b.n, 100)`) === "0");
   expect("terms history keeps each version and time", query(`select count(*) from public.driver_terms_acceptances a join public.drivers d on d.profile_id = a.driver_id
     where a.version = d.terms_version and a.accepted_at = d.terms_accepted_at`) === "2");
+  expect("an existing SMS opt-out is carried over and enforced", query(`select public.sms_opt_out_since(null, '+15551850011') is not null
+    and (select count(*) from public.sms_opt_outs where profile_id = rehearsal.u(11) and restored_at is null) = 1`) === "t");
   expect("a second release transaction is refused", /not at migration 0189/.test(psql(release).stderr));
   expect("the release guard accepts the result", run(maintenanceProbeSql()).endsWith("maintenance-ready"));
   expect("the earlier market check still passes", psql(script("market-verify.sql")).status === 0);

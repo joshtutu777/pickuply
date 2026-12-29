@@ -7,6 +7,7 @@ import { dispatchDueSms } from "@/lib/sms/dispatch";
 import { audienceChoiceKey, audienceReviewKey, composeAudienceFromForm, describeMarketAudience, isMarketAudience, marketSendBlock, previewAppliedFilters, smsMarket } from "@/lib/sms/market-audience";
 import { loadMarkets } from "@/lib/markets";
 import { sendAdminSms } from "@/lib/sms";
+import { smsOptedOut, twilioOptedOut } from "@/lib/sms/gateway";
 import { requireAdmin } from "@/lib/auth/session";
 import { formatUsPhone } from "@/lib/phone";
 import { createClient } from "@/lib/supabase/server";
@@ -204,12 +205,14 @@ export async function replyToSms(formData: FormData) {
   const site = publicSiteUrl();
   const callback = site.startsWith("https://") ? `${site}/api/twilio/status` : undefined;
   const sent = row?.phone ? await sendAdminSms(row.phone, body, callback) : { ok: false, sid: null, errorCode: null };
+  const optedOut = sent.errorCode === smsOptedOut || sent.errorCode === twilioOptedOut;
   await supabase.rpc("finish_sms_provider", {
     target_message: row?.messageId ?? "",
-    next_status: sent.ok ? "accepted" : "failed",
+    next_status: sent.ok ? "accepted" : sent.errorCode === smsOptedOut ? "skipped" : "failed",
     provider_sid: sent.sid,
     failure_reason: sent.ok ? null : sent.errorCode ?? "provider declined",
   });
+  if (optedOut) redirect(`/admin/sms/${thread}?error=${encodeURIComponent("This person opted out. The reply was not sent.")}`);
   redirect(`/admin/sms/${thread}?saved=1`);
 }
 

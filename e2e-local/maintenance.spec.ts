@@ -925,6 +925,78 @@ test("admin SMS audiences are chosen by market", async ({ browser }) => {
   sql(`begin; ${asUser(userId(admin), `select public.admin_cancel_sms_campaign(id) from public.sms_campaigns where audience ? 'market_ids' and status = 'scheduled'`)} commit;`);
 });
 
+/** Calls the database the way the app's server does. The local app has no Twilio keys. */
+async function service(name: string, body: unknown): Promise<unknown> {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  const response = await fetch(`${apiUrl}/rest/v1/rpc/${name}`, {
+    method: "POST",
+    headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const text = await response.text();
+  expect(response.ok, `${name}: ${text}`).toBe(true);
+  return text ? JSON.parse(text) : null;
+}
+
+test("admin SMS inbox warns about an opt-out and keeps the history", async ({ browser }) => {
+  const driver = await signIn(browser, pat);
+  const boss = await signIn(browser, admin);
+  const patId = userId(pat);
+  const phone = `+1${pat.phone}`;
+  const inbound = (body: string, keyword: string) =>
+    service("record_inbound_sms", { target_phone: phone, body, provider_sid: `SM${randomUUID().replaceAll("-", "")}`, keyword });
+  const forget = () => sql(`delete from public.sms_opt_outs where phone = '${phone}';
+    delete from public.sms_messages where thread_id in (select id from public.sms_threads where phone = '${phone}');
+    delete from public.sms_threads where phone = '${phone}';
+    update public.sms_consents set opted_out_at = null where profile_id = '${patId}';`);
+  forget();
+  const before = sql("select sms_enabled from public.platform_settings where id = 1");
+  sql("update public.platform_settings set sms_enabled = true where id = 1");
+  try {
+    await inbound("Is the pickup still on?", "message");
+    const thread = sql(`select id from public.sms_threads where phone = '${phone}'`);
+    expect(await service("sms_send_blocked", { target_phone: phone })).toBe(false);
+    await boss.goto(`/admin/sms/${thread}`);
+    const reply = boss.getByRole("textbox", { name: "Reply" });
+    await reply.fill("Pickuply: Yes, it is.");
+
+    // The opt-out arrives while the reply form is open.
+    await inbound("STOP", "stop");
+    expect(await service("sms_send_blocked", { target_phone: phone })).toBe(true);
+    expect(await service("sms_opted_out_profiles", { targets: [patId] })).toEqual([patId]);
+    await boss.getByRole("button", { name: "Send reply" }).click();
+    await expect(boss.getByRole("alert").filter({ hasText: "This person opted out." })).toBeVisible();
+    const warning = boss.getByRole("region", { name: "Opted out of texts" });
+    await expect(warning).toContainText("START or UNSTOP");
+    await expect(reply).toHaveCount(0);
+    await expect(boss.getByText("Is the pickup still on?")).toBeVisible();
+    expect(sql(`select count(*) from public.sms_messages where thread_id = '${thread}' and dedupe_key like 'reply:%'`)).toBe("0");
+    await shot(boss, "sms-opt-out-warning");
+    await boss.setViewportSize(mobile);
+    await shot(boss, "sms-opt-out-warning-mobile", warning);
+    await boss.setViewportSize(desktop);
+
+    await boss.goto("/admin/sms");
+    const row = boss.getByRole("listitem").filter({ has: boss.locator(`a[href="/admin/sms/${thread}"]`) });
+    await expect(row).toContainText("Opted out of texts");
+    await shot(boss, "sms-opt-out-inbox");
+
+    expect((await rest(driver, "rpc/my_sms_opted_out", {})).text).toBe("true");
+    expect((await rest(driver, "rpc/sms_send_blocked", { target_phone: phone })).status).toBeGreaterThanOrEqual(400);
+    await driver.goto("/driver/profile");
+    await expect(driver.getByText(/You opted out by replying STOP/).first()).toBeAttached();
+
+    await inbound("START", "start");
+    await boss.goto(`/admin/sms/${thread}`);
+    await expect(reply).toBeVisible();
+    await expect(warning).toHaveCount(0);
+    await expect(boss.getByText("Is the pickup still on?")).toBeVisible();
+  } finally {
+    forget();
+    sql(`update public.platform_settings set sms_enabled = '${before}' where id = 1`);
+  }
+});
+
 test("the phone protection warning clears once the secret is configured", async ({ browser }) => {
   const boss = await signIn(browser, admin);
   const warning = boss.getByText("Phone protection secret is not configured");

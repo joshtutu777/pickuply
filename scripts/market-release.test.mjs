@@ -45,14 +45,14 @@ test("the release guard probe is read-only and requires Dallas to be locked", ()
   assert.match(sql, /Georgia activation flags are not all on/);
 });
 
-test("the maintenance release runs all nine files and their checks in one transaction", () => {
+test("the maintenance release runs all ten files and their checks in one transaction", () => {
   const sql = maintenanceMigrationSql();
   assert.ok(sql.startsWith("begin;"));
   assert.equal(sql.match(/^commit;$/gm).length, 1);
   const order = ["a real booking is active", ...reviewedMaintenanceMigrations.map((path) => `-- ${path}`), "drivers can still read job_private",
     "existing records changed during the migration", "create trigger jobs_release_assignment_hold", "\ncommit;"].map((text) => sql.indexOf(text));
   assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])));
-  assert.equal(sql.match(/insert into supabase_migrations\.schema_migrations/g).length, 9);
+  assert.equal(sql.match(/insert into supabase_migrations\.schema_migrations/g).length, 10);
   assert.doesNotMatch(sql, /^rollback;/m);
   const probe = maintenanceProbeSql();
   assert.ok(probe.startsWith("set default_transaction_read_only = on;"));

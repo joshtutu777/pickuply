@@ -89,7 +89,7 @@ Declined applications, missing documents, unfinished onboarding, and voluntary d
 
 This needs the owner's final production release authorization. No person sees or handles the secret.
 
-1. Apply migrations `0190`–`0198` through the release procedure in `docs/MAINTENANCE_READINESS.md`. Confirm `select public.phone_protection_state();` returns `missing`.
+1. Apply migrations `0190`–`0199` through the release procedure in `docs/MAINTENANCE_READINESS.md`. Confirm `select public.phone_protection_state();` returns `missing`.
 2. Open `scripts/sql/configure-phone-hmac.sql` in the Supabase SQL editor as the database owner.
 3. Replace the placeholder with who approved the setup and why, then run it.
 4. Expect `configured = true`, `key_check_recorded = true`, `active_restrictions = 0`. 5. Run `select public.phone_protection_state();` and expect `ready`. `/admin/health` then shows "Phone protection: configured".
