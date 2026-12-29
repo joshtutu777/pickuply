@@ -1,8 +1,53 @@
 # Multi-market plan and checklist
 
-Updated 2026-12-28. Branch `feat/multi-market`, based on `main` at `2c75f21`. Production runs `4f8fd27` on hosted schema `0184`.
+Updated 2026-12-29. The multi-market infrastructure is in production at `215c847` on hosted schema `0189`. Georgia operates as before. Dallas is closed and locked. The seven amendments from the owner's approval are mandatory release acceptance criteria.
 
-Everything here is local. No hosted migration, production change, Dallas activation, notification, live payment, merge, or deploy has happened. The seven amendments from the owner's approval are mandatory release acceptance criteria.
+## Production release (2026-12-29)
+
+| Item | Value |
+| --- | --- |
+| Approved candidate | `bdd0185983e6478ca3618cf9ccf7866eaf11dbab` |
+| Final release | `215c847dd31d59fcb20648ae0332abebef8bd871`, the candidate plus the privacy policy update |
+| Deployment | `d7c05aeb-a846-474a-9d87-3f68c16a9b69` on DigitalOcean app `89598ad1-65d8-47cf-8ace-3950e4ba3434`, active at `2026-12-29T05:39:11Z` |
+| Hosted migrations | `0185_markets_foundation`, `0186_georgia_backfill`, `0187_job_market_and_isolation`, `0188_market_recruitment_and_admin`, `0189_market_time_zones`, applied once in one transaction at `2026-12-29T05:32:19Z`. History now has 187 rows |
+| Rollback candidate | `a3d92a7c-afb8-4949-a942-90c5c1cc79ad` (`4f8fd279584d2efe22cff3cc6fed84c745dcea5a`), SUPERSEDED |
+| Record commit | `0e0c43eedd4bcc448871397ee2371f4c830fd702`, accepted by `node scripts/release-guard.mjs --record` |
+| Georgia | 952 ZIP codes, all three flags on, unlocked, 95 memberships, 109 jobs |
+| Dallas | The approved 90 ZIP codes, all three flags off, activation lock on, no drivers or jobs |
+
+`PAID_BOOKINGS_ENABLED` stayed `true` and all 29 environment settings are unchanged. Pricing, Stripe, DNS, Vercel, and scheduler settings were not changed. Automatic deploys stayed off.
+
+### Preflight
+Production matched the approved record at schema `0184`, and `0185`–`0189` were free. A fresh reconciliation matched the earlier counts exactly. No jobs, drivers, offers, payments, or audit entries had been added. The only recent writes were scheduler heartbeats, the 15-minute transfer job touching five waiting ledger rows, and one analytics visit. Credentials, the release lock, unit tests (747 passed, 1 skipped), typecheck, and the build all passed.
+
+Managed Supabase backups could not be inspected because the Supabase CLI is not signed in. A logical backup of `public`, `auth`, and `supabase_migrations` was saved outside the repository at `%LOCALAPPDATA%\pickuply-backups\pickuply-prod-20261229T052709Z-pre-0185.dump` (SHA-256 `ca633fbb8a67442392dee27ae88e89ee882b0ceff92418da294f6e2d891afd3a`). A test restore into a disposable database matched all 97 public tables and 23,243 rows. It does not include storage files, Vault secrets, or cron definitions. Applying the migration to that copy first left every existing row and every driver's access unchanged.
+
+### Migration result
+Before and after fingerprints of all 97 existing public tables matched. The only differences were two expected `audit_log` rows (`legacy_market_transition`, `backfill_legacy_market`) and normal scheduler bookkeeping. Each of the 95 drivers kept the same browse results, feed, and eligibility: 431 browse pairs, 438 feed pairs, and 365 eligible pairs.
+
+### Verification
+- `/`, `/login`, `/request`, `/drive`, `/privacy`, and `/api/health` returned 200. The privacy page shows the new disclosure. In a mobile browser, a Georgia request advanced to pricing.
+- ZIP lookup returned Georgia results and nothing for Dallas `75201`, for both requests and recruitment.
+- Read-only database checks: the checkout gate allowed all 109 jobs, all 173 notification candidates for open jobs belonged to the job's market, and no driver could browse or work in Dallas. The admin summary functions returned the expected totals for an admin and refused a customer. Anonymous API calls could not read memberships, attribution, or clearances.
+- Offers, payments, ledger, tips, refunds, payouts, consent, and SMS totals were unchanged, with no duplicate payments, transfers, tips, notifications, or texts. The two authorized payments and the one overdue payment are old test jobs with no Stripe payment.
+- Both Twilio webhooks rejected unsigned, invalid, and localhost-signed requests. A correctly signed status callback with no message id returned 200 and wrote nothing. Both Stripe webhooks rejected unsigned requests.
+- The three local browser tests passed again on the released code.
+
+### Monitoring
+Seven samples from `2026-12-29T05:39:26Z` to `06:09:37Z` were healthy. Business counts did not change, runtime logs had no errors, and every scheduled run succeeded: notifications and payment deadlines (7 each since the migration), payout recovery and watchdog (3 each), auto-complete, transfers, and payouts (2 each), plus the per-minute SMS job and the five-minute replacement authorization job.
+
+### Limits
+- No signed-in production session was available, so `/admin/markets`, the driver feed, and the application form were checked through the database and local browser tests.
+- No real request, application, offer, payment, or text happened during monitoring. Flows that write data were proven by local tests and by inspecting the installed functions.
+- Google street suggestions fell back to city and ZIP results. The request sent to Google is the same as before, and 79 searches between December 24 and this release led to no address selection, so this appears to predate the release.
+- The daily `pickuply-funnel-retention` and `pickuply-cron-history` jobs did not fall inside the window.
+- The browser check added nine anonymous `funnel_events` rows and a few page-load and rate-limit counts.
+
+### Outstanding tasks
+- **Database recovery and reproducibility.** `main` lacks 47 migration versions recorded in production: `0081`, `0089`–`0107`, `0109`–`0121`, `0124`–`0127`, and `0131`–`0140`. The earlier count of 46 left out `0127`, which has no name in the hosted history. Only 17 of these rows store their SQL. Recover and review the files, or adopt a reviewed baseline, so a database can be rebuilt from `main`. Until then, do not run `supabase db push` from `main`.
+- **Security.** Replace `DIGITALOCEAN_DEPLOY_TOKEN` with a token limited to `app:read`, `app:update`, `regions:read`, `sizes:read`, and `actions:read`, then revoke the broader one. Steps are in `docs/DIGITALOCEAN_CREDENTIALS.md`.
+- **Maintenance.** The malformed inbound webhook fix stays on `maintenance/inbound-webhook-validation` at `46a85658419113bf7ae7bf8a9f5f4f28236a09a3`.
+- **Address search.** Investigate why production Google Places searches return no street suggestions.
 
 ## Milestones
 
@@ -11,18 +56,18 @@ Work moves forward on completed code and passing tests. The earlier 9–11 week 
 | Id | Milestone | Depends on | Needed for | Status |
 | --- | --- | --- | --- | --- |
 | M0 | Atlanta regression tests | None | Recruitment | Done. Written and passed before any behavior change |
-| M1 | Additive schema, seeded flags, clearance gate (A1, A4) | M0 | Recruitment | Done locally |
+| M1 | Additive schema, seeded flags, clearance gate (A1, A4) | M0 | Recruitment | Released |
 | M2 | Reconciliation and Georgia backfill (A2) | M1, reconciliation | Recruitment | Done. Hosted counts reviewed |
-| M3 | ZIP lookup, Places, mandatory `market_id` (A3) | M1, M2 | Recruitment | Done locally. Live Google Places verified |
-| M4 | Isolation and per-market credentials (A2, A5) | M2, access check | Recruitment | Done locally |
+| M3 | ZIP lookup, Places, mandatory `market_id` (A3) | M1, M2 | Recruitment | Released. Live Google Places verified |
+| M4 | Isolation and per-market credentials (A2, A5) | M2, access check | Recruitment | Released |
 | M5 | Market time zones and DST (A7) | M2 | Recruitment | Done for bookings, notices, and quiet hours |
 | M6 | Shared website and market detection | M3 | Customer requests | Partly done. ZIP detection and closed-market messages exist. Landing copy is unchanged |
-| M7 | Admin Markets section (A4, A5) | M1 | Recruitment | Done locally |
-| M8 | Campaign market separate from delivery market | M1 | Paid advertising | Done locally for recruitment |
-| M9 | Dallas seed and recruitment path | M3, M4, M5, M7 | Recruitment | Done locally. Flags off |
+| M7 | Admin Markets section (A4, A5) | M1 | Recruitment | Released |
+| M8 | Campaign market separate from delivery market | M1 | Paid advertising | Released for recruitment |
+| M9 | Dallas seed and recruitment path | M3, M4, M5, M7 | Recruitment | Released. Flags off |
 | M10 | Dallas customer requests | M6, M9, M11 readiness, driver coverage | Customer requests | Code path tested locally. Not opened |
 | M11 | Paid Dallas bookings | M5, M9, recorded clearance | Paid bookings | Gate built and tested. Clearance and a Stripe test-mode run outstanding |
-| M12 | DigitalOcean release, rollback, monitoring (A6) | Each release | Every release | Guard registered and procedure rehearsed. Not run in production |
+| M12 | DigitalOcean release, rollback, monitoring (A6) | Each release | Every release | Released 2026-12-29 |
 | M13 | Wider boundary, more markets, extra reports | Stable paid Dallas | Later | Adding ZIPs by configuration works |
 
 ## Database design
@@ -113,7 +158,7 @@ The existing UTM and Meta fields had no link to a market or to a driver applicat
 
 The shared local database `supabase_db_pickuply` holds an early draft of `0185`–`0189` with no history rows, because development drafts were piped into `psql`. It was left untouched. Do not mark those versions applied there.
 
-`main` lacks 46 of the migrations applied to production, so `scripts/isolated-db.mjs` starts a separate stack (`pickuply-markets`, API port 55321, app port 3011) from `supabase/baseline/0184_schema.sql`. Of 3,120 schema objects compared with the hosted database, the only differences were five functions whose one-off record ids were replaced and three equivalent constraint spellings. The Supabase CLI applies and records each later migration. The app started this way gets no hosted or paid credentials.
+`main` lacks 47 of the migrations applied to production, so `scripts/isolated-db.mjs` starts a separate stack (`pickuply-markets`, API port 55321, app port 3011) from `supabase/baseline/0184_schema.sql`. Of 3,120 schema objects compared with the hosted database, the only differences were five functions whose one-off record ids were replaced and three equivalent constraint spellings. The Supabase CLI applies and records each later migration. The app started this way gets no hosted or paid credentials.
 
 ```
 node scripts/isolated-db.mjs start --through 0184
@@ -178,6 +223,8 @@ The Dallas search box includes parts of Plano and Arlington. A Google match ther
 None involves market isolation. `0010`, `0029`, and `0076` also needed an email in their fixtures.
 
 ## Release procedure (M12)
+
+This procedure was completed on 2026-12-29. The rollback steps below still apply.
 
 Each step that touches production needs the owner's explicit approval. Choose a quiet time. The migration briefly locks `jobs`, `drivers`, `lead_visits`, and `job_attribution`.
 

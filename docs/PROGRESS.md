@@ -1,5 +1,20 @@
 # Pickuply progress
 
+## Multi-market infrastructure released (2026-12-29)
+
+Commit `215c847dd31d59fcb20648ae0332abebef8bd871` is live on DigitalOcean deployment `d7c05aeb-a846-474a-9d87-3f68c16a9b69`. Hosted migrations `0185_markets_foundation`, `0186_georgia_backfill`, `0187_job_market_and_isolation`, `0188_market_recruitment_and_admin`, and `0189_market_time_zones` were applied once in one transaction, so the hosted schema is `0189`. The rollback candidate is `a3d92a7c-afb8-4949-a942-90c5c1cc79ad` (`4f8fd27`), keeping the new schema. `scripts/approved-release.json` was updated in `0e0c43eedd4bcc448871397ee2371f4c830fd702` and accepted by `node scripts/release-guard.mjs --record`. Full results are in `docs/MULTI_MARKET.md`.
+
+Georgia has 952 ZIP codes and all three flags on. Dallas has its 90 approved ZIP codes, all three flags off, and the activation lock on. Existing records and every driver's access were unchanged. `PAID_BOOKINGS_ENABLED`, pricing, Stripe, DNS, Vercel, and scheduler settings were not changed. A restore-tested logical backup was taken first. Thirty minutes of monitoring were healthy.
+
+Limits: signed-in pages were verified through read-only database checks and local browser tests, and no real customer or driver activity happened during monitoring.
+
+Left to do:
+- Database recovery and reproducibility: recover the 47 historical migration files missing from `main` (earlier reported as 46; the unnamed `0127` was left out) or adopt a reviewed baseline.
+- Security: replace the overly broad `DIGITALOCEAN_DEPLOY_TOKEN` with a correctly scoped token, following `docs/DIGITALOCEAN_CREDENTIALS.md`.
+- The malformed inbound webhook fix remains on `maintenance/inbound-webhook-validation` at `46a8565`.
+- Investigate production Google Places street suggestions, which appear to have stopped working before this release.
+- Dallas activation needs separate approval.
+
 ## Privacy policy: driver application attribution (2026-12-29)
 
 The owner approved an update to `lib/legal/privacy.ts`, effective December 29, 2026. It discloses the campaign and referral fields saved in `driver_attribution` when an applicant allowed optional cookies, explains that they are used to measure which sources lead to applications and approved drivers, and describes the existing cookie controls. Later rejection stops collection and does not erase a saved row. No tracking was added and consent defaults are unchanged.
