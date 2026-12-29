@@ -1,6 +1,6 @@
 import type { LegalSection } from "@/components/legal-document";
 
-export const privacyEffective = "October 26, 2026";
+export const privacyEffective = "December 29, 2026";
 
 export const privacySections: LegalSection[] = [
   {
@@ -21,6 +21,7 @@ export const privacySections: LegalSection[] = [
       "Payment information: transaction amounts, fees, payment status, and payment-provider references. Stripe processes the card. Pickuply does not store the full card number.",
       "Technical information: the details our host and database record to operate the account, including security logs needed to sign in and protect the service.",
       "If you allow optional cookies, Google Tag Manager can record page visits and booking steps, and can load Google Analytics and Meta advertising tags. Those tags do not receive your name, phone number, email, address, or card details from Pickuply. Rejecting optional cookies, including after an earlier choice, keeps those tags off and removes analytics cookies already stored in this browser. Sign-in cookies are still used.",
+      "Driver application source: if you allow optional cookies and then submit a driver application in the same browser session, Pickuply can save information about how that visit reached our site with your application. This can include the campaign source, medium, name, and content labels in the link you followed (UTM tags), the Meta campaign, ad set, and ad identifiers in that link, the domain of the website that referred you, the path of the page where you arrived, the service area the campaign was for, and the time the record was saved. This record does not include an advertising click identifier or your browsing history. Pickuply keeps it in its own systems, where only Pickuply administrators can view it.",
       "Pickuply also counts landing-page loads when optional cookies are off or have not been chosen. Each count stores the date, the page path, a source category, and a campaign label. It does not store a visitor id, session id, click id, name, email, phone number, or IP address, and it is not sent to Meta.",
     ],
   },
@@ -29,6 +30,7 @@ export const privacySections: LegalSection[] = [
     heading: "How we use information",
     paragraphs: [
       "We use information to authenticate accounts, show requests to eligible drivers, let customers compare offers, calculate and display prices, authorize and later capture payment, provide support, investigate disputes, prevent fraud, protect safety, comply with law, and operate the service.",
+      "We use driver application source information to understand which advertising campaigns and referral sources lead to driver applications and approved drivers in each service area.",
       "We use contact details for service-related communications. Optional text messages are sent only where a person has given the separate consent described below.",
     ],
   },
@@ -76,6 +78,7 @@ export const privacySections: LegalSection[] = [
     heading: "Your choices and rights",
     paragraphs: [
       "You may request access, correction, or deletion of your personal information by contacting info@pickuplyapp.com. Some information may need to be kept for legal, security, or transaction reasons. Depending on your state, additional privacy rights may apply.",
+      "Optional cookies stay off until you choose \"Allow optional cookies.\" You do not need to allow them to apply to drive. If you reject them or make no choice, Pickuply does not save source information with your driver application. You can change your choice at any time with \"Cookie settings\" at the bottom of the home page. Rejecting optional cookies later stops future collection but does not remove source information already saved with an application. To ask us to delete that information, contact info@pickuplyapp.com.",
       "You can leave the optional text-message box unchecked, or reply STOP after you have opted in.",
     ],
   },

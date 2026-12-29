@@ -103,7 +103,7 @@ The existing UTM and Meta fields had no link to a market or to a driver applicat
 - `driver_attribution` copies the campaign onto a new application when the visitor allowed optional cookies and applied in the same browser session. Only admins can read it.
 - `/admin/markets` shows the last 30 days per market: tagged page loads and visits, and applications and approvals by the market the driver applied in. Total applications and approvals include people who declined cookies.
 - `/drive` does not record visits. Adding it would mix driver traffic into the customer funnel, so ads should land on `/`.
-- The privacy policy describes optional cookies and landing counts. It does not say that a campaign is saved with a driver application. Review that wording before launch.
+- The privacy policy effective December 29, 2026 discloses this. `lib/legal/privacy.ts` lists the fields saved with an application, the purpose, and the consent controls. Rejecting cookies later does not delete a saved `driver_attribution` row, so deletion requests are handled by support. Tracking and consent defaults did not change.
 
 ## Activation lock
 

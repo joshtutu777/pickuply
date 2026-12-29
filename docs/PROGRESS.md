@@ -1,5 +1,9 @@
 # Pickuply progress
 
+## Privacy policy: driver application attribution (2026-12-29)
+
+The owner approved an update to `lib/legal/privacy.ts`, effective December 29, 2026. It discloses the campaign and referral fields saved in `driver_attribution` when an applicant allowed optional cookies, explains that they are used to measure which sources lead to applications and approved drivers, and describes the existing cookie controls. Later rejection stops collection and does not erase a saved row. No tracking was added and consent defaults are unchanged.
+
 ## Multi-market pre-production preparation (2026-12-28)
 
 The candidate on `feat/multi-market` is prepared for release. Counts, test results, and the exact release, rollback, and monitoring steps are in `docs/MULTI_MARKET.md`. Nothing was applied to the hosted database, merged, pushed, or deployed.
