@@ -11,6 +11,7 @@ import {
   driverTermsErrorMessage,
   driverTermsSatisfied,
   driverTermsUnavailable,
+  hasUnresolvedPlaceholders,
   matchDriverTerms,
   parseCurrentDriverTerms,
   placeholderDescription,
@@ -73,6 +74,32 @@ test("a missing, changed, or empty document does not match", () => {
   assert.equal(matchDriverTerms(v3, [edited]), null);
   const empty: DriverTermsDocument = { ...revisedDocument, sections: [] };
   assert.equal(matchDriverTerms(currentFor(empty), [empty]), null);
+});
+
+test("a document with unresolved [bracketed] items cannot be published or accepted", () => {
+  const unfinished: DriverTermsDocument[] = [
+    { ...revisedDocument, title: "[Title]" },
+    { ...revisedDocument, effective: "[Effective date]" },
+    { ...revisedDocument, sections: [{ id: "one", heading: "[Heading]", paragraphs: ["Text."] }] },
+    { ...revisedDocument, sections: [{ id: "one", heading: "One", paragraphs: ["Text. [Counsel to confirm.]"] }] },
+    {
+      kind: "full",
+      version: revised.driverTermsVersion,
+      title: revised.driverTermsTitle,
+      effective: revised.driverTermsEffective,
+      sections: revised.driverTermsSections,
+    },
+  ];
+  for (const document of unfinished) {
+    assert.equal(hasUnresolvedPlaceholders(document), true);
+    assert.throws(() => driverTermsContentHash(document), /Resolve every \[bracketed\] item/);
+    const matched = matchDriverTerms(v3, [placeholderDriverTerms, document]);
+    assert.equal(matched, null);
+    assert.equal(acceptableDriverTermsVersion({ current: v3, document: matched }), null);
+  }
+  assert.equal(hasUnresolvedPlaceholders(revisedDocument), false);
+  assert.equal(hasUnresolvedPlaceholders(placeholderDriverTerms), false);
+  assert.equal(matchDriverTerms(v2, [placeholderDriverTerms, ...unfinished]), placeholderDriverTerms);
 });
 
 test("acceptance counts only for versions the database allows", () => {

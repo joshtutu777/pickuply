@@ -7,6 +7,8 @@ import { services } from "@/lib/constants";
 import type { FeeSettings } from "@/lib/fees";
 import { recordFunnel } from "@/lib/funnel";
 import { CoverageEditor } from "@/components/driver/coverage-editor";
+import { DashboardCoveragePrompts } from "@/components/driver/coverage-prompt";
+import type { CoveragePrompt } from "@/lib/driver/coverage-prompt";
 import { FeedMap } from "@/components/maps/feed-map";
 import { coverageSummary, type CoverageDraft } from "@/lib/driver/coverage";
 import { georgiaSectionNote, rpcCount } from "@/lib/driver/georgia-feed";
@@ -99,6 +101,8 @@ function JobCard({
   );
 }
 
+const noCoverageNeeded: CoveragePrompt[] = [];
+
 export function DriverHome({
   isOnline,
   userId,
@@ -115,6 +119,7 @@ export function DriverHome({
   setup = null,
   marketName = "Georgia",
   prelaunch = null,
+  coverageNeeded = noCoverageNeeded,
 }: {
   isOnline: boolean;
   userId: string;
@@ -134,6 +139,8 @@ export function DriverHome({
   marketName?: string;
   /** Shown in place of the Online switch while this driver's market has not launched. */
   prelaunch?: ReactNode;
+  /** Additional areas where this driver has not chosen coverage. */
+  coverageNeeded?: CoveragePrompt[];
 }) {
   const [online, setOnline] = useState(isOnline);
   const [offlineAlertsOn, setOfflineAlertsOn] = useState(offlineAlerts);
@@ -147,6 +154,7 @@ export function DriverHome({
   const [busy, setBusy] = useState(false);
   const [areas, setAreas] = useState(coverage);
   const [editingAreas, setEditingAreas] = useState(false);
+  const [areaSaves, setAreaSaves] = useState(0);
   const [mapView, setMapView] = useState(false);
   const [sortKey, setSortKey] = useState("nearest");
   const [serviceFilter, setServiceFilter] = useState("");
@@ -460,6 +468,7 @@ export function DriverHome({
       ) : null}
     </section>
     )}
+    <DashboardCoveragePrompts initial={coverageNeeded} refreshKey={areaSaves} />
     <div className={setup ? "flex flex-col" : undefined}>
     {setup ? <div className="order-1 sm:order-2">{setup}</div> : null}
     {showFeed ? (
@@ -495,6 +504,7 @@ export function DriverHome({
               persist
               onChange={(next) => {
                 setAreas(next);
+                setAreaSaves((count) => count + 1);
                 void loadFeed();
               }}
             />

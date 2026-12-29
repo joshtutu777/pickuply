@@ -252,7 +252,8 @@ select throws_ok($$select pg_temp.save(pg_temp.aud('approved', pg_temp.u(999)))$
 select throws_ok($$select pg_temp.save(pg_temp.aud('approved', pg_temp.dfw()), 'Pickuply: Hello there.', false)$$, 'P0001', 'confirm send', 'saving needs confirmation');
 select throws_ok($$select public.admin_save_sms_campaign('promotional', 'Pickuply: Hello. Reply STOP to opt out.', pg_temp.aud('approved', pg_temp.ga()),
   (((now() at time zone 'America/New_York')::date + 1) + time '22:00') at time zone 'America/New_York', true)$$,
-  'P0001', 'Choose a time between 8:00 AM and 9:00 PM Eastern.', 'quiet hours still apply');
+  -- Since 0197 the message names every zone, because one of these drivers is also in Dallas.
+  'P0001', 'Choose a time between 8:00 AM and 9:00 PM in every recipient''s time zone (Eastern and Central).', 'quiet hours still apply');
 select set_config('test.both', pg_temp.save(pg_temp.aud('approved', pg_temp.dfw(), pg_temp.ga(), pg_temp.ga()) || '{"extra":1}')::text, true);
 select throws_ok($$select pg_temp.save(pg_temp.aud('approved', pg_temp.ga(), pg_temp.dfw()))$$, 'P0001', 'That same text was just saved. Wait before sending it again.', 'the same markets in another order are a duplicate');
 select set_config('test.pending', pg_temp.save(pg_temp.aud('pending', pg_temp.dfw()), 'Pickuply: Please finish your application.')::text, true);

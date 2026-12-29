@@ -84,7 +84,7 @@ export function ReplaceDriverForm({
           <p>Additional amount required: {formatCents(preview.additionalCents)}</p>
           <p>Revised driver earnings: {formatCents(preview.driverEarningsCents)}</p>
           <p>Platform commission: {formatCents(preview.commissionCents)}</p>
-          <p>Processing fee: {formatCents(preview.processingCents)}</p>
+          <p>Service fee: {formatCents(preview.processingCents)}</p>
         </div>
       ) : null}
       <label className="font-semibold text-ink">Reason

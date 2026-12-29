@@ -76,6 +76,7 @@ Declined applications, missing documents, unfinished onboarding, and voluntary d
 - Reapplying, reopening, or a later decline does not clear a removal. Approving the driver again, or Lift restriction, ends it. Both are audited.
 - Drivers removed before `0191` were classified from `audit_log`. Only a latest `remove` decision on a previously approved driver counts, for 3 years from that decision. Unknown history stays unrestricted.
 - `admin_remove_customer` and `admin_release_account` refuse while a restriction is active. The admin has to lift it first.
+- `0198` keeps an active restriction in force at booking. A disciplinary removal closes open offers, and `choose_offer`, admin assignment, reassignment, and replacement refuse restricted drivers. A driver cannot reopen a closed offer through the API.
 
 ### Where the secret lives
 
@@ -86,10 +87,12 @@ Declined applications, missing documents, unfinished onboarding, and voluntary d
 
 ### First-time setup
 
-1. Apply migration `0191`.
+This needs the owner's final production release authorization. No person sees or handles the secret.
+
+1. Apply migrations `0190`–`0198` through the release procedure in `docs/MAINTENANCE_READINESS.md`. Confirm `select public.phone_protection_state();` returns `missing`.
 2. Open `scripts/sql/configure-phone-hmac.sql` in the Supabase SQL editor as the database owner.
 3. Replace the placeholder with who approved the setup and why, then run it.
-4. Expect `configured = true`, `key_check_recorded = true`, `active_restrictions = 0`. `/admin/health` then shows "Phone protection: configured".
+4. Expect `configured = true`, `key_check_recorded = true`, `active_restrictions = 0`. 5. Run `select public.phone_protection_state();` and expect `ready`. `/admin/health` then shows "Phone protection: configured".
 
 The database generates the secret and stores it in Vault. The script refuses the placeholder, a second run, and any active restriction. No Vercel or app environment variable is needed.
 

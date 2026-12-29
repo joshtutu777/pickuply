@@ -213,7 +213,7 @@ select pg_temp.age(101, interval '23 hours 59 minutes');
 select is(pg_temp.details(10, 101), 1, 'details remain just before 24 hours');
 select pg_temp.age(101, interval '2 minutes');
 select is(pg_temp.contact(10, 101) + pg_temp.details(10, 101), 0, 'after 24 hours: nothing');
-select is(pg_temp.n(10, format('select 1 from public.jobs where id = %L', pg_temp.u(101))), 1, 'after 24 hours: job history remains');
+select is(pg_temp.n(10, format('select 1 from public.driver_jobs(%L)', pg_temp.u(101))), 1, 'after 24 hours: job history remains');
 select is(pg_temp.n(10, format('select 1 from public.ledger_entries where job_id = %L', pg_temp.u(101))), 1, 'after 24 hours: earnings remain');
 select is(pg_temp.contact(2, 101), 1, 'after 24 hours: customer keeps access');
 select is(pg_temp.contact(1, 101), 1, 'after 24 hours: admin keeps access');

@@ -1,5 +1,7 @@
-import { promotionalSms, quietWindow, resolveNyWall, smsSegments } from "@/lib/communications/sms";
+import { promotionalSms, smsSegments } from "@/lib/communications/sms";
 import { normalizeUsPhone } from "@/lib/phone";
+import { isOptOutRequest } from "@/lib/sms/opt-out";
+import { closedWindowError, entryZone, resolveEntryTime, sendWindow, zoneName, zonedLabel } from "@/lib/sms/send-window";
 
 export const smsConfirmCount = 1;
 export const smsMaxRecipients = 1000;
@@ -55,7 +57,7 @@ export function inboundKeyword(body: string): "stop" | "start" | "help" | "messa
   if (["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"].includes(word)) return "stop";
   if (["START", "UNSTOP", "YES"].includes(word)) return "start";
   if (word === "HELP" || word === "INFO") return "help";
-  return "message";
+  return isOptOutRequest(body) ? "stop" : "message";
 }
 
 export function inboundReply(keyword: ReturnType<typeof inboundKeyword>): string {
@@ -65,7 +67,10 @@ export function inboundReply(keyword: ReturnType<typeof inboundKeyword>): string
   return "Pickuply received your message. Reply HELP for help or STOP to opt out.";
 }
 
-/** A normal reply is stored and not answered. Consent words keep their existing replies. */
+/**
+ * A normal reply is stored and not answered. Consent words keep their existing replies.
+ * Every opt-out gets the same single confirmation, which the database also records.
+ */
 export function inboundSaveResponse(input: {
   keyword: ReturnType<typeof inboundKeyword>;
   saveFailed: boolean;
@@ -179,40 +184,45 @@ export function audienceFromForm(form: FormData): { audience: SmsAudience } | { 
 }
 
 export function easternLabel(date: Date): string {
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "short",
-  }).format(date);
+  return zonedLabel(date, []);
 }
 
-export function scheduledInstant(form: FormData, now: Date): { at: Date; deferred: boolean } | { error: string } {
+const noSharedHours = "These recipients share no hours between 8:00 AM and 9:00 PM. Send to each market separately.";
+
+/**
+ * zones come from the database for this audience. The form's timeZone only
+ * says which clock the admin was shown; it never decides the zone.
+ */
+export function scheduledInstant(form: FormData, now: Date, zones: string[] = []): { at: Date; deferred: boolean } | { error: string } {
   const later = form.get("delivery") === "later" || (form.get("delivery") == null && form.get("sendNow") !== "yes" && form.get("date"));
   const promotional = smsPurposeFromForm(form) === "promotional";
   if (!later) {
     if (!promotional) return { at: now, deferred: false };
-    const window = quietWindow(now);
+    const window = sendWindow(now, zones);
     if (window.allowed) return { at: now, deferred: false };
-    if (form.get("acceptQuiet") === "yes") return { at: window.sendAt, deferred: true };
-    return { error: `Texts are closed. Send Now would wait until ${easternLabel(window.sendAt)}. Confirm that time, or choose Schedule for Later.` };
+    if (!window.sendAt) return { error: noSharedHours };
+    const shownAt = form.get("quietAt");
+    const sameTime = typeof shownAt !== "string" || !shownAt || shownAt === window.sendAt.toISOString();
+    if (form.get("acceptQuiet") === "yes" && sameTime) return { at: window.sendAt, deferred: true };
+    return { error: `Texts are closed. Send Now would wait until ${zonedLabel(window.sendAt, zones)}. Confirm that time, or choose Schedule for Later.` };
   }
-  const date = String(form.get("date") ?? "");
-  const time = String(form.get("time") ?? "");
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  const clock = /^(\d{2}):(\d{2})$/.exec(time);
-  if (!match || !clock) return { error: "Choose an Eastern date and time." };
-  const resolved = resolveNyWall(Number(match[1]), Number(match[2]), Number(match[3]), Number(clock[1]), Number(clock[2]));
+  const zone = entryZone(zones);
+  const name = zoneName(zone);
+  const article = /^[AEIOU]/.test(name) ? "an" : "a";
+  const resolved = resolveEntryTime(String(form.get("date") ?? ""), String(form.get("time") ?? ""), zone);
+  if ("error" in resolved && resolved.error === "invalid") return { error: `Choose ${article} ${name} date and time.` };
+  const shownZone = form.get("timeZone");
+  if (typeof shownZone === "string" && shownZone && shownZone !== zone) {
+    return { error: `This audience uses ${name} time. Check the time and try again.` };
+  }
   if ("error" in resolved) {
-    return { error: resolved.error === "ambiguous" ? "That Eastern Time happens twice. Pick 8:00 AM or later." : "That Eastern Time does not exist." };
+    return { error: resolved.error === "ambiguous" ? `That ${name} Time happens twice. Pick 8:00 AM or later.` : `That ${name} Time does not exist.` };
   }
   if (resolved.utc.getTime() < now.getTime() - 60_000) return { error: "Choose a future time." };
   if (promotional) {
-    const window = quietWindow(resolved.utc);
-    if (!window.allowed) return { error: "Choose a time between 8:00 AM and 9:00 PM Eastern." };
+    const window = sendWindow(resolved.utc, zones);
+    if (!window.sendAt) return { error: noSharedHours };
+    if (!window.allowed) return { error: closedWindowError(zones) };
   }
   return { at: resolved.utc, deferred: false };
 }
@@ -241,6 +251,8 @@ export type DispatchCampaign = {
   audience: SmsAudience;
   body: string;
   laneTest: boolean;
+  /** Zones of a promotional campaign's audience, read when it was claimed. */
+  timeZones?: string[];
 };
 
 export type DispatchRecipient = RecipientCheck & { phone: string; profileId: string | null };
@@ -264,9 +276,9 @@ export async function runSmsDispatch(io: DispatchIo, now: Date): Promise<{ campa
     if (!campaign) break;
     campaigns += 1;
     if (campaign.purpose === "promotional") {
-      const window = quietWindow(now);
+      const window = sendWindow(now, campaign.timeZones ?? []);
       if (!window.allowed) {
-        await io.defer(campaign.id, window.sendAt);
+        await io.defer(campaign.id, window.sendAt ?? new Date(now.getTime() + 86_400_000));
         continue;
       }
     }

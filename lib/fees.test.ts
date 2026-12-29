@@ -30,7 +30,7 @@ test("an odd-cent offer rounds driver earnings half up and gives the remainder t
   assert.equal(price.driverEarningsCents + price.platformFeeCents, 5_001);
 });
 
-test("the customer pays processing on top and Pickuply does not absorb it", () => {
+test("the fee is added on top and leaves the split unchanged", () => {
   const price = offerBreakdown(5_000);
   assert.equal(price.customerTotalCents - price.subtotalCents, price.serviceFeeCents);
   assert.ok(price.serviceFeeCents > 0);

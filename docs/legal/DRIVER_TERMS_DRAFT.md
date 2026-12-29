@@ -2,12 +2,59 @@
 
 > **Unpublished draft. Not legal advice.** Prepared December 29, 2026 for review by the owner, counsel, and an insurance adviser. Source for this copy: `lib/legal/driver-terms.ts`. Resolve every bracketed item before publishing.
 
+## Provisions needing legal review
+
+Counsel should review the whole document. Every section is listed below. "Open bracketed items" counts the `[...]` decisions still in that section. The effective date is also open.
+
+| Section | Open bracketed items | What needs review |
+| --- | --- | --- |
+| 1. Parties and acceptance | 1 | Legal entity; enforceability of click acceptance; nationwide scope. |
+| 2. Independent contractor relationship | 1 | Fit with each state's contractor test; control standards; expenses, withholding, and benefits. |
+| 3. Eligibility and documentation | 1 | Minimum age; work authorization; aligning document checks with practice; personal-use-only accounts. |
+| 4. Application review | 0 | Grounds for declining; adverse-action duties if reports are used. |
+| 5. Driver responsibilities | 2 | Required standards versus contractor status; helpers; required orientation; service-level definitions. |
+| 6. Market-specific authorization | 0 | Pausing or ending authorization in one Market. |
+| 7. Vehicle requirements | 0 | Commercial vehicle, weight, and load-securement rules. |
+| 8. Commercial delivery insurance | 2 | Required types and limits; verifying commercial coverage; any Pickuply coverage. |
+| 9. Permits and regulatory requirements | 0 | Whether Pickuply itself needs carrier, broker, or waste authority. |
+| 10. Background and driving record checks | 1 | Where checks are mandatory; criteria; consumer reporting and fair-chance procedures. |
+| 11. No guaranteed work or earnings | 0 | Earnings representations; recruiting before a Market opens. |
+| 12. Job selection and acceptance | 2 | Admin assignment without in-app acceptance; offer withdrawal; minimum prices; whether commission must be shown separately. |
+| 13. Earnings, commission, and payouts | 4 | Notice of commission changes; uncollected jobs; holding earnings; refund and chargeback deductions; payment agency; tax responsibility and withholding. |
+| 14. Tips | 0 | Tip disclosures and recovery of refunded tips. |
+| 15. Cancellations and failed deliveries | 2 | Pay for late cancellations, wasted trips, returns, and storage; discipline for repeated cancellations. |
+| 16. Pickup and delivery verification | 0 | Photo requirements, privacy of bystanders, and optional location. |
+| 17. Customer property | 1 | Driver cargo responsibility and limits; disposal duties. |
+| 18. Prohibited items | 0 | Completeness of the list and regulated items. |
+| 19. Safety and conduct | 1 | Impairment standard; protected characteristics; handheld device rules. |
+| 20. Customer privacy | 0 | Confidentiality duties and sharing driver information with customers. |
+| 21. In-app communications | 0 | Monitoring messages; text consent and opt-out. |
+| 22. Fraud and abuse | 0 | Holding earnings during an investigation; restriction on moving Jobs off the Platform. |
+| 23. Suspension and disciplinary removal | 1 | Notice and appeal; deactivation laws; blocking a person or phone number. |
+| 24. Dispute resolution | 3 | Informal resolution; arbitration and the transportation-worker exemption; class waiver. |
+| 25. Liability | 3 | Choose liability cap, indemnity, and disclaimers. |
+| 26. Termination | 1 | Termination without cause and notice; final payment timing. |
+| 27. Applicable law | 1 | Governing law. |
+| 28. Changes and general terms | 2 | Notice period and non-material changes; boilerplate clauses. |
+| 29. Contact | 0 | Whether the mailing address and email satisfy notice requirements. |
+| 30. Annex: Market-specific requirements | 11 | Complete every entry for each Market before paid bookings open. |
+
+## Publication block
+
+`publish_driver_terms` in the database receives only a SHA-256 hash, so it cannot see the text. The check is in `lib/legal/driver-terms-version.ts`:
+
+- `driverTermsContentHash` refuses to compute a hash while any `[bracketed]` item remains, so the publishing command in migration `0192` stops.
+- `matchDriverTerms` refuses such a document even if its version was published, so the app neither shows it nor accepts it.
+- The current `driver-terms-v2` text is exempt and unchanged.
+
+Do not publish a hash computed some other way. That would retire v2 and block acceptance. Use parentheses, not square brackets, in final text.
+
 ## Review notes
 
 ### Open questions
 
 1. **Entity.** What is the operator's legal name?
-2. **Contractor status.** Do per-market authorization, the training checklist step, required job steps and photos, minimum prices, and admin assignment fit the contractor tests in each state? See `TEXAS_COMPLIANCE_CHECKLIST.md`.
+2. **Contractor status.** Do per-market authorization, the training checklist step, required job steps and photos, minimum prices, and admin assignment fit the contractor tests in each state? One state's example is in `TEXAS_COMPLIANCE_CHECKLIST.md`.
 3. **Documents.** The draft requires a current license and insurance. In the original market, an admin can approve without them and expiry does not block going online. Newer markets enforce reviewed credentials. Align practice with the contract.
 4. **Insurance.** No coverage types or limits are set, and no Pickuply policy is known. What must drivers carry, and how is commercial use verified?
 5. **Screening.** Pickuply runs no background or driving checks today. The section is conditional. Some states require checks before access.
@@ -15,18 +62,18 @@
 7. **Helpers.** The app records a helper's name and phone but has no rules for helpers.
 8. **Admin assignment.** `admin_assign_driver` and `replace_assigned_driver` assign without an in-app acceptance by the driver. `/drive` says "Nothing is assigned until you accept."
 9. **Withdrawing offers.** Offers do not expire, and `withdraw_offer` is not wired into the app. There is also no driver self-cancel.
-10. **Refunds and chargebacks.** `apply_refund_to_job` deducts the full refund from untransferred earnings regardless of fault, and records the full refund as a recovery after transfer. `record_chargeback` does the same for the whole earning. Decide the policy.
+10. **Refunds and chargebacks.** `apply_refund_to_job` deducts the full refund from untransferred earnings regardless of fault, and records the full refund as a recovery after transfer. `record_chargeback` does the same for the whole earning. Decide the policy. See `SERVICE_FEE_REFUND_POLICY.md`.
 11. **Unpaid work.** No pay for late cancellations, wasted trips, failed deliveries, or a completed job whose hold expired.
 12. **Service levels.** Light load and full service are described differently in `app/drive/page.tsx`, `docs/SPEC.md`, and `lib/pricing.ts`. Pick one definition.
 13. **Discipline.** Migration `0191` separates a declined application from disciplinary removal. Publish only after `0191` is live. Set notice and appeal rules.
-14. **Privacy.** Migration `0190` removes driver access to customer phone and email and ends address access 24 hours after completion.
-15. **Fee copy.** `lib/help/topics.ts` still describes the old customer fee and says expired documents block going online.
+14. **Privacy.** Migration `0190` removes driver access to customer phone and email and ends address access 24 hours after completion. Migration `0196` applies the same limit to photos and conversations.
+15. **Commission display and help copy.** The offer form shows the offer and estimated earnings, but not the commission or its rate. The draft now says so. `lib/help/topics.ts` still says drivers see that fee and that expired documents block going online.
 16. **Legal options.** Arbitration (including the transportation-worker exemption), class waiver, liability cap, indemnity, and governing law are open.
 17. **Annex.** It is a template. Because the published text is hashed, adding a market entry later means a new version.
 
 ### Where each claim was checked
 
-Database functions were read from the isolated schema at `0189`.
+Database functions were read from the isolated schema at `0189`. Fee and refund functions were rechecked at `0195`.
 
 | Claim | Checked against |
 | --- | --- |
@@ -66,7 +113,7 @@ Effective date: [Effective date to be set on publication]
 
 ### 1. Parties and acceptance
 
-This Driver Agreement ("Agreement") is between you and [legal name of the operating entity], which does business as Pickuply ("Pickuply," "we," "us"). It governs your use of the Pickuply website and app (the "Platform") to offer and perform pickup, delivery, and hauling services for customers.
+This Driver Agreement ("Agreement") is between you and [legal name of the operating entity], which does business as Pickuply ("Pickuply," "we," "us"). It governs your use of the Pickuply website and app (the "Platform") to offer and perform pickup, delivery, and hauling services for customers. This is Pickuply's general agreement for drivers throughout the United States and applies in every state and locality where Pickuply makes the Platform available.
 
 You accept this Agreement by checking the acceptance box or taking the other acceptance step shown on the Platform. Pickuply records the version you accepted and the time. The Pickuply Privacy Policy explains how we handle personal information.
 
@@ -82,7 +129,7 @@ You are free to work for yourself and for others, including through other platfo
 
 You control the manner and means of performing each Job, including your route, equipment, and methods, subject to the customer's instructions, the law, and the safety, verification, and conduct standards in this Agreement. [Counsel to review which standards are compatible with contractor status.]
 
-You provide your own vehicle, phone, tools, and equipment and pay your own business expenses, including fuel, tolls, parking, maintenance, insurance, permits, and disposal costs. You are responsible for your own taxes. Except as the law requires, Pickuply does not withhold taxes or provide employee benefits, workers' compensation, or unemployment insurance.
+Except as the law requires or Pickuply agrees in writing, you provide your own vehicle, phone, tools, and equipment and pay your own business expenses, including fuel, tolls, parking, maintenance, insurance, permits, and disposal costs. You are responsible for the taxes the law places on you. Except as the law requires or the Market Annex provides, Pickuply does not currently withhold taxes or provide employee benefits, workers' compensation, or unemployment insurance.
 
 You may not represent yourself as a Pickuply employee or bind Pickuply to any obligation.
 
@@ -138,7 +185,7 @@ You must also carry any cargo, general liability, workers' compensation, or othe
 
 Provide proof of coverage when asked. Pickuply's review of a document is not a determination that your coverage is adequate or that a claim will be paid.
 
-This Agreement does not provide you with any insurance. Do not rely on Pickuply for auto, cargo, liability, health, disability, or workers' compensation coverage. [If Pickuply later obtains coverage that extends to drivers, counsel to describe it here from the actual policy.]
+This Agreement does not currently provide you with any insurance. Do not rely on Pickuply for auto, cargo, liability, health, disability, or workers' compensation coverage. [If Pickuply later obtains coverage that extends to drivers, counsel to describe it here from the actual policy.]
 
 Report any accident, injury, theft, or property damage connected with a Job to Pickuply promptly and to your insurer as your policy requires.
 
@@ -168,9 +215,9 @@ Pickuply may recruit drivers in a Market before it opens to customers or paid bo
 
 You can browse available Jobs in your Markets. You must be online to make an offer. Going offline stops new offers and does not affect Jobs you already have.
 
-Depending on the request, you may propose your own price, accept the customer's posted price, or counter with a different price. Offers must meet the minimum shown on the Platform. You may have one active offer per Job, and each Job accepts a limited number of offers.
+Depending on the request, you may propose your own price, accept the customer's posted price, or counter with a different price. Offers must meet the minimum shown on the Platform. You may currently have one active offer per Job, and each Job accepts a limited number of offers.
 
-Before you send an offer, the Platform shows the offer amount, Pickuply's commission, and your earnings. An offer is a commitment to perform the Job at that price if the customer chooses it. Offers generally do not expire on their own. To withdraw an offer, contact Pickuply support before it is chosen. [Owner to decide whether to add in-app withdrawal.]
+Before you send an offer, the Platform shows the offer amount and your estimated earnings after Pickuply's commission. An offer is a commitment to perform the Job at that price if the customer chooses it. Offers generally do not expire on their own. To withdraw an offer, contact Pickuply support before it is chosen. [Owner to decide whether to add in-app withdrawal.]
 
 You are assigned when the customer chooses your offer. Pickuply support may also assign you a Job or ask you to replace another driver. [Counsel and owner to confirm that support obtains the driver's agreement first.] Do not start a Job until the Platform shows that the customer's payment is secured.
 
@@ -180,15 +227,15 @@ You may not offer on your own request. Distances shown before assignment are app
 
 ### 13. Earnings, commission, and payouts
 
-Commission. You are paid per completed Job. Your earnings are the offer amount minus Pickuply's commission. The commission is currently 15% of the offer amount. For example, on a $50.00 offer the commission is $7.50 and your earnings are $42.50. The rate and amounts shown when you make your offer are stored and govern that Job. A later change in the rate does not affect them.
+Commission. You are paid per completed Job. Your earnings are the offer amount minus Pickuply's commission. The commission is currently 15% of the offer amount. For example, on a $50.00 offer the commission is $7.50 and your earnings are $42.50. The rate in effect when you make your offer and the resulting amounts are stored and govern that Job. Pickuply may change the rate for future offers. Any change will be disclosed before you make an offer it applies to, and it does not affect amounts already stored.
 
-The customer also pays Pickuply a separate Service fee. That fee is added on top of the offer, is not deducted from your earnings, and is not part of your pay.
+The customer currently also pays Pickuply a separate Service fee. That fee is added on top of the offer, is not deducted from your earnings, and is not part of your pay.
 
-Your earnings cover all of your costs for the Job, including disposal fees for junk removal. A disposal receipt is proof of disposal and does not create an additional payment. You may not charge the customer more than the agreed price or accept payment outside the Platform. Any change to the price of a booked Job must go through Pickuply support and be approved by the customer.
+Unless the law requires otherwise or Pickuply discloses a different arrangement before you take the Job, your earnings cover your costs for the Job, including disposal fees for junk removal. A disposal receipt is currently proof of disposal and does not create an additional payment. You may not charge the customer more than the agreed price or accept payment outside the Platform. Any change to the price of a booked Job must go through Pickuply support and be approved by the customer.
 
-When earnings arise. Earnings are recorded after the Job is completed and the customer's payment is collected. Collection happens when the customer confirms completion, or automatically 24 hours after you mark the Job complete if no problem has been reported. [Counsel to decide what the driver is owed if a completed Job cannot be collected, for example because the card hold expired.]
+When earnings arise. Earnings are recorded after the Job is completed and the customer's payment is collected. Collection happens when the customer confirms completion, or automatically when the review period, currently 24 hours, ends after you mark the Job complete if no problem has been reported. [Counsel to decide what the driver is owed if a completed Job cannot be collected, for example because the card hold expired.]
 
-Payouts. Payouts are made through Stripe. You must complete Stripe's setup and accept its terms to receive them. You can take Jobs before setup, but your earnings are held until setup is complete. Pickuply may, at its discretion, pay you by another method and record that payment.
+Payouts. Payouts are currently made through Stripe. You must complete Stripe's setup and accept its terms to receive them. You can currently take Jobs before setup, but your earnings are held until setup is complete. Pickuply may, at its discretion, pay you by another method and record that payment.
 
 Earnings become eligible for transfer to your Stripe account after the payment funds become available and no hold applies. A transfer to your Stripe account is not a deposit to your bank. The timing of bank payouts depends on Stripe, your bank, and the payout schedule in use. Any date shown is an estimate.
 
@@ -196,7 +243,9 @@ Holds and adjustments. Pickuply may hold earnings for a Job while a problem repo
 
 [Counsel option, payment collection: appoint Pickuply as your limited agent to accept payment from customers on your behalf, or use another structure counsel recommends.]
 
-Taxes. Provide accurate taxpayer information when Pickuply or Stripe requests it. Pickuply or Stripe may issue tax forms as required by law. You are responsible for reporting your income and for any taxes on your services, except taxes Pickuply is legally required to collect.
+Taxes. Provide accurate taxpayer information when Pickuply or Stripe requests it. Pickuply or Stripe may issue tax forms and make any withholding or reporting that the law requires. You are responsible for reporting your income.
+
+Pickuply does not currently collect sales or similar taxes on Jobs. You are responsible for taxes on your services that the law places on you. Where the law requires or permits Pickuply to collect and remit a tax on a Job, Pickuply may do so and will disclose that arrangement. [Counsel and tax adviser to confirm who is responsible for sales and similar taxes in each Market.]
 
 ### 14. Tips
 
@@ -210,11 +259,13 @@ Tips are voluntary. Do not pressure a customer for a tip or make service depend 
 
 If you cannot perform a Job you have been assigned, tell Pickuply support as early as possible. Pickuply may reassign or cancel the Job. Repeated late cancellations or failures to arrive may lead to action under the suspension section.
 
-A customer may cancel a Job. Pickuply does not currently charge customers cancellation, waiting, or no-show fees, and no earnings are paid for a Job that is cancelled before completion. [Owner and counsel to decide whether drivers should receive anything for late cancellations or wasted trips.]
+A customer may cancel a Job. Pickuply does not currently charge customers cancellation, waiting, or no-show fees. Except where the law requires otherwise, Pickuply does not currently pay earnings for a Job that is cancelled before completion.
+
+Pickuply may introduce or change such fees or payments in the future. Any fee charged to a customer will be disclosed before the customer confirms, and any amount payable to you will be disclosed before you take the Job it applies to. [Owner and counsel to decide whether drivers should receive anything for late cancellations or wasted trips.]
 
 If an item is materially different from the description, unsafe, or prohibited, do not load it. Tell the customer through the Platform and contact support or report a problem.
 
-If no one is available at drop-off, wait at least 15 minutes after recording your arrival, try to reach the customer through the Platform, and then report the no-show with a photo. Keep the items safe and follow Pickuply support's directions. Do not abandon items or leave them unattended without the customer's clear instruction. [Owner and counsel to set return and storage rules and any pay for them.]
+If no one is available at drop-off, wait for the required period, currently at least 15 minutes, after recording your arrival, try to reach the customer through the Platform, and then report the no-show with a photo. Keep the items safe and follow Pickuply support's directions. Do not abandon items or leave them unattended without the customer's clear instruction. [Owner and counsel to set return and storage rules and any pay for them.]
 
 ### 16. Pickup and delivery verification
 
@@ -224,7 +275,7 @@ Upload the photos the Platform requires. For deliveries, this is at least one ph
 
 Photos must be genuine, taken by you for that Job, and show the items and their condition. Avoid capturing people, documents, or other private information. Proof photos cannot be edited or deleted after upload. They are visible to the customer and Pickuply and may be used to resolve disputes.
 
-Never mark a Job complete before it is complete. Pickuply does not track your live location. If an optional feature for attaching an approximate location to a proof photo is offered and you choose to use it, only Pickuply administrators can see that location.
+Never mark a Job complete before it is complete. Pickuply does not currently track your live location. If an optional feature for attaching an approximate location to a proof photo is offered and you choose to use it, only Pickuply administrators can see that location.
 
 ### 17. Customer property
 
@@ -286,7 +337,7 @@ Pickuply will tell you the reason for the action unless the law or safety preven
 
 ### 24. Dispute resolution
 
-Job problems. You or the customer may report a problem with a Job in the app from assignment until seven days after completion. A report pauses the Job and holds related payment while Pickuply reviews it. Please cooperate and provide any information you have. Pickuply may resolve the report with no action, a refund, an adjustment, a warning, or a pause of your access.
+Job problems. Currently, you or the customer may report a problem with a Job in the app from assignment until seven days after completion. A report pauses the Job and holds related payment while Pickuply reviews it. Please cooperate and provide any information you have. Pickuply may resolve the report with no action, a refund, an adjustment, a warning, or a pause of your access.
 
 Disputes with Pickuply. Contact us first at info@pickuplyapp.com. [Counsel to decide whether to require written notice and an informal resolution period.]
 
@@ -352,6 +403,6 @@ Each Market entry will be completed after legal and insurance review and before 
 
 9. Conduct and required policies: [any mandated intoxication, nondiscrimination, or safety policies and how to report violations].
 
-10. Pay, pricing, and documents: [any minimum pay rules, required estimates or contracts, claim procedures, and tax handling].
+10. Pay, pricing, and documents: [any minimum pay or cancellation pay rules, required estimates or contracts, claim procedures, and tax handling].
 
 11. Deactivation and records: [any required notice or appeal rights and record retention periods].

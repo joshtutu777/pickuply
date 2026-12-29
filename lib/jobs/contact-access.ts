@@ -70,6 +70,96 @@ export async function loadDriverTimeline(client: RpcClient, jobId: string) {
   return rows.map((row) => ({ type: row.type, createdAt: row.created_at, toStatus: row.to_status }));
 }
 
+export type DriverJob = {
+  id: string;
+  service: string;
+  status: string;
+  pricing_method: string;
+  pickup_area: string;
+  dropoff_area: string | null;
+  driver_pay_cents: number | null;
+  platform_fee_cents: number | null;
+  dump_fee_cents: number | null;
+  payment_status: string | null;
+  payment_due_at: string | null;
+  require_disposal_receipt: boolean;
+  has_dump_receipt: boolean;
+  no_show_pending: boolean;
+  created_at: string;
+  updated_at: string;
+  dropoff_arrived_at: string | null;
+  test_retired_at: string | null;
+  timezone: string | null;
+  /** False once the 24-hour period for addresses, photos, and messages has ended. */
+  access_open: boolean;
+};
+
+const rowsOf = (data: unknown) => (Array.isArray(data) ? (data as Record<string, unknown>[]) : []);
+
+/** The signed-in driver's jobs, newest first. Drivers cannot read the jobs table. */
+export async function loadDriverJobs(client: RpcClient, jobId?: string): Promise<{ jobs: DriverJob[]; failed: boolean }> {
+  const { data, error } = await client.rpc("driver_jobs", { target_job: jobId ?? null });
+  if (error) return { jobs: [], failed: true };
+  return {
+    failed: false,
+    jobs: rowsOf(data).map((row) => ({
+      id: String(row.id),
+      service: String(row.service),
+      status: String(row.status),
+      pricing_method: String(row.pricing_method),
+      pickup_area: text(row.pickup_area) ?? "",
+      dropoff_area: text(row.dropoff_area),
+      driver_pay_cents: num(row.driver_pay_cents),
+      platform_fee_cents: num(row.platform_fee_cents),
+      dump_fee_cents: num(row.dump_fee_cents),
+      payment_status: text(row.payment_status),
+      payment_due_at: text(row.payment_due_at),
+      require_disposal_receipt: row.require_disposal_receipt === true,
+      has_dump_receipt: row.has_dump_receipt === true,
+      no_show_pending: row.no_show_pending === true,
+      created_at: String(row.created_at),
+      updated_at: String(row.updated_at),
+      dropoff_arrived_at: text(row.dropoff_arrived_at),
+      test_retired_at: text(row.test_retired_at),
+      timezone: text(row.timezone),
+      access_open: row.access_open === true,
+    })),
+  };
+}
+
+export async function loadDriverTip(client: RpcClient, jobId: string) {
+  const { data } = await client.rpc("driver_job_tips", { target_job: jobId });
+  const row = rowsOf(data)[0];
+  if (!row) return null;
+  return {
+    amount_cents: num(row.amount_cents) ?? 0,
+    status: String(row.status),
+    paid_at: text(row.paid_at),
+    refunded_cents: num(row.refunded_cents) ?? 0,
+  };
+}
+
+/** What evidence was submitted and when, without the images. */
+export async function loadDriverEvidence(client: RpcClient, jobId: string) {
+  const { data } = await client.rpc("driver_job_evidence", { target_job: jobId });
+  return rowsOf(data).map((row) => ({
+    id: String(row.id),
+    stage: String(row.stage),
+    recordedAt: String(row.recorded_at),
+  }));
+}
+
+type SupportJob = { id: string; service: string; status: string; pickup_area: string; updated_at: string };
+
+/** Jobs a person may mention to support, as a customer or as the assigned driver. */
+export function mergeSupportJobs(own: SupportJob[] | null, driven: DriverJob[], limit = 20): SupportJob[] {
+  const jobs = new Map<string, SupportJob>();
+  for (const { id, service, status, pickup_area, updated_at } of [...(own ?? []), ...driven]) {
+    jobs.set(id, { id, service, status, pickup_area, updated_at });
+  }
+  return [...jobs.values()].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)).slice(0, limit);
+}
+
 export function withUnit(address: string, unit: string | null): string {
   return unit ? `${address} (Unit ${unit})` : address;
 }

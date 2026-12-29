@@ -199,7 +199,47 @@ function book(n: number) {
     ${asUser(userId(pat), `select public.submit_offer('${id}', 'accept', null, '')`)}
     ${asUser(userId(nova), `select public.choose_offer((select id from public.job_offers where job_id = '${id}')); select public.prepare_checkout('${id}')`)}
     select public.apply_authorization('${id}', 'pi_maint${run}${n}', 'ch_maint${run}${n}', now() + interval '7 days', '${userId(pat)}');
+    update public.jobs set notes = 'Hiddennote ${n}', admin_note = 'Hiddenadmin ${n}', store_order_number = 'Hiddenorder${n}',
+      stripe_payment_intent_id = 'pi_maint${run}${n}' where id = '${id}';
     commit;`);
+}
+
+const leaksPrivate = (text: string) => /Hiddennote|Hiddenadmin|Hiddenorder|pi_maint|ch_maint|pi_tipmaint/.test(text);
+
+
+async function storage(page: Page, path: string, upload?: Buffer) {
+  const response = await fetch(`${apiUrl}/storage/v1/object/${upload ? "" : "sign/"}job-photos/${path}`, {
+    method: "POST",
+    headers: { apikey: anonKey, authorization: `Bearer ${await token(page)}`, "content-type": upload ? "image/jpeg" : "application/json" },
+    body: upload ? new Uint8Array(upload) : JSON.stringify({ expiresIn: 60 }),
+  });
+  return response.ok;
+}
+const proofPath = (n: number) => `${jobId(n)}/pickup/${jobId(8)}.jpg`;
+const reportPath = (n: number) => `${jobId(n)}/report/${jobId(7)}.jpg`;
+
+/** Job record, photos, and conversation as the assigned driver. */
+async function expectDriverRecord(page: Page, n: number, open: boolean) {
+  const id = jobId(n);
+  expect((await rest(page, `jobs?id=eq.${id}&select=*`)).rows, "direct jobs").toHaveLength(0);
+  expect((await rest(page, `job_tips?job_id=eq.${id}&select=*`)).rows, "direct job_tips").toHaveLength(0);
+  expect(leaksPrivate((await rest(page, `job_offers?job_id=eq.${id}&select=id,jobs(*)`)).text)).toBe(false);
+  const record = await rest(page, "rpc/driver_jobs", { target_job: id });
+  expect(record.rows).toHaveLength(1);
+  expect((record.rows[0] as { access_open: boolean }).access_open).toBe(open);
+  expect(leaksPrivate(record.text)).toBe(false);
+  expect((await rest(page, `job_photos?job_id=eq.${id}&stage=eq.pickup`)).rows.length).toBe(open ? 1 : 0);
+  expect(await storage(page, proofPath(n)), "proof file").toBe(open);
+  expect(await storage(page, reportPath(n)), "customer report file").toBe(false);
+  const thread = sql(`select id from public.message_threads where job_id = '${id}'`);
+  expect((await rest(page, "rpc/thread_messages", { target_thread: thread })).rows.length > 0).toBe(open);
+  expect((await (await page.request.get(`/api/messages/${thread}`)).text()).includes("Park by the oak")).toBe(open);
+}
+
+async function seedMedia(n: number, driver: Page, buyer: Page) {
+  expect(await storage(driver, proofPath(n), png)).toBe(true);
+  expect(await storage(buyer, reportPath(n), png)).toBe(true);
+  sql(`begin; ${asUser(userId(nova), `select public.post_message(public.job_thread('${jobId(n)}'), 'Park by the oak')`)} commit;`);
 }
 
 function finish(n: number) {
@@ -265,6 +305,10 @@ test("customer contact stays private for every role", async ({ browser }) => {
   await expectAccess(null, 1, { contact: false, details: false });
   await expectAccess(buyer, 1, { contact: true, details: false });
   await expectAccess(boss, 1, { contact: true, details: false });
+  expect((await rest(driver, `jobs?id=eq.${jobId(1)}&select=*`)).rows).toHaveLength(0);
+  expect((await rest(driver, "rpc/driver_jobs", { target_job: jobId(1) })).rows).toHaveLength(1);
+  expect((await rest(other, "rpc/driver_jobs", { target_job: jobId(1) })).rows).toHaveLength(0);
+  expect(leaksPrivate((await rest(buyer, `jobs?id=eq.${jobId(1)}&select=*`)).text)).toBe(true);
   expect((await rest(driver, `profiles?id=eq.${userId(nova)}&select=phone`)).rows).toHaveLength(0);
   expect((await rest(buyer, `profiles?id=eq.${userId(pat)}&select=phone`)).rows).toHaveLength(0);
   expect((await rest(driver, `profiles?id=eq.${userId(pat)}`, { phone: "+14045550000" }, "PATCH")).status).toBe(403);
@@ -274,6 +318,7 @@ test("customer contact stays private for every role", async ({ browser }) => {
     for (const route of routes) {
       const text = await pageText(page, route);
       expect(leaksContact(text), route).toBe(false);
+      expect(leaksPrivate(text), route).toBe(false);
       if (page !== driver) expect(text.includes("Quietwood"), route).toBe(false);
     }
   }
@@ -285,15 +330,28 @@ test("customer contact stays private for every role", async ({ browser }) => {
   await expect(driver.getByText("17 Quietwood Lane")).toBeVisible();
   await expect(driver.getByText("See you soon").first()).toBeVisible();
   await shot(driver, "privacy-active-driver");
+  // The open page follows a status change.
+  sql(`begin; ${asUser(userId(pat), `select public.advance_job('${jobId(1)}', 'en_route')`)} commit;`);
+  await expect(driver.getByText("Payment secured")).toHaveCount(0, { timeout: 60_000 });
   await buyer.goto(`/jobs/${jobId(1)}`);
   await expect(buyer.getByText("17 Quietwood Lane").first()).toBeAttached();
   await boss.goto(`/admin/requests/${jobId(1)}`);
   await expect(boss.getByText(secretEmail).first()).toBeAttached();
 
   // Just completed, and more than 24 hours later.
+  await seedMedia(2, driver, buyer);
+  await seedMedia(3, driver, buyer);
   finish(2);
   finish(3);
+  sql(`begin; ${asUser(userId(nova), `select public.begin_tip('${jobId(3)}', 500)`)}
+    select set_config('request.jwt.claim.role', 'service_role', true), set_config('request.jwt.claims', '{"role":"service_role"}', true);
+    select public.confirm_tip_payment((select id from public.job_tips where job_id = '${jobId(3)}'), 'pi_tipmaint${run}', 'ch_tipmaint${run}', 45, false, now());
+    commit;`);
   age(3);
+  await expectDriverRecord(driver, 2, true);
+  await expectDriverRecord(driver, 3, false);
+  expect(await storage(buyer, proofPath(3))).toBe(true);
+  expect(await storage(boss, reportPath(3))).toBe(true);
   await expectAccess(driver, 2, { contact: false, details: true });
   await driver.goto(`/driver/jobs/${jobId(2)}`);
   await expect(driver.getByText("27 Quietwood Lane")).toBeVisible();
@@ -301,9 +359,23 @@ test("customer contact stays private for every role", async ({ browser }) => {
   await expectAccess(driver, 3, { contact: false, details: false });
   await expectAccess(buyer, 3, { contact: true, details: false });
   await expectAccess(boss, 3, { contact: true, details: false });
-  expect(await pageText(driver, `/driver/jobs/${jobId(3)}`)).not.toContain("Quietwood");
+  const expired = await pageText(driver, `/driver/jobs/${jobId(3)}`);
+  expect(expired).not.toContain("Quietwood");
+  expect(leaksPrivate(expired)).toBe(false);
+  expect(await pageText(driver, "/driver/jobs")).toContain(`/driver/jobs/${jobId(3)}`);
+  expect(await pageText(driver, "/contact")).toContain(jobId(3));
   await driver.goto(`/driver/jobs/${jobId(3)}`);
   await expect(driver.getByText(/If you need something from this job/)).toBeVisible();
+  await expect(driver.getByText("Earnings for this job $42.50")).toBeVisible();
+  await expect(driver.getByText("Tip $5", { exact: true })).toBeVisible();
+  await driver.locator("summary", { hasText: "Photos" }).click();
+  await expect(driver.getByText(/pickup proof saved/)).toBeVisible();
+  await driver.locator("summary", { hasText: "Messages" }).click();
+  await expect(driver.getByText(/Messages with the customer are hidden now/)).toBeVisible();
+  await shot(driver, "privacy-expired-history", driver.getByText("Earnings for this job $42.50"));
+  // A late report can still carry the driver's own photo.
+  expect(await storage(driver, `${jobId(3)}/report/${jobId(6)}.jpg`, png)).toBe(true);
+  expect((await rest(driver, "job_photos", { job_id: jobId(3), stage: "report", storage_path: `${jobId(3)}/report/${jobId(6)}.jpg`, uploaded_by: userId(pat) })).status).toBe(201);
   await buyer.goto(`/jobs/${jobId(3)}`);
   await expect(buyer.getByText("37 Quietwood Lane").first()).toBeAttached();
 
@@ -320,6 +392,7 @@ test("customer contact stays private for every role", async ({ browser }) => {
   await driver.getByRole("link", { name: "Contact support" }).first().click();
   await expect(driver).toHaveURL(new RegExp(`/help\\?job=${jobId(4)}`));
   await expect(driver.locator("#support")).toBeVisible();
+  await expect(driver.getByText(/Choose the job this report is about/)).toHaveCount(0);
   await boss.goto(`/admin/requests/${jobId(4)}`);
   await expect(boss.getByText(secretEmail).first()).toBeAttached();
   await guest.context().close();
@@ -490,7 +563,7 @@ test("Georgia registration, ZIP detection, and coverage", async ({ browser }) =>
 test("Dallas pre-launch messaging, registration, and safeguards", async ({ browser }) => {
   test.setTimeout(420_000);
   cleanUp();
-  sql(script("dallas-recruitment-open.sql").replace("<REPLACE WITH WHO APPROVED AND WHY>", "Local browser test only"));
+  sql(script("dallas-recruitment-open.sql").replace("<REPLACE WITH WHO APPROVED AND WHY>", "I confirm the revised terms and recruitment-stage legal requirements were reviewed. Local browser test only"));
   sql(script("dallas-recruitment-verify.sql"));
 
   const guest = await visitor(browser);
@@ -719,22 +792,91 @@ test("one customer account across markets", async ({ browser }) => {
   expect(savedMarket("dallas")).toBe("dallas-fort-worth");
 
   const guest = await visitor(browser);
-  await untilFresh(guest, "/", "Early access · Serving Georgia and Dallas");
-  await shot(guest, "home-two-operational-markets");
-  await guest.context().close();
-  sql(`select public.set_market_stage_authorization('dallas-fort-worth', 'customer_requests', false, 'Local browser test only');`);
+  // The homepage advertises Dallas only once paid bookings are open too.
+  await untilFresh(guest, "/", "Coming soon to Dallas. Delivery service isn't available there yet.");
+  await expect(guest.getByText("Early access · Serving Georgia", { exact: true })).toBeVisible();
+  try {
+    sql(`begin; ${asUser(userId(admin), `select public.record_market_clearance(${dfw}, 'approved', 'approved', 'LOCAL-TEST-LEGAL', 'LOCAL-TEST-POLICY', now() + interval '1 day', 'Local browser test only')`)}
+      select public.set_market_stage_authorization('dallas-fort-worth', 'paid_bookings', true, 'Local browser test only');
+      update public.markets set paid_bookings_open = true where id = ${dfw}; commit;`);
+    await untilFresh(guest, "/", "Early access · Serving Georgia and Dallas");
+    await shot(guest, "home-two-operational-markets");
+  } finally {
+    sql(`select public.set_market_stage_authorization('dallas-fort-worth', 'paid_bookings', false, 'Local browser test only');
+      select public.set_market_stage_authorization('dallas-fort-worth', 'customer_requests', false, 'Local browser test only');
+      delete from public.market_compliance_clearances where market_id = ${dfw} and legal_document_ref = 'LOCAL-TEST-LEGAL';`);
+    await guest.context().close();
+  }
 });
 
 // ------------------------------------------------------------------ admin
 
-test("admin SMS audiences are chosen by market", async ({ browser }) => {
-  const ids = [pat, bea, riley].map((p) => `'${userId(p)}'`).join(",");
-  sql(`update public.platform_settings set sms_enabled = true where id = 1;
+/** Moves these accounts to the non-test lane. afterAll puts them back. */
+function smsFixtureLane(ids: string[]) {
+  const listed = ids.map((id) => `'${id}'`).join(",");
+  const moved = sql(`select id from public.profiles where is_test and id in (${listed})`).split(/\s+/).filter(Boolean);
+  lane.push(...moved.filter((id) => !lane.includes(id)));
+  setLane(false);
+}
+
+function smsFixtureOpenDallas() {
+  sql(`select public.set_market_activation_lock('dallas-fort-worth', false, 'Local browser test only')
+      from public.markets where id = ${dfw} and activation_locked;
+    update public.markets set recruitment_open = true where id = ${dfw} and not recruitment_open;`);
+}
+
+/** Riley waits for review in Dallas. An application made by an earlier test is kept. */
+function smsFixtureApplicant(id: string) {
+  if (sql(`select 1 from public.drivers where profile_id = '${id}' and home_market_id is distinct from ${dfw}`)) {
+    sql(`delete from public.vehicles where driver_id = '${id}';
+      delete from public.driver_feed_filters where profile_id = '${id}';
+      delete from public.driver_places where profile_id = '${id}';
+      delete from public.drivers where profile_id = '${id}';`);
+  }
+  // Inserting the driver row also creates the pending home membership.
+  sql(`update public.profiles set role = 'customer' where id = '${id}' and role <> 'customer';
+    insert into public.drivers (profile_id, status, home_city, home_zip, service_level, services, license_url, license_expires, contact_consent_at)
+    values ('${id}', 'pending_review', 'Dallas', '75201', 'light', array['delivery']::public.job_service[], '${id}/license.jpg', '2028-12-31', now())
+    on conflict (profile_id) do update set status = 'pending_review', driving_stopped_at = null;
+    insert into public.driver_markets (driver_id, market_id, status, is_home) values ('${id}', ${dfw}, 'pending', true)
+    on conflict (driver_id, market_id) do update set status = 'pending';`);
+}
+
+function smsFixtureApproved(id: string) {
+  sql(`update public.profiles set role = 'driver' where id = '${id}' and role <> 'driver';
+    update public.drivers set status = 'active', driving_stopped_at = null
+      where profile_id = '${id}' and (status not in ('active', 'approved_new') or driving_stopped_at is not null);
+    insert into public.driver_markets (driver_id, market_id, status, is_home) values ('${id}', ${ga}, 'follows_account', true)
+    on conflict (driver_id, market_id) do update set status = 'follows_account'
+      where driver_markets.status not in ('approved', 'follows_account');`);
+}
+
+/** Sets up everything the SMS test needs, whether it runs alone or after the other tests. */
+async function smsFixtures(browser: Browser) {
+  // Signing in creates Riley's account on a fresh database.
+  await signIn(browser, riley);
+  const [adminId, patId, beaId, rileyId] = [admin, pat, bea, riley].map(userId);
+  smsFixtureLane([adminId, patId, beaId, rileyId]);
+  smsFixtureOpenDallas();
+  smsFixtureApplicant(rileyId);
+  smsFixtureApproved(patId);
+  smsFixtureApproved(beaId);
+  const ids = [patId, beaId, rileyId].map((id) => `'${id}'`).join(",");
+  sql(`insert into public.driver_markets (driver_id, market_id, status) values ('${patId}', ${dfw}, 'pending')
+      on conflict (driver_id, market_id) do update set status = 'pending';
+    update public.platform_settings set sms_enabled = true where id = 1;
     insert into public.notification_preferences (profile_id, sms_enabled) select unnest(array[${ids}]::uuid[]), true
       on conflict (profile_id) do update set sms_enabled = true;
+    update public.sms_consents set opted_out_at = null where profile_id in (${ids}) and opted_out_at is not null;
+    update public.sms_threads set opted_out = false where profile_id in (${ids}) and opted_out;
     insert into public.sms_consents (profile_id, disclosure_version, source)
       select u, '2026-11-26', 'login' from unnest(array[${ids}]::uuid[]) u
-      where not exists (select 1 from public.sms_consents c where c.profile_id = u and c.opted_out_at is null);`);
+      where not exists (select 1 from public.sms_consents c where c.profile_id = u);`);
+}
+
+test("admin SMS audiences are chosen by market", async ({ browser }) => {
+  test.setTimeout(180_000);
+  await smsFixtures(browser);
   const boss = await signIn(browser, admin);
   await boss.goto("/admin/sms/compose");
   await hydrated(boss, "#sms-body");
@@ -772,6 +914,8 @@ test("admin SMS audiences are chosen by market", async ({ browser }) => {
   await boss.getByRole("radio", { name: "Schedule for Later" }).check();
   await boss.locator('input[name="date"]').fill(new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
   await boss.locator('input[name="time"]').fill("12:00");
+  // Pat belongs to both markets, so the time is shown on both clocks.
+  await expect(boss.getByText(/Scheduled for .*12:00 PM E[SD]T \(11:00 AM C[SD]T\)/)).toBeVisible();
   await shot(boss, "sms-both-markets-review", georgia, "tall");
   await boss.getByRole("checkbox", { name: /I confirm this text goes to 3 people/ }).check();
   await boss.getByRole("button", { name: "Schedule Message" }).click();

@@ -6,6 +6,7 @@ import { ContactForm } from "@/components/support/contact-form";
 import { LoadingMain } from "@/components/loading-main";
 import { getOptionalSession } from "@/lib/auth/session";
 import { supportStatusLabel, supportTopicLabel } from "@/lib/support/ticket";
+import { loadDriverJobs, mergeSupportJobs } from "@/lib/jobs/contact-access";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -37,13 +38,16 @@ async function Contact({ searchParams }: { searchParams: PageProps<"/contact">["
     lastName = parts.slice(1).join(" ");
     const { data: user } = await supabase.auth.getUser();
     email = user.user?.email ?? "";
-    const { data: jobRows } = await supabase
-      .from("jobs")
-      .select("id, service, pickup_area")
-      .or(`customer_id.eq.${session.userId},assigned_driver_id.eq.${session.userId}`)
-      .order("updated_at", { ascending: false })
-      .limit(20);
-    jobs = (jobRows ?? []).map((job) => ({ id: job.id, label: `${job.service} · ${job.pickup_area}` }));
+    const [{ data: ownJobs }, driven] = await Promise.all([
+      supabase
+        .from("jobs")
+        .select("id, service, status, pickup_area, updated_at")
+        .eq("customer_id", session.userId)
+        .order("updated_at", { ascending: false })
+        .limit(20),
+      loadDriverJobs(supabase),
+    ]);
+    jobs = mergeSupportJobs(ownJobs, driven.jobs).map((job) => ({ id: job.id, label: `${job.service} · ${job.pickup_area}` }));
     const { data: own } = await supabase
       .from("support_tickets")
       .select("id, reference, topic, status, updated_at")

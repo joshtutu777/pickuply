@@ -5,6 +5,7 @@ import { AreasForm } from "@/components/driver/areas-form";
 import { LoadingMain } from "@/components/loading-main";
 import { requireSignedIn } from "@/lib/auth/session";
 import type { CoverageDraft } from "@/lib/driver/coverage";
+import { loadAreasAwaitingLaunch } from "@/lib/driver/coverage-prompt-load";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -39,7 +40,7 @@ async function AreasContent() {
       <p className="text-sm font-semibold tracking-wide text-brand uppercase">Profile</p>
       <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-ink">Areas I cover</h1>
       <div className="mt-6">
-        <AreasForm coverage={coverage} />
+        <AreasForm coverage={coverage} awaitingLaunch={await loadAreasAwaitingLaunch(session.userId)} />
       </div>
     </main>
   );

@@ -22,7 +22,14 @@ import { JobMessages } from "@/components/messages/job-messages";
 import { statusLabel } from "@/components/request/job-status";
 import { acknowledgeJob } from "@/app/driver/jobs/actions";
 import { requireSignedIn } from "@/lib/auth/session";
-import { loadDriverJobDetails, loadDriverTimeline, withUnit } from "@/lib/jobs/contact-access";
+import {
+  loadDriverEvidence,
+  loadDriverJobDetails,
+  loadDriverJobs,
+  loadDriverTimeline,
+  loadDriverTip,
+  withUnit,
+} from "@/lib/jobs/contact-access";
 import { buildJobTracker, customerProgress, nextDriverAction } from "@/lib/jobs/tracker";
 import { formatCents } from "@/lib/money";
 import { earningsAvailability } from "@/lib/payments/earnings";
@@ -52,18 +59,13 @@ async function DriverJob({
   const { id } = await params;
   const query = await searchParams;
   const supabase = await createClient();
-  const { data: job } = await supabase
-    .from("jobs")
-    .select(
-      "id, service, status, created_at, pricing_method, pickup_area, dropoff_area, driver_pay_cents, platform_fee_cents, payment_status, payment_due_at, dump_fee_cents, rejection_reason, trip_fee_cents, test_retired_at, pickup_review_until, dropoff_arrived_at, no_show_pending, require_disposal_receipt, markets(timezone)",
-    )
-    .eq("id", id)
-    .maybeSingle();
+  const job = (await loadDriverJobs(supabase, id)).jobs[0];
   if (!job) notFound();
-  const [{ details, failed: detailsFailed }, events, { data: receipts }] = await Promise.all([
+  const timeZone = embeddedTimeZone({ timezone: job.timezone });
+  const [{ details, failed: detailsFailed }, events, evidence] = await Promise.all([
     loadDriverJobDetails(supabase, id),
     loadDriverTimeline(supabase, id),
-    supabase.from("job_photos").select("id").eq("job_id", id).eq("stage", "dump_receipt").limit(1),
+    job.access_open ? [] : loadDriverEvidence(supabase, id),
   ]);
   const { data: ledger } =
     job.status === "completed"
@@ -85,16 +87,7 @@ async function DriverJob({
           .eq("entry_kind", "tip")
           .maybeSingle()
       : { data: null };
-  const { data: tip } =
-    job.status === "completed"
-      ? await supabase
-          .from("job_tips")
-          .select("amount_cents, status, paid_at, refunded_cents")
-          .eq("job_id", id)
-          .eq("driver_id", session.userId)
-          .not("paid_at", "is", null)
-          .maybeSingle()
-      : { data: null };
+  const tip = job.status === "completed" ? await loadDriverTip(supabase, id) : null;
   const tracker = buildJobTracker({
     service: job.service,
     status: job.status,
@@ -103,7 +96,7 @@ async function DriverJob({
     createdAt: job.created_at,
     dumpFeeCents: job.dump_fee_cents,
     requireDisposalReceipt: job.require_disposal_receipt,
-    hasDumpReceipt: (receipts ?? []).length > 0,
+    hasDumpReceipt: job.has_dump_receipt,
     events,
   });
   const { data: settings } = await supabase
@@ -129,7 +122,7 @@ async function DriverJob({
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-3">
       <ScrollOnValue value={`${job.status}:${job.payment_status ?? ""}`} />
-      <JobStatusWatch jobId={job.id} status={job.status} />
+      <JobStatusWatch jobId={job.id} status={job.status} driver />
       <BackLink href="/driver/jobs" label="Jobs" />
       <div className="flex items-center justify-between gap-3">
         <StatusPill status={job.status} />
@@ -268,7 +261,7 @@ async function DriverJob({
         <p className="mt-3 text-base text-ink">You confirmed you are on this trip.</p>
       ) : null}
       {job.payment_due_at && !["authorized", "paid", "captured"].includes(job.payment_status ?? "") ? (
-        <p>Payment due {formatLocalWhen(job.payment_due_at, embeddedTimeZone(job.markets))}. Work cannot start until it is paid.</p>
+        <p>Payment due {formatLocalWhen(job.payment_due_at, timeZone)}. Work cannot start until it is paid.</p>
       ) : null}
       {details ? (
         <section className="mt-3 space-y-2 text-base text-ink">
@@ -290,7 +283,7 @@ async function DriverJob({
           ) : null}
           {details.visible_until ? (
             <p className="text-sm text-muted">
-              These details are hidden after {formatLocalWhen(details.visible_until, embeddedTimeZone(job.markets))}.
+              These details are hidden after {formatLocalWhen(details.visible_until, timeZone)}.
             </p>
           ) : null}
         </section>
@@ -318,7 +311,7 @@ async function DriverJob({
       ) : null}
       <DetailsFold title="History">
         <JobTrackerView
-          timeZone={embeddedTimeZone(job.markets)}
+          timeZone={timeZone}
           tracker={tracker}
           progress={customerProgress({
             status: job.status,
@@ -329,12 +322,6 @@ async function DriverJob({
           })}
         />
       </DetailsFold>
-      {job.status === "cancelled" && job.rejection_reason ? (
-        <p className="mt-4 text-base text-ink">
-          The customer rejected the item. The trip fee
-          {job.trip_fee_cents != null ? ` of ${formatCents(job.trip_fee_cents)}` : ""} is recorded by the existing payment rules.
-        </p>
-      ) : null}
       {job.status === "completed" && ledger && !["recovery_due", "recovered"].includes(ledger.status) ? (
         <div className="mt-4 rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
           <p className="text-base font-semibold text-ink">
@@ -386,11 +373,30 @@ async function DriverJob({
         />
       ) : null}
       <DetailsFold title="Photos">
-        <ProofGallery jobId={job.id} />
+        {job.access_open ? (
+          <ProofGallery jobId={job.id} />
+        ) : (
+          <div className="mt-3 space-y-2 text-base text-ink">
+            <p>Photos are hidden now. Pickuply keeps them on file, and support can review them with you.</p>
+            <ul className="space-y-1">
+              {evidence.map((item) => (
+                <li key={item.id}>
+                  {item.stage.replaceAll("_", " ")} proof saved {formatLocalWhen(item.recordedAt, timeZone)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </DetailsFold>
       <DetailsFold title="Messages" open={job.status === "assigned"}>
         <div id="messages">
-          <JobMessages jobId={job.id} showQuickReplies />
+          {job.access_open ? (
+            <JobMessages jobId={job.id} showQuickReplies />
+          ) : (
+            <p className="mt-3 text-base text-ink">
+              Messages with the customer are hidden now. Pickuply keeps them on file, and support can review them with you.
+            </p>
+          )}
         </div>
       </DetailsFold>
       <p className="mt-4">

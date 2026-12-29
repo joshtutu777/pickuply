@@ -142,6 +142,41 @@ test("contested legal terms stay as bracketed options", () => {
   }
 });
 
+test("tax and cancellation terms describe current practice and allow disclosed changes", () => {
+  const taxes = section(customerTermsDraftSections, "taxes");
+  assert.match(taxes, /does not currently calculate or collect/);
+  assert.match(taxes, /shown before you confirm/);
+  const cancellations = section(customerTermsDraftSections, "cancellations");
+  assert.match(cancellations, /does not currently charge a cancellation fee/);
+  assert.match(cancellations, /disclosed before you confirm/);
+  assert.match(section(driverTermsSections, "earnings"), /does not currently collect sales or similar taxes/);
+  const driverCancellations = section(driverTermsSections, "cancellations");
+  assert.match(driverCancellations, /does not currently pay earnings/);
+  assert.match(driverCancellations, /disclosed before the customer confirms/);
+  for (const draft of drafts) {
+    assert.doesNotMatch(text(draft.sections), /(does not|will not|never|will never) (charge|collect|calculate|withhold)|no earnings are paid|always free|tax-free/i);
+  }
+});
+
+test("both drafts apply nationwide", () => {
+  assert.match(section(customerTermsDraftSections, "availability"), /throughout the United States/);
+  assert.match(section(driverTermsSections, "agreement"), /throughout the United States/);
+  const annex = section(driverTermsSections, "market-annex");
+  for (const place of places) assert.doesNotMatch(annex, new RegExp(`\\b${place}\\b`));
+});
+
+test("each doc lists every section for legal review at the top", () => {
+  for (const draft of drafts) {
+    const markdown = readFileSync(draft.file, "utf8").replace(/\r\n/g, "\n");
+    const top = markdown.slice(0, markdown.indexOf("## Review notes"));
+    assert.match(top, /## Provisions needing legal review/);
+    draft.sections.forEach((item, index) => {
+      const open = (item.paragraphs.join(" ").match(/\[[^\]]*\]/g) ?? []).length;
+      assert.ok(top.includes(`| ${index + 1}. ${item.heading} | ${open} |`), `${draft.file} review list is out of date at ${item.id}`);
+    });
+  }
+});
+
 test("the Markdown copies match the source", () => {
   for (const draft of drafts) {
     const markdown = readFileSync(draft.file, "utf8").replace(/\r\n/g, "\n");

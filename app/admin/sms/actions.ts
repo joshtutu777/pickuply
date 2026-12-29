@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { optionalSmsBody, messagePreview, needsSendConfirm, operationalContentAllowed, scheduledInstant, smsPurposeFromForm } from "@/lib/sms/center";
+import { audienceZoneKey, zoneList } from "@/lib/sms/send-window";
 import { dispatchDueSms } from "@/lib/sms/dispatch";
 import { audienceChoiceKey, audienceReviewKey, composeAudienceFromForm, describeMarketAudience, isMarketAudience, marketSendBlock, previewAppliedFilters, smsMarket } from "@/lib/sms/market-audience";
 import { loadMarkets } from "@/lib/markets";
@@ -22,7 +23,28 @@ export type ComposeState = {
   reviewKey?: string;
   needsConfirm?: boolean;
   deferred?: boolean;
+  timeZones?: string[];
+  zoneKey?: string;
 } | null;
+
+const zonesUnavailable = "The time zone for this audience could not be checked. Try again.";
+
+/** The audience's time zones from the database. A database before 0197 uses Eastern. */
+async function audienceZones(supabase: Awaited<ReturnType<typeof createClient>>, purpose: string, audience: unknown): Promise<string[] | null> {
+  const { data, error } = await supabase.rpc("admin_sms_time_zones", { purpose, audience });
+  if (error) return error.code === "PGRST202" ? zoneList([]) : null;
+  return zoneList(data);
+}
+
+/** Lets the compose form show the right clock before the admin submits. */
+export async function smsTimeZones(formData: FormData): Promise<{ key: string; zones: string[] } | null> {
+  await requireAdmin("/admin/sms/compose");
+  const parsed = composeAudienceFromForm(formData);
+  if ("error" in parsed) return null;
+  const purpose = smsPurposeFromForm(formData);
+  const zones = await audienceZones(await createClient(), purpose, parsed.audience);
+  return zones ? { key: audienceZoneKey(purpose, parsed.audience), zones } : null;
+}
 
 function safeError(message: string): string {
   const text = message.split("\n")[0] ?? "";
@@ -103,6 +125,13 @@ export async function composeSms(_previous: ComposeState, formData: FormData): P
     }
     return { ...state, error: "Nobody eligible would receive this text." };
   }
+  const timed = purpose === "promotional" || formData.get("delivery") !== "now";
+  const zones = timed ? await audienceZones(supabase, purpose, parsed.audience) : zoneList([]);
+  if (!zones) return { ...state, error: zonesUnavailable };
+  if (timed) {
+    state.timeZones = zones;
+    state.zoneKey = audienceZoneKey(purpose, parsed.audience);
+  }
   if (formData.get("intent") !== "send") return state;
   if (state.reviewKey) {
     const blocked = marketSendBlock(formData, state.reviewKey);
@@ -111,7 +140,7 @@ export async function composeSms(_previous: ComposeState, formData: FormData): P
   if (state.needsConfirm && formData.get("confirm") !== "yes") {
     return { ...state, error: "Check the box to confirm this text." };
   }
-  const when = scheduledInstant(formData, new Date());
+  const when = scheduledInstant(formData, new Date(), zones);
   if ("error" in when) return { ...state, error: when.error };
   const saved = await supabase.rpc("admin_save_sms_campaign", {
     purpose,
@@ -141,10 +170,20 @@ export async function cancelSmsCampaign(formData: FormData) {
 
 export async function updateSmsCampaign(formData: FormData) {
   await requireAdmin("/admin/sms/scheduled");
-  const when = scheduledInstant(formData, new Date());
+  const supabase = await createClient();
+  const { data: saved } = await supabase
+    .from("sms_campaigns")
+    .select("purpose, audience")
+    .eq("id", String(formData.get("id") ?? ""))
+    .maybeSingle();
+  if (!saved) redirect(`/admin/sms/scheduled?error=${encodeURIComponent("That text is no longer waiting.")}`);
+  const zones = await audienceZones(supabase, saved.purpose, saved.audience);
+  if (!zones) redirect(`/admin/sms/scheduled?error=${encodeURIComponent(zonesUnavailable)}`);
+  formData.set("purpose", saved.purpose);
+  formData.set("delivery", "later");
+  const when = scheduledInstant(formData, new Date(), zones);
   if ("error" in when) redirect(`/admin/sms/scheduled?error=${encodeURIComponent(when.error)}`);
   const body = optionalSmsBody(String(formData.get("body") ?? ""));
-  const supabase = await createClient();
   const { error } = await supabase.rpc("admin_update_sms_campaign", {
     target: String(formData.get("id") ?? ""),
     body,

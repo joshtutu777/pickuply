@@ -27,7 +27,9 @@ import { loadPrelaunchMarket } from "@/lib/driver/prelaunch-load";
 import { checklistItems, checklistProgress } from "@/lib/driver/checklist";
 import type { CoverageDraft } from "@/lib/driver/coverage";
 import { loadCoverageSummaries } from "@/lib/driver/coverage-summaries";
+import { loadCoveragePrompts } from "@/lib/driver/coverage-prompt-load";
 import { ledgerBuckets } from "@/lib/payments/ledger-summary";
+import { loadDriverJobs } from "@/lib/jobs/contact-access";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -42,14 +44,10 @@ export default function DriverPage({ searchParams }: PageProps<"/driver">) {
   );
 }
 
-async function AssignedLinks({ userId }: { userId: string }) {
+async function AssignedLinks() {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("jobs")
-    .select("id, service, status")
-    .eq("assigned_driver_id", userId)
-    .order("updated_at", { ascending: false });
-  if (!data || data.length === 0) return null;
+  const { jobs: data } = await loadDriverJobs(supabase);
+  if (data.length === 0) return null;
   return (
     <section className="mt-4" aria-label="Your jobs">
     <h2 className="font-display text-2xl font-semibold text-ink">Your jobs</h2>
@@ -149,7 +147,7 @@ async function DriverContent({
 
   if (session.role === "driver" || application) {
     let earnings: ReturnType<typeof ledgerBuckets> | null = null;
-    const [{ data: ledger }, { data: feeRow }, { data: myOffers }, markets, terms] = await Promise.all([
+    const [{ data: ledger }, { data: feeRow }, { data: myOffers }, markets, terms, coverageNeeded] = await Promise.all([
       approved
         ? supabase.from("ledger_entries").select("status, amount_cents").eq("driver_id", session.userId)
         : Promise.resolve({ data: null }),
@@ -163,6 +161,7 @@ async function DriverContent({
         .limit(10),
       driverMarkets(session.userId),
       loadDriverTerms(),
+      approved ? loadCoveragePrompts(session.userId) : [],
     ]);
     if (ledger) earnings = ledgerBuckets(ledger);
     const fees = feeRow
@@ -201,6 +200,7 @@ async function DriverContent({
           termsVersion={acceptableDriverTermsVersion(terms)}
           termsAcceptError={driverTermsErrorMessage(singleQuery(params.error))}
           coverage={coverage}
+          coverageNeeded={coverageNeeded ?? undefined}
           offlineAlerts={application?.offline_job_alerts !== false}
           fees={fees}
           setup={!approved ? checklist : null}
@@ -209,6 +209,9 @@ async function DriverContent({
         <p className="mt-6 text-sm font-semibold tracking-wide text-brand uppercase">Driver</p>
         <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-ink">Driver home</h1>
         {prelaunch ? null : <InstallPrompt audience="driver" />}
+        {coverageNeeded === null ? (
+          <p role="alert" className="mt-3 text-base text-danger">We couldn&apos;t check your area setup. Refresh to try again.</p>
+        ) : null}
         <RestrictionNotice surface="driver" />
         <BetaNotice from="/driver" />
         {approved && !application?.insurance_url ? (
@@ -294,7 +297,7 @@ async function DriverContent({
         ) : null}
         {approved ? checklist : null}
         {forbidden ? <ForbiddenAlert /> : null}
-        {approved ? <AssignedLinks userId={session.userId} /> : null}
+        {approved ? <AssignedLinks /> : null}
       </main>
     );
   }

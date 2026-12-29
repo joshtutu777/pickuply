@@ -12,7 +12,7 @@
 //   node scripts/isolated-db.mjs rehearse-maintenance
 //   node scripts/isolated-db.mjs seed
 //   node scripts/isolated-db.mjs dev
-//   node scripts/isolated-db.mjs e2e [spec-filter] [--app <previous checkout>]
+//   node scripts/isolated-db.mjs e2e [spec-filter] [--only <test name> | --app <other checkout> [--as before-privacy|recovery]]
 //   node scripts/isolated-db.mjs stop
 //   node scripts/isolated-db.mjs destroy
 
@@ -21,7 +21,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { accessFingerprint, maintenanceMigrationSql, tableFingerprint } from "./apply-maintenance-migrations.mjs";
+import { accessFingerprint, liftHoldSql, maintenanceMigrationSql, maintenanceVersions, tableFingerprint } from "./apply-maintenance-migrations.mjs";
 import { marketMigrationSql } from "./apply-market-migrations.mjs";
 import { maintenanceProbeSql, multiMarketProbeSql } from "./release-guard.mjs";
 
@@ -272,7 +272,7 @@ function rehearse() {
   expect("the release guard accepts the result", query(multiMarketProbeSql()).endsWith("multi-market-ready"));
 }
 
-// Rehearses the 0190-0195 release, its rollback, and the Dallas and Vault procedures.
+// Rehearses the maintenance release, the assignment hold, rollback, and the Dallas and Vault procedures.
 function rehearseMaintenance() {
   if (query("select max(version) from supabase_migrations.schema_migrations") !== baselineVersion
     || query("select count(*) from public.drivers") !== "0") {
@@ -290,18 +290,24 @@ function rehearseMaintenance() {
     from pg_proc where pronamespace = 'public'::regnamespace
     union all select pg_get_triggerdef(oid) from pg_trigger where not tgisinternal
     union all select table_name || column_name || udt_name from information_schema.columns where table_schema = 'public'
-    union all select tablename || policyname || coalesce(qual, '') from pg_policies where schemaname = 'public'
+    union all select tablename || policyname || coalesce(qual, '') || coalesce(with_check, '') from pg_policies where schemaname in ('public', 'storage')
     union all select conname from pg_constraint where connamespace = 'public'::regnamespace) s`);
   const records = () => query(`select md5(string_agg(name || ${tableFingerprint}, ',' order by name) || ${accessFingerprint}) from rehearsal.maintenance_tables`);
 
   run(script("market-rehearsal.sql"));
   run(marketMigrationSql());
-  run(`update public.drivers set terms_version = 'driver-terms-v2', terms_accepted_at = now() - interval '20 days' where profile_id = rehearsal.u(10);
+  const release = maintenanceMigrationSql();
+  const last = maintenanceVersions.at(-1);
+  const quiet = () => run(script("release-quiet-check.sql")).replaceAll("\r", "");
+  expect("an active real booking stops the release", quiet().startsWith("active_real_bookings|1\n")
+    && /a real booking is active/.test(psql(release).stderr) && latest() === "0189");
+  run(`update public.jobs set status = 'cancelled', payment_status = 'none', payment_due_at = null where id = rehearsal.u(103);
+    update public.drivers set terms_version = 'driver-terms-v2', terms_accepted_at = now() - interval '20 days' where profile_id = rehearsal.u(10);
     update public.drivers set terms_version = 'driver-terms-v1', terms_accepted_at = now() - interval '60 days' where profile_id = rehearsal.u(11);
     create table rehearsal.maintenance_tables as select tablename::text as name from pg_tables where schemaname = 'public';`);
   const original = schema();
   const before = records();
-  const release = maintenanceMigrationSql();
+  expect("the quiet check reports no active booking", quiet() === "active_real_bookings|0\nassignment_hold|off\nschema|0189");
 
   expect("the release guard refuses the database before the migrations", psql(maintenanceProbeSql()).status !== 0);
   const tampered = psql(release.replace("set constraints all immediate;", "update public.drivers set license_expires = current_date where profile_id = rehearsal.u(10);\nset constraints all immediate;"));
@@ -310,8 +316,24 @@ function rehearseMaintenance() {
   expect("a failed release leaves the 0189 schema and records", broken.status !== 0 && latest() === "0189" && schema() === original && records() === before);
 
   const started = Date.now();
-  expect("the release transaction applies 0190-0195", run(release).endsWith("maintenance migrations applied") && latest() === "0195");
+  expect(`the release transaction applies 0190-${last}`, run(release).endsWith("maintenance migrations applied") && latest() === last);
   console.log(`  took ${((Date.now() - started) / 1000).toFixed(1)}s`);
+  expect("the assignment hold is on", quiet() === `active_real_bookings|0\nassignment_hold|on\nschema|${last}`);
+  const assign = `begin; select rehearsal.as_user(10); select public.submit_offer(rehearsal.u(100), 'accept', null, ''); select rehearsal.clear_auth();
+    select rehearsal.as_user(2); select public.choose_offer((select id from public.job_offers where job_id = rehearsal.u(100)));
+    select 'booked=' || status from public.jobs where id = rehearsal.u(100); rollback;`;
+  const held = psql(assign);
+  expect("a new booking is refused during the hold", /paused for a short maintenance update/.test(held.stderr) || fail(held.stderr || held.stdout));
+  const other = psql(`begin; select rehearsal.make_job(150, 2, 'Dallas, 30132');
+    update public.jobs set updated_at = now() where id = rehearsal.u(102); rollback;`);
+  expect("new requests and history updates still work during the hold", other.status === 0 || fail(other.stderr));
+  expect("the release guard accepts the result during the hold", run(maintenanceProbeSql()).endsWith("maintenance-ready"));
+  expect("the hold can be lifted", run(liftHoldSql()).endsWith("assignment hold lifted") && quiet().includes("assignment_hold|off"));
+  expect("lifting the hold twice is refused", /hold is not on/.test(psql(liftHoldSql()).stderr));
+  const booked = psql(assign);
+  expect("bookings work again after the hold", booked.stdout.includes("booked=assigned") || fail(booked.stderr || booked.stdout));
+  expect("both hold changes are audited", query("select count(*) from public.audit_log where action like 'release_assignment_hold_%'") === "2");
+  run("delete from public.audit_log where action like 'release_assignment_hold_%'");
   expect("existing records, driver access, coverage, and pricing are unchanged", records() === before);
   expect("no driver's browsing or eligibility changed", query(`select count(*) from rehearsal.access_before b
     where b.sees is distinct from rehearsal.sees(b.n, 100) or b.eligible is distinct from rehearsal.eligible(b.n, 100)`) === "0");
@@ -321,17 +343,29 @@ function rehearseMaintenance() {
   expect("the release guard accepts the result", run(maintenanceProbeSql()).endsWith("maintenance-ready"));
   expect("the earlier market check still passes", psql(script("market-verify.sql")).status === 0);
 
-  const undo = ["0195", "0194", "0193", "0192", "0191", "0190"]
+  const privacy = `select rehearsal.as_user(10); set local role authenticated;
+    select 'privacy=' || (select count(*) from public.jobs) || (select count(*) from public.job_private) || (select count(*) from public.driver_jobs());
+    reset role; select rehearsal.clear_auth();`;
+  expect("the driver reads history only through the approved function", run(`begin; ${privacy} rollback;`).includes("privacy=001"));
+
+  const undo = (versions) => [...versions].reverse()
     .map((v) => `${readFileSync(join(root, "supabase", "rollbacks", `${v}_rollback.sql`), "utf8")}\n;\n`).join("");
-  const undone = inTransaction(`${undo}\ndelete from supabase_migrations.schema_migrations where version > '0189';`);
+  const partial = psql(`begin;\n${undo(maintenanceVersions.filter((v) => v !== "0190" && v !== "0196"))}\n${privacy}\nrollback;`);
+  expect("the other migrations can be undone with privacy protections kept", partial.stdout.includes("privacy=001") || fail(partial.stderr || partial.stdout));
+  const undone = inTransaction(`${undo(maintenanceVersions)}\ndelete from supabase_migrations.schema_migrations where version > '0189';`);
   if (undone.status !== 0) fail(undone.stderr);
-  expect("the schema rollback restores the 0189 schema and records", schema() === original && records() === before);
+  expect("the local full rollback restores the 0189 schema and records", schema() === original && records() === before);
   run(release);
-  expect("the release applies again after a rollback", latest() === "0195" && records() === before);
+  run(liftHoldSql());
+  run("delete from public.audit_log where action like 'release_assignment_hold_%'");
+  expect("the release applies again after a rollback", latest() === last && records() === before);
 
   const open = script("dallas-recruitment-open.sql");
+  const placeholder = "<REPLACE WITH WHO APPROVED AND WHY>";
   expect("opening Dallas without an approval reason is refused", /replace the placeholder/.test(psql(open).stderr));
-  run(open.replace("<REPLACE WITH WHO APPROVED AND WHY>", "Local rehearsal approval only"));
+  expect("opening Dallas without the legal review confirmation is refused",
+    /start the approval with this confirmation/.test(psql(open.replace(placeholder, "Local rehearsal approval only")).stderr));
+  run(open.replace(placeholder, "I confirm the revised terms and recruitment-stage legal requirements were reviewed. Local rehearsal approval only"));
   run(script("dallas-recruitment-verify.sql"));
   expect("Dallas opens for recruitment only", true);
   expect("Dallas requests cannot be opened during recruitment",
@@ -362,13 +396,13 @@ function serve(env, cwd = root) {
   });
 }
 
-async function e2e(filter, previousApp) {
+async function e2e(filter, previousApp, variant = "1", only) {
   // Older specs write straight to the shared database.
   if (!/^(market(-compat|s\.spec)?|maintenance\.spec)$/.test(filter)) fail("Use markets.spec, market-compat, market, or maintenance.spec.");
   const env = localEnv();
   // Repeated runs would otherwise hit the sign-in limit.
   query("delete from public.rate_limit_events");
-  if (previousApp) env.PICKUPLY_PREVIOUS_APP = "1";
+  if (previousApp) env.PICKUPLY_PREVIOUS_APP = variant;
   const server = serve(env, previousApp ? resolve(previousApp) : root);
   try {
     for (let attempt = 0; ; attempt += 1) {
@@ -387,7 +421,7 @@ async function e2e(filter, previousApp) {
       use: { baseURL: `http://127.0.0.1:${appPort}`, viewport: { width: 1280, height: 900 } },
     })};`);
     const code = await new Promise((done) => {
-      spawn(process.execPath, [join(root, "node_modules/@playwright/test/cli.js"), "test", "-c", config, `e2e-local[\\\\/][^\\\\/]*(${filter})`], { cwd: root, env, stdio: "inherit" })
+      spawn(process.execPath, [join(root, "node_modules/@playwright/test/cli.js"), "test", "-c", config, `e2e-local[\\\\/][^\\\\/]*(${filter})`, ...(only ? ["-g", only] : [])], { cwd: root, env, stdio: "inherit" })
         .on("exit", done);
     });
     process.exitCode = code ?? 1;
@@ -416,7 +450,7 @@ async function main() {
   else if (command === "rehearse-maintenance") rehearseMaintenance();
   else if (command === "seed") seed();
   else if (command === "dev") serve(localEnv());
-  else if (command === "e2e") await e2e(rest[0] ?? "markets.spec", rest[1] === "--app" ? rest[2] : undefined);
+  else if (command === "e2e") await e2e(rest[0] ?? "markets.spec", rest[1] === "--app" ? rest[2] : undefined, rest[3] === "--as" ? rest[4] : undefined, rest[1] === "--only" ? rest[2] : undefined);
   else if (command === "stop" || command === "destroy") {
     if (!existsSync(workdir)) fail("There is no isolated stack.");
     execFileSync("supabase", ["stop", "--project-id", projectId, "--workdir", workdir, ...(command === "destroy" ? ["--no-backup"] : [])], { stdio: "inherit" });

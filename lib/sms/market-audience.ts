@@ -143,7 +143,7 @@ export function marketSendBlock(form: FormData, expectedKey: string): string | n
   return null;
 }
 
-/** Campaign times and quiet hours are Eastern. */
-export function outsideEastern(marketIds: string[], markets: SmsMarket[]): string[] {
-  return markets.filter((market) => marketIds.includes(market.id) && market.timezone !== "America/New_York").map((market) => market.name);
+/** The zones of the chosen markets, shown until the database adds each recipient's zones. */
+export function marketTimeZones(marketIds: string[], markets: SmsMarket[]): string[] {
+  return markets.filter((market) => marketIds.includes(market.id)).map((market) => market.timezone);
 }

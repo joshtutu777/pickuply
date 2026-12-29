@@ -50,7 +50,7 @@ export function OfferCard({
       </div>
       <p>{offer.vehicle_label || "Vehicle"}</p>
       <p className="font-semibold">Total {formatCents(offer.customer_total_cents)}</p>
-      {offer.service_fee_cents > 0 ? <p>Includes {formatCents(offer.service_fee_cents)} card processing</p> : null}
+      {offer.service_fee_cents > 0 ? <p>Includes {formatCents(offer.service_fee_cents)} service fee</p> : null}
       {offer.outside_range ? <p>Outside your range</p> : null}
       {offer.reason ? <p>Reason: {offer.reason}</p> : null}
       {offerExpires(offer.expires_at, timeZone)}

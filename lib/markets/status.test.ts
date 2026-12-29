@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { activationStageProblem, stageAuthorized, stageBlockedMessage } from "./launch-stages";
 import {
+  customerMarketStage,
+  customerMarketsIn,
   joinNames,
   marketPublicName,
   marketStage,
@@ -25,6 +27,22 @@ test("markets are operational, recruiting, or closed", () => {
   assert.deepEqual(operationalMarkets(all), [georgia]);
   assert.deepEqual(recruitingMarkets(all), [dallas]);
   assert.deepEqual(recruitingMarkets([]), []);
+});
+
+test("customers see a new market as operational only with requests and paid bookings", () => {
+  const requests = { ...dallas, requests_open: true, paid_bookings_open: false };
+  const open = { ...requests, paid_bookings_open: true };
+  assert.equal(customerMarketStage(open), "operational");
+  assert.equal(customerMarketStage(requests), "upcoming");
+  assert.equal(customerMarketStage({ ...dallas, requests_open: true }), "upcoming");
+  assert.equal(customerMarketStage({ ...austin, paid_bookings_open: true }), "upcoming");
+  assert.equal(customerMarketStage(dallas), "recruiting");
+  assert.equal(customerMarketStage(austin), "closed");
+  assert.equal(customerMarketStage({ ...georgia, paid_bookings_open: false }), "operational");
+  assert.equal(customerMarketStage({ ...georgia, requests_open: false, paid_bookings_open: true }), "closed");
+  assert.deepEqual(customerMarketsIn([georgia, requests, open], "operational"), [georgia, open]);
+  // The driver-side view is unchanged.
+  assert.equal(marketStage(requests), "operational");
 });
 
 test("the public name wins over the internal name", () => {

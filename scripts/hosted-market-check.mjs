@@ -1,5 +1,5 @@
 // Runs one of the read-only market checks against the hosted database.
-//   node scripts/hosted-market-check.mjs reconciliation|verify|monitor|maintenance
+//   node scripts/hosted-market-check.mjs reconciliation|verify|monitor|maintenance|quiet
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -7,10 +7,10 @@ import { fileURLToPath } from "node:url";
 import { loadDotEnv } from "./digitalocean-credentials.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const files = { reconciliation: "market-reconciliation.sql", verify: "market-verify.sql", monitor: "market-monitor.sql", maintenance: "maintenance-verify.sql" };
+const files = { reconciliation: "market-reconciliation.sql", verify: "market-verify.sql", monitor: "market-monitor.sql", maintenance: "maintenance-verify.sql", quiet: "release-quiet-check.sql" };
 const file = Object.hasOwn(files, process.argv[2] ?? "") ? files[process.argv[2]] : null;
 if (!file) {
-  console.error("Use: node scripts/hosted-market-check.mjs reconciliation|verify|monitor|maintenance");
+  console.error("Use: node scripts/hosted-market-check.mjs reconciliation|verify|monitor|maintenance|quiet");
   process.exit(1);
 }
 const password = loadDotEnv(process.cwd()).SUPABASE_DB_PASSWORD ?? "";

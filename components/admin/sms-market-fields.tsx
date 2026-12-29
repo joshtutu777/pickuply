@@ -1,6 +1,6 @@
 "use client";
 
-import { driverStatusChoices, outsideEastern, type SmsMarket } from "@/lib/sms/market-audience";
+import { driverStatusChoices, type SmsMarket } from "@/lib/sms/market-audience";
 
 /** Market and status choices for a driver text. Nothing starts selected. */
 export function SmsMarketFields({
@@ -24,7 +24,6 @@ export function SmsMarketFields({
   if (markets.length === 0) {
     return <p className="text-base text-muted">No markets are set up, so a group of drivers cannot be texted.</p>;
   }
-  const otherZones = outsideEastern(marketIds, markets);
 
   return (
     <div className="grid gap-4">
@@ -75,11 +74,6 @@ export function SmsMarketFields({
       <p className="text-sm text-muted">
         Suspended, paused, and removed drivers and anyone who opted out are left out. Recipients are checked again when the text is sent.
       </p>
-      {otherZones.length > 0 ? (
-        <p className="text-base text-ink">
-          {otherZones.join(", ")} {otherZones.length === 1 ? "is" : "are"} outside Eastern time. Send times and the 8:00 AM to 9:00 PM promotional window still use Eastern time.
-        </p>
-      ) : null}
     </div>
   );
 }

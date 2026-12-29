@@ -1,9 +1,11 @@
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { maintenanceMigrationSql } from "./apply-maintenance-migrations.mjs";
+import { liftHoldSql, liftRefusals, maintenanceMigrationSql } from "./apply-maintenance-migrations.mjs";
 import { applyRefusals, marketMigrationSql } from "./apply-market-migrations.mjs";
 import { container, isolatedConfig, migrationFiles } from "./isolated-db.mjs";
+import { applyRecoveryEdits, editedPaths, previousApp, privacyPaths, restoredPaths } from "./prepare-maintenance-recovery.mjs";
 import { maintenanceProbeSql, multiMarketProbeSql, reviewedMaintenanceMigrations, reviewedMultiMarketMigrations } from "./release-guard.mjs";
 
 test("the isolated database uses its own project and ports", () => {
@@ -43,16 +45,38 @@ test("the release guard probe is read-only and requires Dallas to be locked", ()
   assert.match(sql, /Georgia activation flags are not all on/);
 });
 
-test("the maintenance release runs all six files and their checks in one transaction", () => {
+test("the maintenance release runs all nine files and their checks in one transaction", () => {
   const sql = maintenanceMigrationSql();
   assert.ok(sql.startsWith("begin;"));
   assert.equal(sql.match(/^commit;$/gm).length, 1);
-  const order = [...reviewedMaintenanceMigrations.map((path) => `-- ${path}`), "drivers can still read job_private",
-    "existing records changed during the migration", "\ncommit;"].map((text) => sql.indexOf(text));
+  const order = ["a real booking is active", ...reviewedMaintenanceMigrations.map((path) => `-- ${path}`), "drivers can still read job_private",
+    "existing records changed during the migration", "create trigger jobs_release_assignment_hold", "\ncommit;"].map((text) => sql.indexOf(text));
   assert.ok(order.every((at, index) => at > 0 && (index === 0 || at > order[index - 1])));
-  assert.equal(sql.match(/insert into supabase_migrations\.schema_migrations/g).length, 6);
+  assert.equal(sql.match(/insert into supabase_migrations\.schema_migrations/g).length, 9);
   assert.doesNotMatch(sql, /^rollback;/m);
   const probe = maintenanceProbeSql();
   assert.ok(probe.startsWith("set default_transaction_read_only = on;"));
   assert.match(probe, /a new market is unlocked, open, or authorized/);
+});
+
+test("the assignment hold ends only when this compatible commit is live", () => {
+  const sha = "a".repeat(40);
+  const ready = { confirmSha: sha, head: sha, liveSha: sha, status: "", appIsCompatible: true };
+  assert.deepEqual(liftRefusals(ready), []);
+  assert.equal(liftRefusals({ ...ready, confirmSha: "a".repeat(7) }).length, 1);
+  assert.equal(liftRefusals({ ...ready, liveSha: "b".repeat(40) }).length, 1);
+  assert.equal(liftRefusals({ ...ready, liveSha: undefined }).length, 1);
+  assert.equal(liftRefusals({ ...ready, status: " M app/page.tsx" }).length, 1);
+  assert.equal(liftRefusals({ ...ready, appIsCompatible: false }).length, 1);
+  const page = readFileSync(new URL("../app/driver/jobs/[id]/page.tsx", import.meta.url), "utf8");
+  assert.ok(page.includes("loadDriverJobs(") && page.includes("loadDriverJobDetails("));
+  assert.doesNotMatch(liftHoldSql(), /policy|schema_migrations/);
+});
+
+test("the recovery app keeps the privacy changes and leaves the schema alone", () => {
+  assert.deepEqual(restoredPaths, ["app", "components", "lib", "package.json"]);
+  for (const path of privacyPaths) readFileSync(new URL(`../${path}`, import.meta.url));
+  const show = (path) => execFileSync("git", ["show", `${previousApp}:${path}`], { encoding: "utf8" });
+  for (const path of editedPaths) applyRecoveryEdits(path, show(path));
+  assert.doesNotMatch(applyRecoveryEdits("app/driver/page.tsx", show("app/driver/page.tsx")), /from\("jobs"\)/);
 });

@@ -1,4 +1,4 @@
--- Read-only check to run right after migrations 0190-0195 and before the app deploys.
+-- Read-only check to run right after migrations 0190-0198 and before the app deploys.
 -- Stops with an error if any expectation fails.
 
 begin transaction read only;
@@ -46,8 +46,29 @@ begin
     raise exception 'a signed-out visitor has unexpected access';
   end if;
 
+  if exists (select 1 from pg_policies where schemaname = 'public' and tablename in ('jobs', 'job_tips')
+    and cmd in ('SELECT', 'ALL') and qual ~ 'assigned_driver|driver_id') then
+    raise exception 'drivers can still read jobs or job_tips';
+  end if;
+  if pg_get_function_result('public.driver_jobs(uuid)'::regprocedure) ~ 'phone|email|note|stripe|order_number|description|customer_id'
+    or pg_get_function_result('public.driver_job_tips(uuid)'::regprocedure) ~ 'stripe|checkout|customer' then
+    raise exception 'driver job fields include private fields';
+  end if;
+  if (select count(*) from pg_policies where policyname in ('job_photos_select_parties', 'job_photos_storage_assigned_read')
+      and qual ~ 'driver_access_open') <> 2
+    or pg_get_functiondef('public.message_participant(uuid)'::regprocedure) !~ 'driver_access_open' then
+    raise exception 'photos or job conversations ignore the access period';
+  end if;
+  if has_function_privilege('anon', 'public.driver_jobs(uuid)', 'execute')
+    or has_function_privilege('anon', 'public.driver_job_tips(uuid)', 'execute')
+    or has_function_privilege('anon', 'public.driver_job_evidence(uuid)', 'execute')
+    or has_function_privilege('anon', 'public.admin_sms_time_zones(text,jsonb)', 'execute') then
+    raise exception 'a signed-out visitor can run a new function';
+  end if;
+
   -- Owner-only operations.
-  foreach fn in array array['public.configure_phone_hmac(text)', 'public.phone_hmac_secret_previous()',
+  foreach fn in array array['public.account_restriction_active(uuid)', 'public.sms_recipient_time_zones(uuid)',
+    'public.configure_phone_hmac(text)', 'public.phone_hmac_secret_previous()',
     'public.set_market_stage_authorization(text,text,boolean,text)', 'public.set_market_activation_lock(text,boolean,text)',
     'public.publish_driver_terms(text,text,text,boolean)'] loop
     foreach role_name in array array['anon', 'authenticated', 'service_role'] loop
@@ -77,7 +98,9 @@ begin
 
   -- Coverage and SMS.
   if to_regclass('public.driver_market_coverage') is null
-    or to_regprocedure('public.sms_driver_matches(uuid,uuid[],text)') is null then
+    or to_regprocedure('public.sms_driver_matches(uuid,uuid[],text)') is null
+    or to_regprocedure('public.sms_next_send_time(text[],timestamptz)') is null
+    or not exists (select 1 from pg_trigger where tgrelid = 'public.job_offers'::regclass and tgname = 'a_job_offers_guard_closed') then
     raise exception 'the maintenance migrations are incomplete';
   end if;
   if exists (select 1 from pg_trigger where tgenabled <> 'O' and not tgisinternal

@@ -27,7 +27,7 @@ export function buildReceiptText(input: ReceiptInput): string {
     `Service ${input.service}`,
     `Driver ${input.driverFirstName ?? "Assigned driver"}`,
     `Offer ${money(input.driverSubtotalCents)}`,
-    `Card processing fee ${money(input.serviceFeeCents)}`,
+    `Service fee ${money(input.serviceFeeCents)}`,
     `Total ${money(input.totalCents)}`,
   ];
   if (input.tripFeeCents != null && input.tripFeeCents > 0) {

@@ -7,7 +7,7 @@ import { pollInterval, realtimeEqualityFilter } from "@/lib/ui/poll-backoff";
 import { startVisiblePoll } from "@/lib/ui/visible-poll";
 
 /** Reload this job when its status changes, including a driver delivery update. */
-export function JobStatusWatch({ jobId, status }: { jobId: string; status: string }) {
+export function JobStatusWatch({ jobId, status, driver = false }: { jobId: string; status: string; driver?: boolean }) {
   const router = useRouter();
   const seen = useRef(status);
 
@@ -23,7 +23,9 @@ export function JobStatusWatch({ jobId, status }: { jobId: string; status: strin
       timer = window.setTimeout(() => router.refresh(), 300);
     };
     const check = async () => {
-      const { data, error } = await supabase.from("jobs").select("status").eq("id", jobId).maybeSingle();
+      const { data, error } = driver
+        ? await supabase.rpc("driver_jobs", { target_job: jobId }).select("status").maybeSingle<{ status: string }>()
+        : await supabase.from("jobs").select("status").eq("id", jobId).maybeSingle();
       if (error) return false;
       if (data?.status && data.status !== seen.current) {
         seen.current = data.status;
@@ -51,7 +53,7 @@ export function JobStatusWatch({ jobId, status }: { jobId: string; status: strin
       stopPoll();
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [jobId, router]);
+  }, [jobId, router, driver]);
 
   return null;
 }

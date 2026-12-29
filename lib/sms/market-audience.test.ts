@@ -10,7 +10,7 @@ import {
   isMarketAudience,
   marketAudience,
   marketSendBlock,
-  outsideEastern,
+  marketTimeZones,
   previewAppliedFilters,
   savedAudienceRule,
   smsMarket,
@@ -116,8 +116,8 @@ test("closed markets and other time zones are marked", () => {
   const row = { id: dfw, name: "Dallas-Fort Worth", timezone: "America/Chicago", legacy_operating: false, recruitment_open: false, requests_open: false, paid_bookings_open: false };
   assert.equal(smsMarket(row).closed, true);
   assert.equal(smsMarket({ ...row, recruitment_open: true }).closed, false);
-  assert.deepEqual(outsideEastern([ga, dfw], markets), ["Dallas-Fort Worth"]);
-  assert.deepEqual(outsideEastern([ga], markets), []);
+  assert.deepEqual(marketTimeZones([dfw], markets), ["America/Chicago"]);
+  assert.deepEqual(marketTimeZones([ga], markets), ["America/New_York"]);
 });
 
 test("a filtered campaign sends once per phone and still skips opted-out people", async () => {

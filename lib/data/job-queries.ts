@@ -1,6 +1,6 @@
 import "server-only";
 
-import { jobRecordAccess } from "@/lib/jobs/contact-access";
+import { jobRecordAccess, loadDriverJobs } from "@/lib/jobs/contact-access";
 import { createClient } from "@/lib/supabase/server";
 import { embeddedTimeZone } from "@/lib/time/zone";
 
@@ -174,7 +174,12 @@ export async function readJobDetail(id: string): Promise<JobRead> {
       .eq("id", id)
       .maybeSingle();
     if (error) return { job: null, unavailable: true };
-    if (!row) return { job: null, unavailable: false };
+    if (!row) {
+      // Drivers cannot read the jobs table, so ask whether this job is assigned to them.
+      const driven = await loadDriverJobs(supabase, id);
+      if (driven.failed) return { job: null, unavailable: true };
+      return { job: null, unavailable: false, assignedDriver: driven.jobs.length > 0 };
+    }
 
     // Decide access before any private field is requested.
     let isAdmin = false;

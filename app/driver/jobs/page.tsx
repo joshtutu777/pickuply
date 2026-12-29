@@ -5,6 +5,7 @@ import { DriverJobBoard } from "@/components/driver/job-board";
 import { LoadingMain } from "@/components/loading-main";
 import { requireSignedIn } from "@/lib/auth/session";
 import { groupDriverJobs } from "@/lib/driver/job-groups";
+import { loadDriverJobs } from "@/lib/jobs/contact-access";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Jobs" };
@@ -18,18 +19,14 @@ export default function DriverJobsPage() {
 }
 
 async function DriverJobs() {
-  const session = await requireSignedIn("/driver/jobs");
+  await requireSignedIn("/driver/jobs");
   const supabase = await createClient();
-  const [{ data, error }, feed] = await Promise.all([
-    supabase
-      .from("jobs")
-      .select("id, service, status, payment_status, pickup_area, dropoff_area, driver_pay_cents, platform_fee_cents, test_retired_at")
-      .eq("assigned_driver_id", session.userId)
-      .order("updated_at", { ascending: false }),
+  const [{ jobs, failed: error }, feed] = await Promise.all([
+    loadDriverJobs(supabase),
     supabase.rpc("driver_job_feed"),
   ]);
   const groups = groupDriverJobs(
-    (data ?? []).map((job) => ({
+    jobs.map((job) => ({
       id: job.id,
       service: job.service,
       status: job.status,

@@ -757,19 +757,19 @@ test("E16 the five multi-market migrations pass only together and only when the 
   assert.equal(await readMultiMarketReady({}), false);
 });
 
-test("E17 the six maintenance migrations pass only together and only when the hosted check passes", async () => {
+test("E17 the nine maintenance migrations pass only together and only when the hosted check passes", async () => {
   const commit = readCommit(root, "HEAD");
   const reviewed = reviewedMaintenanceMigrations.map((path) => ({ path, oid: "reviewed" }));
   const baseline = commit.migrations.filter((entry) => !reviewedMaintenanceMigrations.includes(entry.path));
   const blockedPaths = (releaseMigrations, maintenanceReady) =>
     evaluateRelease(releaseOf(commit.sha, { baselineMigrations: baseline, releaseMigrations, maintenanceReady }))
       .failures.filter((failure) => failure.includes("new migration files"));
-  assert.equal(reviewed.length, 6);
-  assert.equal(blockedPaths([...baseline, ...reviewed], false).length, 6);
-  assert.equal(blockedPaths([...baseline, ...reviewed], undefined).length, 6);
+  assert.equal(reviewed.length, 9);
+  assert.equal(blockedPaths([...baseline, ...reviewed], false).length, 9);
+  assert.equal(blockedPaths([...baseline, ...reviewed], undefined).length, 9);
   assert.equal(blockedPaths([...baseline, ...reviewed.slice(0, 5)], true).length, 5);
   assert.deepEqual(blockedPaths([...baseline, ...reviewed], true), []);
-  const extra = { path: "supabase/migrations/0196_unreviewed.sql", oid: "extra" };
+  const extra = { path: "supabase/migrations/0199_unreviewed.sql", oid: "extra" };
   assert.equal(blockedPaths([...baseline, ...reviewed, extra], true).length, 1);
   assert.equal(await readMaintenanceReady({}), false);
 });

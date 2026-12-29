@@ -123,6 +123,7 @@ async function Communications({
             <input name="time" type="time" className={field} />
           </label>
         </div>
+        <p className="text-sm text-muted">Promotional texts wait until it is between 8:00 AM and 9:00 PM in each recipient&apos;s local time zone.</p>
         <button type="submit" className="inline-flex min-h-12 items-center justify-center rounded-full bg-brand px-6 font-semibold text-white">
           Save announcement
         </button>

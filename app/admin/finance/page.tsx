@@ -177,12 +177,12 @@ function Overview({ jobs, previous, filters, now }: { jobs: FinanceJob[]; previo
       </div>
       <h2 className="font-display text-2xl font-semibold">Pickuply revenue</h2>
       <p className="text-base text-muted">
-        Commission is deducted from the offer. Customers pay card processing on top. Pickuply does not absorb that fee, and it is not a second platform fee. Net is commission plus card processing collected, minus Stripe&apos;s fee and refunds.
+        Commission is deducted from the offer. Customers pay a service fee on top. Stripe&apos;s processing cost is Pickuply&apos;s expense. Net is commission plus service fees collected, minus that Stripe cost and refunds.
       </p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <MoneyStat label="Pickuply commission" value={money.platform} />
-        <MoneyStat label="Card processing collected" value={money.service} />
-        <MoneyStat label="Stripe processing fees" value={money.stripe} />
+        <MoneyStat label="Service fees collected" value={money.service} />
+        <MoneyStat label="Stripe processing cost (paid by Pickuply)" value={money.stripe} />
         <MoneyStat
           label="Tips collected"
           value={{ cents: jobs.reduce((sum, job) => sum + (job.tipCents ?? 0) - (job.tipRefundedCents ?? 0), 0) }}
@@ -224,7 +224,7 @@ function PaymentTable({ jobs }: { jobs: FinanceJob[] }) {
     <div className="mt-6 overflow-x-auto">
       <table className="w-full min-w-[760px] text-left text-sm">
         <thead>
-          <tr>{["Date", "Job", "Customer", "Driver", "Status", "Offer", "Processing", "Commission", "Driver net", "Total", "Captured", "Refunded", "Tip", "Tip fee", "Hold ends"].map((label) => <th key={label} className="py-2 pr-3">{label}</th>)}</tr>
+          <tr>{["Date", "Job", "Customer", "Driver", "Status", "Offer", "Service fee", "Commission", "Driver net", "Total", "Captured", "Refunded", "Tip", "Tip fee", "Hold ends"].map((label) => <th key={label} className="py-2 pr-3">{label}</th>)}</tr>
         </thead>
         <tbody>
           {jobs.map((job) => {

@@ -576,7 +576,7 @@ export function pricingBalances(job: FinanceJob): boolean {
   return parts && ledger;
 }
 
-/** Commission stays inside the offer. Card processing collected is the customer's separate fee, not a second Pickuply fee. */
+/** Commission stays inside the offer. The service fee is the customer's separate charge. Stripe's processing cost is Pickuply's expense. */
 export function revenue(jobs: FinanceJob[]): {
   platform: Money;
   service: Money;

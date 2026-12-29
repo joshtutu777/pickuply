@@ -127,7 +127,7 @@ The branch includes the unchanged DigitalOcean credential workflow. The only rel
 ### A7. Daylight saving time
 The 2026 tests remain. Tests cover 2026-03-08, 2026-11-01, 2027-03-14, and 2027-11-07 in both zones: quiet hours, scheduling, Today/Tomorrow, booking dates, timestamps, payment deadlines, skipped and repeated times, UTC conversion, and fixed-length deadlines. Skipped times are refused and repeated times use the later occurrence. Tests: `lib/time/zone.test.ts`, `0189_market_time_zones`.
 
-Still on Eastern time: admin SMS campaigns, admin reports and reminder panels, earnings and payout dates, account restriction dates, and the account-level `document_is_current` check.
+From `0197`, admin SMS campaigns follow recipients' time zones. Still on Eastern time: the announcement scheduler input, admin reports and reminder panels, earnings and payout dates, account restriction dates, and the account-level `document_is_current` check.
 
 ## Admin interface
 

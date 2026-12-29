@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 // Runs against either the previous production app or this one, on the migrated local database.
-// node scripts/isolated-db.mjs e2e market-compat [--app <checkout of the previous release>]
+// node scripts/isolated-db.mjs e2e market-compat [--app <checkout>] [--as before-privacy|recovery]
 
 const admin = { phone: "5555550126", code: "101126", name: "Alex Admin" };
 const georgiaDriver = { phone: "5555550124", code: "101124", name: "Pat Driver" };
@@ -126,7 +126,7 @@ async function sendRequest(page: Page) {
   await page.getByRole("radio", { name: "ASAP" }).check();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByRole("radio", { name: /Name your price/ }).check();
-  await page.getByRole("textbox", { name: "Your price" }).fill("60");
+  await page.getByRole("textbox", { name: "Your price" }).fill("50");
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.locator('[name="customerEmail"]').fill("nova@example.com");
   await page.getByRole("checkbox", { name: "I agree to the terms, fees, and prohibited items." }).check();
@@ -170,17 +170,46 @@ test("Georgia workflows work on the migrated database", async ({ browser }) => {
   actAs(userId(georgiaDriver), `select public.submit_offer('${job}', 'accept', null, '')`);
   await visit(buyer, `/jobs/${job}`);
   await expect(buyer.getByRole("button", { name: /continue to payment/ })).toBeVisible();
+  const feeWording = async (page: Page, expected: string) => {
+    if (process.env.PICKUPLY_PREVIOUS_APP) return;
+    await expect(page.locator("body")).toContainText(expected);
+    await expect(page.locator("body")).not.toContainText(/card[ -]processing/i);
+  };
+  await feeWording(buyer, "Includes $2.50 service fee");
   actAs(userId(customer), `select public.choose_offer((select id from public.job_offers where job_id = '${job}'))`);
+  expect(sql(`select price_cents || '/' || driver_pay_cents from public.jobs where id = '${job}'`)).toBe("5250/4250");
   actAs(userId(customer), `select public.prepare_checkout('${job}')`);
-  for (const p of [`/jobs/${job}`, "/account/jobs", "/account", "/account/messages", "/account/notifications", "/support"]) await visit(buyer, p);
+  await visit(buyer, `/jobs/${job}`);
+  await feeWording(buyer, "Service fee $2.50");
+  await visit(buyer, "/account/jobs");
+  await feeWording(buyer, "Service fee $2.50");
+  await visit(buyer, "/terms");
+  await feeWording(buyer, "The customer pays the offer plus a service fee.");
+  for (const p of ["/account", "/account/messages", "/account/notifications", "/support"]) await visit(buyer, p);
   await visit(driver, `/driver/jobs/${job}`);
+  // The app from before the privacy release cannot open assigned jobs on this schema.
+  // That is why the release holds new assignments until the replacement app is live.
+  const address = driver.getByText("15 Oak Street");
+  if (process.env.PICKUPLY_PREVIOUS_APP === "before-privacy") await expect(address).toHaveCount(0);
+  else {
+    await expect(address.first()).toBeVisible();
+    expect(await (await driver.request.get(`/driver/jobs/${job}`)).text()).not.toContain("nova@example.com");
+    await visit(driver, `/help?job=${job}`);
+    await expect(driver.locator("#job")).toHaveValue(job);
+  }
   await buyer.context().close();
   await driver.context().close();
 
   const boss = await signIn(browser, admin, "/admin");
-  for (const p of ["/admin", "/admin/requests", `/admin/requests/${job}`, "/admin/drivers", `/admin/drivers/${userId(georgiaDriver)}`, "/admin/settings", "/admin/payments", "/admin/payouts", "/admin/finance", "/admin/support", "/admin/analytics/leads", "/admin/notifications"]) await visit(boss, p);
+  for (const p of ["/admin", "/admin/requests", `/admin/requests/${job}`, "/admin/drivers", `/admin/drivers/${userId(georgiaDriver)}`, "/admin/settings", "/admin/payments", "/admin/payouts", "/admin/finance", "/admin/support", "/admin/analytics/leads", "/admin/notifications", "/admin/health", "/admin/markets", "/admin/sms", "/admin/sms/compose"]) await visit(boss, p);
+  if (process.env.PICKUPLY_PREVIOUS_APP !== "before-privacy") {
+    await visit(boss, "/admin/settings");
+    await expect(boss.locator("#serviceBps")).toHaveValue("500");
+  }
+  await visit(boss, "/admin/finance");
+  await feeWording(boss, "Service fees collected");
   const markets = await boss.getByRole("link", { name: "Markets", exact: true }).count();
-  expect(markets > 0, "the expected app is running").toBe(!process.env.PICKUPLY_PREVIOUS_APP);
+  expect(markets > 0, "the expected app is running").toBe(process.env.PICKUPLY_PREVIOUS_APP !== "1");
   await boss.context().close();
 
   const fresh = await signIn(browser, applicant, "/driver/onboarding");
@@ -189,6 +218,7 @@ test("Georgia workflows work on the migrated database", async ({ browser }) => {
   await fresh.getByLabel("Email address").fill("riley.driver@pickuply.test");
   const home = fresh.getByRole("group", { name: "Home address" });
   await home.getByLabel("Street").fill("10 Test Street");
+  expect((await fresh.locator("#home-zip").count()) > 0, "the expected app is running").toBe(!process.env.PICKUPLY_PREVIOUS_APP);
   if (await fresh.locator("#home-zip").count()) {
     await home.getByLabel("ZIP").fill("30106");
     await expect(home.getByLabel("City")).toHaveValue("Austell");

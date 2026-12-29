@@ -45,7 +45,7 @@ export type BookingNotice = {
   city: string | null;
   urgency: string;
   priceCents: number | null;
-  /** Lowest customer total currently available, including the card-processing fee. */
+  /** Lowest customer total currently available, including the service fee. */
   lowestCents?: number | null;
   offerCount?: number;
   /** When the customer must finish payment. */

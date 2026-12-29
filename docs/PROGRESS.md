@@ -1,5 +1,13 @@
 # Pickuply progress
 
+## Final maintenance candidate (2026-12-29)
+
+Tagged locally as `maintenance-candidate-2026-12-29`. Procedures are in `docs/MAINTENANCE_READINESS.md`. Nothing was merged, deployed, applied to the hosted database, configured, published, or unlocked.
+
+Built: `0196` (drivers read jobs and tips through fixed-field functions; photos and job conversations follow the 24-hour limit), `0197` (broader SMS opt-outs and local sending hours), `0198` (restrictions enforced on every booking path); "Service fee" wording across the app; a coverage prompt for a newly approved market; homepage stages that require paid bookings; an enforced quiet period and assignment hold in `scripts/apply-maintenance-migrations.mjs`; `scripts/prepare-maintenance-recovery.mjs`; revised terms drafts and `docs/legal/SERVICE_FEE_REFUND_POLICY.md`.
+
+Decisions: the release waits for a verified period with no active real bookings, because a split migration would have left the exposure open. Recovery keeps the schema and every privacy protection. The admin settings form now prefills the stored 5% rate. Payment calculations and refund behavior are unchanged.
+
 ## Privacy and recruitment readiness candidate (2026-12-29)
 
 Prepared locally on `maintenance/privacy-and-recruitment-readiness`. Results, procedures, and open items are in `docs/MAINTENANCE_READINESS.md`. Nothing was merged, deployed, applied to the hosted database, published, or unlocked.

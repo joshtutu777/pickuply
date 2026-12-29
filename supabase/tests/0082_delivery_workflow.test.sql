@@ -210,7 +210,7 @@ select lives_ok(
   'delivered succeeds after the drop-off photo and arrival'
 );
 select is(
-  (select status::text from public.jobs where id = 'c1820000-0000-4000-8000-000000000011'),
+  (select status::text from public.driver_jobs('c1820000-0000-4000-8000-000000000011')),
   'delivered',
   'the job is delivered once'
 );
@@ -296,7 +296,7 @@ select lives_ok(
 );
 select is(
   (select status::text || '|' || no_show_pending::text || '|' || payment_status::text
-   from public.jobs where id = 'c1820000-0000-4000-8000-000000000013'),
+   from public.driver_jobs('c1820000-0000-4000-8000-000000000013')),
   'in_transit|true|authorized',
   'the no-show timer does not cancel the job or capture payment'
 );

@@ -1,6 +1,9 @@
+import Link from "next/link";
 import { requestMarket } from "@/app/driver/markets/actions";
 import { PendingButton } from "@/components/pending-button";
 import { marketAwaitingLaunch, noGuaranteeLine, prelaunchHeadline, prelaunchMembershipNote } from "@/lib/driver/prelaunch";
+import { coverageHref, coveragePromptCopy } from "@/lib/driver/coverage-prompt";
+import { loadCoveragePrompts } from "@/lib/driver/coverage-prompt-load";
 import { marketPublicName } from "@/lib/markets/status";
 import { loadStatusMarkets } from "@/lib/markets/status-load";
 import { credentialColumns, credentialLabel, type Credential, type Requirement } from "@/lib/markets/admin";
@@ -35,10 +38,11 @@ export async function MarketMemberships({
     : [];
   if ([...mine, ...open].every((market) => market.legacy_operating)) return null;
 
-  const [readiness, requirements, credentials] = await Promise.all([
+  const [readiness, requirements, credentials, coverageNeeded] = await Promise.all([
     supabase.rpc("driver_market_readiness", { target_driver: driverId }),
     supabase.from("market_document_requirements").select("*").eq("required", true).order("requirement"),
     supabase.from("driver_market_credentials").select(credentialColumns).eq("driver_id", driverId),
+    approved ? loadCoveragePrompts(driverId) : [],
   ]);
   if (readiness.error || requirements.error || credentials.error) {
     return <p role="alert" className="mt-6 text-base text-danger">Your service areas could not be loaded. Refresh to try again.</p>;
@@ -57,12 +61,21 @@ export async function MarketMemberships({
           const blocked = status === "approved" && !ready.find((item) => item.market_id === market.id)?.credentials_ok;
           const today = zonedDateISO(new Date(), market.timezone);
           const launchNote = marketAwaitingLaunch(market) ? prelaunchMembershipNote(marketPublicName(market), status) : null;
+          const needed = blocked ? undefined : coverageNeeded?.find((prompt) => prompt.id === market.id);
           return (
             <li key={market.id} className="text-base text-ink">
               <p className="font-semibold">{market.name}</p>
               <p>{status === "follows_account" ? (approved ? "Approved" : "Follows your account status") : membershipLabel(status)}</p>
               {launchNote ? <p>{launchNote}</p> : null}
               {row?.review_note ? <p className="text-muted">{row.review_note}</p> : null}
+              {needed ? (
+                <>
+                  <p className="mt-1">{coveragePromptCopy(needed).body}</p>
+                  <Link href={coverageHref(needed.id)} className="inline-flex min-h-12 items-center font-semibold text-brand">
+                    {coveragePromptCopy(needed).link}
+                  </Link>
+                </>
+              ) : null}
               {blocked ? (
                 <p className="font-semibold text-danger">
                   You cannot take new jobs here until your documents are current and reviewed again.

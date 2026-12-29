@@ -267,7 +267,12 @@ test("Dallas recruitment, approval, clearance, and isolation work through the ap
   await submit(boss, group, "Save membership");
   await driver.goto("/driver");
   await expect(driver.getByRole("heading", { name: /All Georgia and Dallas-Fort Worth Requests/ })).toBeVisible();
-  await driver.goto("/driver/areas");
+  // A newly approved second area asks the driver to choose coverage there.
+  const prompt = driver.getByRole("region", { name: /^Finish setting up Dallas/ });
+  await expect(prompt).toContainText(/won't get matched jobs or job alerts/);
+  await prompt.getByRole("link", { name: /^Choose where to work in Dallas/ }).click();
+  await expect(driver).toHaveURL(/\/driver\/areas#coverage-/);
+  await expect(prompt).toBeVisible();
   // Georgia is the home area and comes first. The second area has its own choices.
   await driver.locator("#coverage-city").fill("Austell");
   await expect(driver.getByRole("button", { name: /^Austell( · Remove)?$/ })).toHaveCount(1);

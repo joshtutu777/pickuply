@@ -39,7 +39,7 @@ async function SettingsContent({
   const settings = data ?? {
     platform_bps: 1500,
     platform_min_cents: 0,
-    service_bps: 290,
+    service_fee_bps: 500,
     service_fixed_cents: 30,
     payment_due_minutes: 30,
     driver_job_sms_audience: "eligible",
@@ -62,8 +62,7 @@ async function SettingsContent({
       <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-ink">Settings</h1>
       <p className="mt-3 text-base leading-relaxed text-muted">
         The commission is 15% of the customer offer and comes out of the driver's side. The customer
-        also pays the card-processing amount. Pickuply does not pay that processing amount. Whether
-        it can be charged on every card, including debit and prepaid, needs a review before live payments.
+        also pays a service fee on top of the offer. Stripe&apos;s processing cost is Pickuply&apos;s expense.
       </p>
       <BackLink href="/admin" label="Admin" />
       {query.saved === "1" ? <p className="mt-4">Saved.</p> : null}
@@ -87,11 +86,12 @@ async function SettingsContent({
           />
         </label>
         <label className="block text-base font-semibold" htmlFor="serviceBps">
-          Card processing percent (basis points, 290 = 2.9%)
-          <input id="serviceBps" name="serviceBps" defaultValue={settings.service_bps} className={controlClass} />
+          Service fee (basis points, 500 = 5% of the offer)
+          {/* update_platform_settings stores its service_bps argument as service_fee_bps. */}
+          <input id="serviceBps" name="serviceBps" defaultValue={settings.service_fee_bps} className={controlClass} />
         </label>
         <label className="block text-base font-semibold" htmlFor="serviceFixed">
-          Card processing fixed amount (dollars)
+          Unused fixed amount (dollars, not charged or saved)
           <input
             id="serviceFixed"
             name="serviceFixed"

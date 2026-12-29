@@ -45,7 +45,7 @@ export const customerTermsDraftSections: LegalSection[] = [
     id: "availability",
     heading: "Where the service is available",
     paragraphs: [
-      "These Terms apply wherever Pickuply makes the Platform available in the United States. Service is offered only in the service areas that Pickuply has opened. The Platform tells you whether an address is in an open service area.",
+      "These are Pickuply's general terms for customers throughout the United States. They apply in every state and locality where Pickuply makes the Platform available. Actual pickup, delivery, and hauling service is offered only in the service areas that Pickuply has opened. The Platform tells you whether an address is in an open service area.",
       "Pickup and drop-off locations for one job must be in the same service area. Pickuply may open, pause, or close a service area, and may pause new bookings in an area. Some services may be unavailable in some areas.",
       "Pickup times are shown in the local time of the service area. You can currently schedule a pickup up to six days ahead.",
     ],
@@ -77,7 +77,7 @@ export const customerTermsDraftSections: LegalSection[] = [
     paragraphs: [
       "The delivery or hauling charge is the offer amount you accept (the \"Offer\"). If a Driver accepts the price you posted, that posted price is the Offer.",
       "Pickuply sets minimum Offer amounts, which are shown on the Platform. They are currently $35 for pickup and delivery, free-item pickups, and store pickups, and $50 for junk removal. Any typical price range shown while you create a request is an estimate for guidance only. It is not a quote and does not include the Service fee.",
-      "The Offer is the full price for the work described in your request. For junk removal, it includes ordinary disposal costs. Drivers may not ask you for more money or for payment outside the Platform. If the job turns out to be materially different from your request, contact Pickuply support before the work continues.",
+      "The Offer is the price for the work described in your request. For junk removal, it currently includes ordinary disposal costs. Drivers may not ask you for more money or for payment outside the Platform. If the job turns out to be materially different from your request, contact Pickuply support before the work continues.",
       "Pickuply keeps a commission out of the Offer and pays the rest to the Driver. The commission is currently 15% of the Offer. It is included in the Offer and is not added to your total.",
     ],
   },
@@ -85,9 +85,9 @@ export const customerTermsDraftSections: LegalSection[] = [
     id: "service-fee",
     heading: "Platform service fee",
     paragraphs: [
-      "Pickuply charges a platform service fee on each booking (the \"Service fee\"). The Service fee is added to the Offer and is shown as its own line before you confirm. Your booking total is the Offer plus the Service fee, plus any taxes shown at checkout.",
-      "The Service fee is currently 5% of the Offer, rounded to the nearest cent. For example, a $50.00 Offer has a $2.50 Service fee, for a total of $52.50 before any taxes or tip. The Service fee is the same percentage whichever card you use.",
-      "The Service fee amount shown at checkout governs your booking. The rate is fixed when the offer is created. If Pickuply later changes the rate, the change does not affect an offer or booking that already has its rate stored.",
+      "Pickuply charges a platform service fee on each booking (the \"Service fee\"). The Service fee is added to the Offer and is shown as its own line before you confirm. Your booking total is the Offer plus the Service fee, plus any taxes and other charges that are shown separately before you confirm.",
+      "The Service fee is currently 5% of the Offer, rounded to the nearest cent. At that rate, a $50.00 Offer has a $2.50 Service fee, for a total of $52.50 before any taxes, other disclosed charges, or tip. The Service fee is currently the same percentage whichever card you use.",
+      "The Service fee amount shown at checkout governs your booking. For a Driver's offer, the rate is fixed when the offer is created. Pickuply may change the rate for future offers. Any new amount will be shown before you confirm, and the change does not affect an offer or booking that already has its amount stored.",
       "The Service fee is paid to Pickuply for providing the Platform. It is not a tip and does not go to the Driver. [Counsel to confirm the description of what the Service fee pays for and whether any local rule requires the fee to be included in the first price shown.]",
     ],
   },
@@ -95,16 +95,17 @@ export const customerTermsDraftSections: LegalSection[] = [
     id: "taxes",
     heading: "Taxes",
     paragraphs: [
-      "Pickuply does not currently calculate or collect sales tax or similar taxes on bookings.",
-      "Some services, such as waste removal, may be taxable in some places. If Pickuply is required to collect a tax, the amount will be shown before you confirm your booking and included in the total you authorize. [Counsel and tax adviser to confirm this section before publication.]",
-      "Taxes on items you buy from a seller or store are between you and that seller or store.",
+      "Pickuply does not currently calculate or collect sales tax or similar taxes on bookings. This describes our current practice only.",
+      "Some services, such as waste removal, and some fees may be taxable depending on where the service is performed. Where the law requires or permits Pickuply to collect a tax, governmental fee, or similar charge on a booking, Pickuply may collect it. Any such amount will be shown before you confirm your booking and included in the total you authorize.",
+      "If Pickuply begins collecting taxes or changes how they are collected, the change applies only to bookings confirmed afterward. A jurisdiction supplement may describe the taxes that apply in a particular place. [Counsel and tax adviser to confirm this section before publication, including who is responsible for tax on the Driver's services and on the Service fee.]",
+      "Pickuply does not currently collect taxes on items you buy from a seller or store. Except where the law provides otherwise, those taxes are between you and that seller or store.",
     ],
   },
   {
     id: "authorization",
     heading: "Payment authorization",
     paragraphs: [
-      "Payments are processed by Stripe. You pay by card. You must be authorized to use the card you provide. Pickuply does not store your full card number.",
+      "Payments are processed by Stripe. You currently pay by card. You must be authorized to use the card you provide. Pickuply does not store your full card number.",
       "Nothing is held on your card until a Driver is assigned and you complete checkout. After a Driver is assigned, you have until the deadline shown on your request to confirm the booking. If you do not, the Driver is released, nothing is charged, and your request reopens with any offers that are still available.",
       "When you confirm, you authorize a temporary hold on your card for the booking total. The hold reduces your available credit or funds but is not yet a charge. The Driver cannot start the job until the hold is in place.",
       "[Counsel to confirm whether Pickuply should be appointed as the Driver's limited payment collection agent, so that your payment to Pickuply satisfies your obligation to the Driver.]",
@@ -115,7 +116,7 @@ export const customerTermsDraftSections: LegalSection[] = [
     heading: "When your card is charged",
     paragraphs: [
       "After the Driver marks the job delivered, or the junk removed, you can review the proof photos and confirm completion or report a problem.",
-      "We charge the booking total when you confirm completion. If you neither confirm nor report a problem within 24 hours after the job is marked complete, the job is completed automatically and your card is charged.",
+      "We charge the booking total when you confirm completion. If you neither confirm nor report a problem within the review period, currently 24 hours after the job is marked complete, the job is completed automatically and your card is charged.",
       "Card holds expire after a limited time. If a hold expires before we charge it, we do not start a new charge automatically. [Counsel to decide whether and how Pickuply may ask for payment for a completed job after a hold expires.]",
     ],
   },
@@ -124,8 +125,8 @@ export const customerTermsDraftSections: LegalSection[] = [
     heading: "Pickup and delivery",
     paragraphs: [
       "The Driver takes a photo at pickup and then continues to the drop-off without waiting for your approval. If the item does not look right, message the Driver in the app or report a problem right away.",
-      "For deliveries, the Driver records arrival at the drop-off and takes a delivery photo. For junk removal, the Driver takes a photo when the work is done. Pickuply does not provide live tracking of the Driver's location.",
-      "If no one is available to receive a delivery, the Driver may report that to Pickuply after waiting 15 minutes. Pickuply support will then help decide what happens next. [Owner and counsel to set the rule for items that cannot be delivered, including return, storage, and any cost.]",
+      "For deliveries, the Driver records arrival at the drop-off and takes a delivery photo. For junk removal, the Driver takes a photo when the work is done. Pickuply does not currently provide live tracking of the Driver's location.",
+      "If no one is available to receive a delivery, the Driver may report that to Pickuply after waiting for the required period, currently 15 minutes. Pickuply support will then help decide what happens next. [Owner and counsel to set the rule for items that cannot be delivered, including return, storage, and any cost.]",
     ],
   },
   {
@@ -142,8 +143,9 @@ export const customerTermsDraftSections: LegalSection[] = [
     id: "cancellations",
     heading: "Cancellations",
     paragraphs: [
-      "You can cancel in the app after a Driver is assigned and before the Driver starts the trip. To cancel at any other time before completion, contact Pickuply support.",
-      "Pickuply does not currently charge a cancellation fee, a no-show fee, or a fee when an item is rejected. When a booking is cancelled before your card is charged, we release the hold. Your bank may take several days to remove the pending hold from your account.",
+      "You can currently cancel in the app after a Driver is assigned and before the Driver starts the trip. To cancel at any other time before completion, contact Pickuply support.",
+      "Pickuply does not currently charge a cancellation fee, a no-show fee, or a fee when an item is rejected. Under this current practice, when a booking is cancelled before your card is charged, we release the hold. Your bank may take several days to remove the pending hold from your account.",
+      "Pickuply may introduce or change cancellation, waiting, no-show, or similar fees in the future, where the law allows. Any such fee, including its amount and when it applies, will be disclosed before you confirm the booking it applies to. A fee introduced later does not apply to a booking you already confirmed.",
       "If a Driver cancels or does not arrive, contact Pickuply support. We may help arrange a replacement Driver or cancel the booking and release the hold.",
       "A job that has been marked complete cannot be cancelled. Use the problem report process instead. [Owner and counsel to decide whether cancelling after the Driver has started, or while holding your items, should remain free, and what notice is required before any fee is introduced.]",
     ],
@@ -152,8 +154,8 @@ export const customerTermsDraftSections: LegalSection[] = [
     id: "refunds",
     heading: "Refunds",
     paragraphs: [
-      "A charge that has been collected is not refunded automatically. Pickuply reviews each request and may issue a full or partial refund. Approved refunds go back to the original card and cannot exceed the amount charged. Your bank controls how long a refund takes to appear.",
-      "The Service fee may be kept when a partial refund is issued. [Counsel and owner to state when the Service fee is refunded, for example on a full refund when the Driver or Pickuply is at fault.]",
+      "A charge that has been collected is not currently refunded automatically. Pickuply reviews each request and may issue a full or partial refund. Approved refunds go back to the original card and cannot exceed the amount charged. Your bank controls how long a refund takes to appear.",
+      "[Counsel and owner to state when the Service fee is refunded or kept on full and partial refunds, for example refunding it in full when the Driver or Pickuply is at fault. See the separate service fee refund proposal.]",
       "Nothing in this section limits any refund or other right you have under applicable law.",
     ],
   },
@@ -161,9 +163,9 @@ export const customerTermsDraftSections: LegalSection[] = [
     id: "problems",
     heading: "Problem reports, damage, and payment disputes",
     paragraphs: [
-      "You can report a problem in the app from the time a Driver is assigned until seven days after the job is completed. Reports of damage must currently be made in the app within 48 hours after delivery. Include photos and a description. If the in-app window has closed, you can still contact Pickuply support.",
+      "You can currently report a problem in the app from the time a Driver is assigned until seven days after the job is completed. Reports of damage must currently be made in the app within 48 hours after delivery. Include photos and a description. If the in-app window has closed, you can still contact Pickuply support.",
       "A report pauses the job and holds any charge that has not been collected. It does not reverse a charge that was already collected. Pickuply reviews the report and the available evidence, and may take no action, issue a refund, or act on the Driver's account.",
-      "These Terms do not promise payment for loss or damage, and Pickuply does not provide insurance for your items. [Counsel and owner to decide whether to offer a damage reimbursement program, its limit (the product plan mentions up to $250 per job), its exclusions, and whether such a program would be regulated as insurance.]",
+      "These Terms do not currently promise payment for loss or damage, and Pickuply does not currently provide insurance for your items. [Counsel and owner to decide whether to offer a damage reimbursement program, its limit (the product plan mentions up to $250 per job), its exclusions, and whether such a program would be regulated as insurance.]",
       "The in-app reporting windows do not shorten any longer period that applicable law gives you to make a claim. [Counsel to confirm.]",
       "We ask that you contact us first so we can try to help. You keep any right you have to dispute a charge with your card issuer. While a card dispute is open, we may share booking records, photos, and messages with the payment processor and card issuer to respond.",
     ],
@@ -172,8 +174,8 @@ export const customerTermsDraftSections: LegalSection[] = [
     id: "tips",
     heading: "Optional tips",
     paragraphs: [
-      "Tips are optional. After you confirm completion and the booking payment is collected, you may leave one tip for your Driver within seven days of confirming. A tip can be from $1 to $200.",
-      "A tip is a separate payment that is charged right away. It is not part of the booking total. The Driver receives 100% of the tip. Pickuply takes no commission and adds no Service fee to a tip.",
+      "Tips are optional. Currently, after you confirm completion and the booking payment is collected, you may leave one tip for your Driver within seven days of confirming, and a tip can be from $1 to $200.",
+      "A tip is a separate payment that is charged right away. It is not part of the booking total. The Driver receives 100% of the tip. Pickuply takes no commission and currently adds no Service fee to a tip.",
       "If you made a mistake with a tip, contact Pickuply support. Pickuply may refund a tip in whole or in part.",
     ],
   },
@@ -208,7 +210,7 @@ export const customerTermsDraftSections: LegalSection[] = [
     heading: "Suspension and closing your account",
     paragraphs: [
       "Pickuply may suspend your account for a set period or indefinitely for fraud, a safety concern, a violation of these Terms or the law, or misuse of the Platform. While suspended, you cannot create or book new requests. You can still sign in and contact support.",
-      "You can ask to delete your account in the app. Deletion takes effect after a 14-day period during which you can cancel it. Deletion waits while a job, payment, refund, or dispute is still open. We keep some records afterward as described in the Privacy Policy and as the law requires.",
+      "You can ask to delete your account in the app. Deletion takes effect after a waiting period, currently 14 days, during which you can cancel it. Deletion waits while a job, payment, refund, or dispute is still open. We keep some records afterward as described in the Privacy Policy and as the law requires.",
     ],
   },
   {
@@ -244,6 +246,7 @@ export const customerTermsDraftSections: LegalSection[] = [
     heading: "Changes and general terms",
     paragraphs: [
       "We may update these Terms. We will post the new version with its effective date. [Counsel to set the notice period and whether renewed acceptance is required for material changes.] Changes do not apply to a booking you confirmed before they took effect.",
+      "Where these Terms describe what Pickuply currently does, that describes our practice and may change for future bookings. Any new or changed charge will be disclosed before you commit to the booking it applies to.",
       "[Counsel to add severability, entire agreement, assignment, waiver, and electronic-records clauses.]",
     ],
   },

@@ -315,7 +315,7 @@ export function splitOfferGroups<T extends { status: string }>(offers: T[]): { a
   };
 }
 
-/** The driver's named offer, before the card-processing fee the customer pays on top. */
+/** The driver's named offer, before the service fee the customer pays on top. */
 export function offerAmountCents(row: {
   driverAmountCents: number | null;
   platformFeeCents: number | null;

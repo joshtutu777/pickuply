@@ -16,6 +16,8 @@ import {
   type CoverageDraft,
 } from "@/lib/driver/coverage";
 import { loadMyAreas, loadSignupArea, saveAreaCoverage } from "@/lib/driver/coverage-client";
+import { coverageAnchor, coveragePrompts, needsCoverageSetup } from "@/lib/driver/coverage-prompt";
+import { CoveragePromptList } from "@/components/driver/coverage-prompt";
 
 const controlClass =
   "mt-2 min-h-12 w-full rounded-2xl border border-line bg-paper-raised px-4 text-base text-ink";
@@ -27,11 +29,13 @@ type EditorProps = {
   persist?: boolean;
   /** Set during signup. Choices come from the area this ZIP belongs to. */
   homeZip?: string;
+  /** Set on /driver/areas to prompt for missing coverage. Lists areas that have not launched. */
+  promptAwaitingLaunch?: string[];
 };
 
-export function CoverageEditor({ value, onChange, persist = false, homeZip }: EditorProps) {
+export function CoverageEditor({ value, onChange, persist = false, homeZip, promptAwaitingLaunch }: EditorProps) {
   return persist ? (
-    <SavedCoverage fallback={value} onChange={onChange} />
+    <SavedCoverage fallback={value} onChange={onChange} promptAwaitingLaunch={promptAwaitingLaunch} />
   ) : (
     <SignupCoverage value={value} onChange={onChange} homeZip={(homeZip ?? "").trim()} />
   );
@@ -91,7 +95,15 @@ function SignupCoverage({ value, onChange, homeZip }: { value: CoverageDraft; on
   );
 }
 
-function SavedCoverage({ fallback, onChange }: { fallback: CoverageDraft; onChange: (next: CoverageDraft) => void }) {
+function SavedCoverage({
+  fallback,
+  onChange,
+  promptAwaitingLaunch,
+}: {
+  fallback: CoverageDraft;
+  onChange: (next: CoverageDraft) => void;
+  promptAwaitingLaunch?: string[];
+}) {
   const [areas, setAreas] = useState<CoverageArea[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -114,6 +126,15 @@ function SavedCoverage({ fallback, onChange }: { fallback: CoverageDraft; onChan
       cancelled = true;
     };
   }, [attempt, suggestion]);
+
+  // The sections appear after the page loads, so follow a link to one of them now.
+  const ready = areas !== null;
+  const followLink = promptAwaitingLaunch !== undefined;
+  useEffect(() => {
+    if (!ready || !followLink) return;
+    const hash = window.location.hash.slice(1);
+    if (hash.startsWith("coverage-")) document.getElementById(hash)?.scrollIntoView();
+  }, [ready, followLink]);
 
   if (failed) {
     return (
@@ -141,6 +162,7 @@ function SavedCoverage({ fallback, onChange }: { fallback: CoverageDraft; onChan
   const several = areas.length > 1 || !areas[0].isHome;
   return (
     <div className="space-y-8">
+      {promptAwaitingLaunch ? <CoveragePromptList prompts={coveragePrompts(areas, promptAwaitingLaunch)} onSamePage /> : null}
       {areas.map((area, index) => {
         const editor = (
           <AreaEditor
@@ -153,11 +175,17 @@ function SavedCoverage({ fallback, onChange }: { fallback: CoverageDraft; onChan
         );
         if (!several) return <div key={area.id}>{editor}</div>;
         return (
-          <section key={area.id} aria-labelledby={`coverage-area-${index}`} className="space-y-3">
+          <section key={area.id} id={coverageAnchor(area.id)} aria-labelledby={`coverage-area-${index}`} className="scroll-mt-24 space-y-3">
             <h2 id={`coverage-area-${index}`} className="font-display text-2xl font-semibold text-ink">
               {area.name}
             </h2>
-            {!area.saved ? <p className="text-base text-muted">Choose where you want to drive in {area.name}.</p> : null}
+            {promptAwaitingLaunch && needsCoverageSetup(area) ? (
+              <p className="text-base text-muted">
+                Choose where you want to drive in {area.name} to get matched jobs and job alerts here. Your other areas stay the same.
+              </p>
+            ) : !area.saved ? (
+              <p className="text-base text-muted">Choose where you want to drive in {area.name}.</p>
+            ) : null}
             {editor}
           </section>
         );

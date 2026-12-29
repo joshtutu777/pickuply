@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
-import { composeSms, searchSmsPeople, type ComposeState, type SmsPerson } from "@/app/admin/sms/actions";
+import { useActionState, useEffect, useState, useTransition } from "react";
+import { composeSms, searchSmsPeople, smsTimeZones, type ComposeState, type SmsPerson } from "@/app/admin/sms/actions";
 import { PersonLink } from "@/components/admin/person-link";
 import { SmsMarketFields } from "@/components/admin/sms-market-fields";
-import { applyMarketChoice, audienceChoiceKey, describeMarketAudience, isDriverAudience, marketAudience, type SmsMarket } from "@/lib/sms/market-audience";
-import { applyComposeChoice, easternLabel, formatEstimate, optionalSmsBody, smsEstimateCents } from "@/lib/sms/center";
-import { quietWindow, resolveNyWall, smsSegments } from "@/lib/communications/sms";
+import { applyMarketChoice, audienceChoiceKey, composeAudienceFromForm, describeMarketAudience, isDriverAudience, marketAudience, marketTimeZones, type SmsMarket } from "@/lib/sms/market-audience";
+import { applyComposeChoice, formatEstimate, optionalSmsBody, smsEstimateCents } from "@/lib/sms/center";
+import { audienceZoneKey, closedWindowError, entryZone, resolveEntryTime, scheduleHint, sendWindow, zoneList, zoneName, zoneNotice, zonedLabel } from "@/lib/sms/send-window";
+import { smsSegments } from "@/lib/communications/sms";
 import { normalizeUsPhone, formatUsPhone } from "@/lib/phone";
 
 const field = "mt-2 min-h-12 w-full rounded-2xl border border-line bg-paper px-4";
@@ -17,13 +18,24 @@ function roleLabel(role: string): string {
   return "Person";
 }
 
-function scheduleLabel(date: string, time: string): string | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  const clock = /^(\d{2}):(\d{2})$/.exec(time);
-  if (!match || !clock) return null;
-  const resolved = resolveNyWall(Number(match[1]), Number(match[2]), Number(match[3]), Number(clock[1]), Number(clock[2]));
+function scheduleLabel(date: string, time: string, zones: string[], promotional: boolean): string | null {
+  const resolved = resolveEntryTime(date, time, entryZone(zones));
   if ("error" in resolved) return null;
-  return easternLabel(resolved.utc);
+  const label = `Scheduled for ${zonedLabel(resolved.utc, zones)}.`;
+  // Eastern-only audiences keep their earlier wording; the server still refuses a closed time.
+  if (promotional && zoneNotice(zones) && !sendWindow(resolved.utc, zones).allowed) return closedWindowError(zones);
+  return label;
+}
+
+function audienceForm(choice: { audience: string; purpose: string; ids: string[]; phone: string; marketIds: string[]; status: string }): FormData {
+  const form = new FormData();
+  form.set("audience", choice.audience);
+  form.set("purpose", choice.purpose);
+  for (const id of choice.ids) form.append("ids", id);
+  form.set("phone", choice.phone);
+  for (const id of choice.marketIds) form.append("marketIds", id);
+  form.set("driverStatus", choice.status);
+  return form;
 }
 
 export function SmsComposeForm({ initialPeople, markets }: { initialPeople: SmsPerson[]; markets: SmsMarket[] | null }) {
@@ -47,12 +59,38 @@ export function SmsComposeForm({ initialPeople, markets }: { initialPeople: SmsP
   const [confirmedReview, setConfirmedReview] = useState<ComposeState>(null);
   const segments = body.trim().length > 1 ? smsSegments(optionalSmsBody(body)) : 0;
   const normalized = normalizeUsPhone(phone);
-  const quiet = quietWindow(new Date());
-  const waiting = purpose === "promotional" && delivery === "now" && !quiet.allowed;
+  const [lookedUp, setLookedUp] = useState<{ key: string; zones: string[] | null } | null>(null);
   const knownCount = audience === "phone" ? (normalized ? 1 : 0) : audience === "people" ? selected.length : null;
-  const planned = scheduleLabel(date, time);
   const driverGroup = isDriverAudience(audience);
   const status = audience === "online_drivers" ? "approved" : driverStatus;
+  const promotional = purpose === "promotional";
+  const lookup = JSON.stringify({ audience, purpose, ids: selected.map((person) => person.id), phone: normalized ?? "", marketIds, status });
+  const parsedAudience = composeAudienceFromForm(audienceForm(JSON.parse(lookup)));
+  const zoneKey = "audience" in parsedAudience ? audienceZoneKey(purpose, parsedAudience.audience) : null;
+  // With only Eastern markets there is nothing to look up.
+  const needZones = zoneKey !== null && (promotional || delivery === "later") && (markets ?? []).some((market) => market.timezone !== "America/New_York");
+  useEffect(() => {
+    if (!needZones || !zoneKey) return;
+    let current = true;
+    smsTimeZones(audienceForm(JSON.parse(lookup)))
+      .catch(() => null)
+      .then((found) => {
+        if (current) setLookedUp({ key: zoneKey, zones: found?.key === zoneKey ? found.zones : null });
+      });
+    return () => {
+      current = false;
+    };
+  }, [needZones, zoneKey, lookup]);
+  const found = needZones && lookedUp?.key === zoneKey ? lookedUp : null;
+  const zones = zoneList(
+    (zoneKey && state?.zoneKey === zoneKey ? state.timeZones : null) ?? found?.zones ?? (driverGroup ? marketTimeZones(marketIds, markets ?? []) : []),
+  );
+  const checkingZones = needZones && !found && state?.zoneKey !== zoneKey;
+  const zone = entryZone(zones);
+  const notice = zoneNotice(zones);
+  const quiet = sendWindow(new Date(), zones);
+  const waiting = promotional && delivery === "now" && !quiet.allowed && quiet.sendAt !== null;
+  const planned = scheduleLabel(date, time, zones, promotional);
   const choice = driverGroup ? marketAudience(audience, marketIds, status) : null;
   const chosen = choice && "audience" in choice ? choice.audience : null;
   const choiceKey = chosen ? audienceChoiceKey(purpose === "promotional" ? "promotional" : "operational", chosen) : null;
@@ -111,6 +149,7 @@ export function SmsComposeForm({ initialPeople, markets }: { initialPeople: SmsP
       <input type="hidden" name="audience" value={audience} />
       <input type="hidden" name="delivery" value={delivery} />
       <input type="hidden" name="purpose" value={purpose} />
+      <input type="hidden" name="timeZone" value={zone} />
       <fieldset className="grid gap-2">
         <legend className="font-semibold text-ink">Purpose</legend>
         {[
@@ -279,9 +318,17 @@ export function SmsComposeForm({ initialPeople, markets }: { initialPeople: SmsP
         </label>
       </fieldset>
 
-      {delivery === "now" && waiting ? (
+      {checkingZones ? (
+        <p className="text-sm text-muted">Checking the time zone for this audience…</p>
+      ) : found && !found.zones && state?.zoneKey !== zoneKey ? (
+        <p className="text-sm text-muted">The time zone could not be checked yet. It is checked again when you submit.</p>
+      ) : null}
+      {notice && (promotional || delivery === "later") ? <p className="text-base text-ink">{notice}</p> : null}
+
+      {delivery === "now" && waiting && quiet.sendAt ? (
         <div className="rounded-2xl bg-paper p-4 ring-1 ring-line">
-          <p className="text-base text-ink">Texts are closed. Send Now waits until {easternLabel(quiet.sendAt)}.</p>
+          <input type="hidden" name="quietAt" value={quiet.sendAt.toISOString()} />
+          <p className="text-base text-ink">Texts are closed. Send Now waits until {zonedLabel(quiet.sendAt, zones)}.</p>
           <label className="mt-3 flex min-h-12 items-center gap-3 font-semibold text-ink">
             <input type="checkbox" name="acceptQuiet" value="yes" required /> Send at that time
           </label>
@@ -295,10 +342,10 @@ export function SmsComposeForm({ initialPeople, markets }: { initialPeople: SmsP
             <input name="date" type="date" required value={date} onChange={(event) => setDate(event.target.value)} className={field} />
           </label>
           <label className="font-semibold text-ink">
-            Time, Eastern
+            Time, {zoneName(zone)}
             <input name="time" type="time" required value={time} onChange={(event) => setTime(event.target.value)} className={field} />
           </label>
-          <p className="text-base text-ink sm:col-span-2">{planned ? `Scheduled for ${planned}.` : purpose === "promotional" ? "Choose a date and an Eastern time between 8:00 AM and 9:00 PM." : "Choose a date and an Eastern time."}</p>
+          <p className="text-base text-ink sm:col-span-2">{planned ?? scheduleHint(zones, promotional)}</p>
         </div>
       ) : null}
 

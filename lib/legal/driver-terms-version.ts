@@ -39,8 +39,29 @@ export function placeholderDescription(version: string, body: string): string {
   return `Version ${version}. ${body}`;
 }
 
-/** SHA-256 of the text a driver reads. Pass this to public.publish_driver_terms. */
+/**
+ * Whether a full document still has an open item in [square brackets].
+ * The database sees only a hash, so this check has to happen in the app.
+ * The v2 placeholder is exempt.
+ */
+export function hasUnresolvedPlaceholders(document: DriverTermsDocument): boolean {
+  if (document.kind !== "full") return false;
+  const texts = [
+    document.title,
+    document.effective,
+    ...document.sections.flatMap((section) => [section.heading, ...section.paragraphs]),
+  ];
+  return texts.some((text) => /\[[^\]]*\]/.test(text));
+}
+
+/**
+ * SHA-256 of the text a driver reads. Pass this to public.publish_driver_terms.
+ * Refuses an unfinished document so it cannot be published by mistake.
+ */
 export function driverTermsContentHash(document: DriverTermsDocument): string {
+  if (hasUnresolvedPlaceholders(document)) {
+    throw new Error(`Resolve every [bracketed] item in ${document.version} before publishing.`);
+  }
   const effective = document.kind === "full" ? document.effective : "";
   const sections =
     document.kind === "full"
@@ -65,7 +86,7 @@ export function parseCurrentDriverTerms(rows: unknown): CurrentDriverTerms | nul
   return { version, contentHash, sufficientVersions };
 }
 
-/** The document for the current version, or null when none matches its version and content. */
+/** The document for the current version, or null when none matches its version and content or it is unfinished. */
 export function matchDriverTerms(
   current: CurrentDriverTerms,
   documents: DriverTermsDocument[],
@@ -73,6 +94,7 @@ export function matchDriverTerms(
   const document = documents.find((candidate) => candidate.version === current.version);
   if (!document) return null;
   if (document.kind === "full" && document.sections.length === 0) return null;
+  if (hasUnresolvedPlaceholders(document)) return null;
   return driverTermsContentHash(document) === current.contentHash ? document : null;
 }
 

@@ -18,6 +18,7 @@ export type MarketNameInput = {
 export type MarketCampaignInput = MarketStageInput & { campaign_tag: string | null };
 
 /**
+ * The driver-side view. For what customers are told, use customerMarketStage.
  * operational: customers can send requests.
  * recruiting: pre-launch. Drivers can apply, customer requests are closed.
  * closed: everything else. Georgia has already launched, so it is never pre-launch.
@@ -34,6 +35,31 @@ export function operationalMarkets<T extends MarketStageInput>(list: readonly T[
 
 export function recruitingMarkets<T extends MarketStageInput>(list: readonly T[]): T[] {
   return list.filter((m) => marketStage(m) === "recruiting");
+}
+
+export type CustomerMarketStage = 'operational' | 'upcoming' | 'recruiting' | 'closed';
+
+export type CustomerStageInput = MarketStageInput & { paid_bookings_open?: boolean };
+
+/**
+ * What the public site tells customers about a market.
+ * operational: customer requests and paid bookings are both open.
+ * upcoming: only one of those two is open.
+ * recruiting: only driver recruitment is open.
+ * closed: nothing is open. These markets are not mentioned.
+ * Georgia keeps its earlier rule: it is operational while requests are open.
+ * A missing paid_bookings_open counts as closed.
+ */
+export function customerMarketStage(m: CustomerStageInput): CustomerMarketStage {
+  if (m.legacy_operating) return m.requests_open ? "operational" : "closed";
+  const bookings = m.paid_bookings_open === true;
+  if (m.requests_open && bookings) return "operational";
+  if (m.requests_open || bookings) return "upcoming";
+  return m.recruitment_open ? "recruiting" : "closed";
+}
+
+export function customerMarketsIn<T extends CustomerStageInput>(list: readonly T[], stage: CustomerMarketStage): T[] {
+  return list.filter((m) => customerMarketStage(m) === stage);
 }
 
 // Used only when a caller loaded markets without the public_name column.

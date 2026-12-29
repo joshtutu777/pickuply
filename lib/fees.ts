@@ -1,16 +1,18 @@
 /**
- * Booking fees in integer cents. supabase/migrations/0073_offer_commission.sql
- * uses this same arithmetic.
+ * Booking fees in integer cents. Driver earnings and commission match the
+ * database function price_breakdown.
  *
  * The amount a driver or admin enters is the customer-facing offer.
  * Driver earnings = round half up(offer × (100% − commission)).
  * Pickuply commission = offer − driver earnings. It comes out of the offer.
- * The customer pays that offer plus the card-processing amount. Pickuply does
- * not pay the processing amount out of the commission or the driver earnings.
- * There is no extra platform fee, service fee, or commission minimum.
+ * There is no commission minimum.
  * platformMinCents is kept so older settings rows still load. It is not applied.
- * The processing amount is the smallest cent total whose separately rounded
- * percent plus the fixed amount still covers the offer.
+ *
+ * Customers pay the offer plus a service fee (default 5%). Only the database
+ * computes that fee. The app uses this file for driver earnings only.
+ * serviceFeeCents and customerTotalCents here still follow the retired formula
+ * (the smallest cent total whose separately rounded percent plus the fixed
+ * amount covers the offer). Do not show or charge them.
  * Half-up: (numerator + denominator/2) / denominator for positive integers.
  */
 
@@ -84,7 +86,7 @@ export function offerBreakdown(
   }
   const total = smallestCoveredTotal(offerCents, settings);
   if (total < offerCents) {
-    throw new Error("card processing cannot be taken from the offer");
+    throw new Error("the fee cannot be taken from the offer");
   }
   return {
     driverEarningsCents,
@@ -103,7 +105,7 @@ export function forwardFromEarnings(
   return offerBreakdown(offerCents, settings);
 }
 
-/** A posted price is the customer-facing offer. Processing is added on top. */
+/** A posted price is the customer-facing offer. The customer's fee is added on top. */
 export function acceptFixedPrice(
   offerCents: number,
   settings: FeeSettings = defaultFeeSettings,

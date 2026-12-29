@@ -110,7 +110,7 @@ export function JobStatus({
       </p>
       {job.price_cents != null ? <p className="mt-1 font-semibold text-ink">Total {formatCents(job.price_cents)}</p> : null}
       {job.price_cents != null && job.service_fee_cents != null && job.service_fee_cents > 0 ? (
-        <p className="text-sm text-ink">Includes {formatCents(job.service_fee_cents)} card processing</p>
+        <p className="text-sm text-ink">Includes {formatCents(job.service_fee_cents)} service fee</p>
       ) : null}
       {driver ? (
         <p className="text-base text-ink">
@@ -162,7 +162,7 @@ export function JobStatus({
           <QuoteViewed service={job.service} />
           <h2 className="text-lg font-semibold text-ink">Your quote</h2>
           <p>Offer {formatCents(notice.quote.driverPayCents + notice.quote.platformFeeCents)}</p>
-          <p>Card processing fee {formatCents(notice.quote.serviceFeeCents)}</p>
+          <p>Service fee {formatCents(notice.quote.serviceFeeCents)}</p>
           <p className="font-semibold">Total {formatCents(notice.quote.totalCents)}</p>
           {notice.quote.expiresAt && !Number.isNaN(new Date(notice.quote.expiresAt).getTime()) ? (
             <p>Expires {formatLocalWhen(notice.quote.expiresAt, job.timeZone)}</p>

@@ -29,6 +29,19 @@ export function parseNumMedia(value: string | null): number | null {
 }
 
 /**
+ * Twilio's Advanced Opt-Out reports what it did in OptOutType, including for
+ * custom keywords. An opt-out seen by either side wins.
+ */
+export function inboundConsent(body: string, optOutType: string | null): ReturnType<typeof inboundKeyword> {
+  const keyword = inboundKeyword(body);
+  const native = (optOutType ?? "").trim().toUpperCase();
+  if (keyword === "stop" || native === "STOP") return "stop";
+  if (native === "START") return "start";
+  if (native === "HELP") return "help";
+  return keyword;
+}
+
+/**
  * Validate a signed Twilio inbound payload before any consent or save step.
  * Phone numbers use the same US normalization as inbound SMS storage.
  */
@@ -47,7 +60,7 @@ export function parseInboundSmsPayload(params: URLSearchParams): InboundSmsPaylo
     phone,
     sid,
     body,
-    keyword: inboundKeyword(body),
+    keyword: inboundConsent(body, params.get("OptOutType")),
     mediaOnly,
   };
 }

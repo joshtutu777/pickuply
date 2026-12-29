@@ -5,7 +5,7 @@ import { cacheLife } from "next/cache";
 import { supabaseProjectUrl } from "@/lib/supabase/project-url";
 import type { ServiceAreaMarket } from "./service-area";
 
-const columns = "slug, name, legacy_operating, recruitment_open, requests_open, campaign_tag";
+const columns = "slug, name, legacy_operating, recruitment_open, requests_open, paid_bookings_open, campaign_tag";
 
 /** Reads public market rows with the anon key and no cookies, so the result can be cached. */
 async function readMarkets(): Promise<ServiceAreaMarket[] | null> {

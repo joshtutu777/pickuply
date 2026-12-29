@@ -28,7 +28,7 @@ The consent row stores the profile, the time, the disclosure version `2026-10-23
 
 ## STOP and HELP
 
-Inbound texts go to `POST /api/twilio/sms`. Twilio must sign the request with the account token. STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, and QUIT call `record_sms_opt_out` and turn optional texts off. HELP replies with the opt-out instruction and info@pickuplyapp.com. The sign-in code is not sent by this route.
+Inbound texts go to `POST /api/twilio/sms`. Twilio must sign the request with the account token. STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, REVOKE, and OPT OUT call `record_sms_opt_out` and turn optional texts off. So do common plain-language requests recognized by `lib/sms/opt-out.ts` and Twilio's `OptOutType=STOP`. Twilio's own opt-out handling stays on. Each opt-out also marks `sms_threads.opted_out`, which blocks campaigns and admin replies until START. Longer requests still alert an admin. HELP replies with the opt-out instruction and info@pickuplyapp.com. The sign-in code is not sent by this route.
 
 ## Example messages
 

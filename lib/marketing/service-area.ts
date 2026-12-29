@@ -2,16 +2,17 @@
 
 import { touchFromLocation } from "@/lib/analytics/attribution";
 import {
+  customerMarketsIn,
   joinNames,
   marketPublicName,
-  operationalMarkets,
   recruitingMarkets,
   recruitmentMarketForCampaign,
+  type CustomerStageInput,
   type MarketCampaignInput,
   type MarketNameInput,
 } from "@/lib/markets/status";
 
-export type ServiceAreaMarket = MarketCampaignInput & MarketNameInput & { slug: string };
+export type ServiceAreaMarket = MarketCampaignInput & CustomerStageInput & MarketNameInput & { slug: string };
 
 /** Shown when markets cannot be read: the wording the homepage used before markets. */
 const fallbackMarkets: ServiceAreaMarket[] = [
@@ -49,12 +50,18 @@ function isGeorgia(market: ServiceAreaMarket): boolean {
 /** Pass null when markets could not be loaded. */
 export function serviceAreaCopy(markets: readonly ServiceAreaMarket[] | null): ServiceAreaCopy {
   const list = markets && markets.length > 0 ? markets : fallbackMarkets;
-  const open = operationalMarkets(list);
-  const soon = recruitingMarkets(list);
+  const open = customerMarketsIn(list, "operational");
+  const soon = customerMarketsIn(list, "recruiting");
+  const upcoming = customerMarketsIn(list, "upcoming");
   const names = joinNames(open.map(marketPublicName));
   const soonNames = joinNames(soon.map(marketPublicName));
+  const upcomingNames = joinNames(upcoming.map(marketPublicName));
+  const soonLines = [
+    upcomingNames ? `Coming soon to ${upcomingNames}. Delivery service isn't available there yet.` : "",
+    soonNames ? `Coming soon to ${soonNames}. We're recruiting drivers there now.` : "",
+  ].filter(Boolean);
   const onlyGeorgia = open.length === 1 && isGeorgia(open[0]);
-  const georgiaExample = onlyGeorgia && soon.length === 0;
+  const georgiaExample = onlyGeorgia && soonLines.length === 0;
   // Georgia keeps its established local search phrase.
   const headingNames = joinNames(open.map((market) => (isGeorgia(market) ? "Metro Atlanta" : marketPublicName(market))));
 
@@ -67,7 +74,7 @@ export function serviceAreaCopy(markets: readonly ServiceAreaMarket[] | null): S
       : names
         ? `Pickup and delivery in ${names}.`
         : "New requests are paused right now.",
-    comingSoon: soonNames ? `Coming soon to ${soonNames}. We're recruiting drivers there now.` : null,
+    comingSoon: soonLines.length > 0 ? soonLines.join(" ") : null,
     heading: headingNames ? `Local Pickup & Delivery in ${headingNames}` : "Local Pickup & Delivery Near You",
     description: names ? `${descriptionStart} in ${names}.` : `${descriptionStart}.`,
     showGeorgiaMap: onlyGeorgia,
@@ -76,7 +83,10 @@ export function serviceAreaCopy(markets: readonly ServiceAreaMarket[] | null): S
   };
 }
 
-/** Only what the browser needs to match a campaign. Closed markets stay on the server. */
+/**
+ * Only what the browser needs to match a campaign. Closed markets stay on the server.
+ * Campaigns follow the driver-side rule, the same one /drive uses.
+ */
 export function recruitingCampaignMarkets(markets: readonly ServiceAreaMarket[] | null): MarketCampaignInput[] {
   return recruitingMarkets(markets ?? [])
     .filter((market) => market.campaign_tag)

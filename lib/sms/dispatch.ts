@@ -5,6 +5,7 @@ import { smsSegments } from "@/lib/communications/sms";
 import { sendAdminSms } from "@/lib/sms";
 import { runSmsDispatch, type DispatchCampaign, type DispatchIo, type SmsAudience } from "@/lib/sms/center";
 import { storedMarketAudience } from "@/lib/sms/market-audience";
+import { zoneList } from "@/lib/sms/send-window";
 import { createServiceClient } from "@/lib/supabase/service";
 
 function statusCallback(): string | undefined {
@@ -32,13 +33,14 @@ export async function dispatchDueSms(now = new Date()): Promise<{ campaigns: num
     async claim() {
       const { data, error } = await supabase.rpc("claim_due_sms_campaign");
       if (error || !data) return null;
-      const row = data as { id: string; purpose: "promotional" | "operational"; body: string; audience: unknown; laneTest: boolean };
+      const row = data as { id: string; purpose: "promotional" | "operational"; body: string; audience: unknown; laneTest: boolean; timeZones?: unknown };
       const campaign: DispatchCampaign = {
         id: row.id,
         purpose: row.purpose,
         body: row.body,
         audience: audience(row.audience),
         laneTest: row.laneTest === true,
+        timeZones: zoneList(row.timeZones),
       };
       return campaign;
     },

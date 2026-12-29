@@ -1,7 +1,12 @@
 -- Opens Dallas driver recruitment only. Run as the database owner, and only
 -- after the business owner approves it.
 --
--- 1. Replace the placeholder below with who approved this and why (10+ characters).
+-- 1. Replace the placeholder below with this confirmation, followed by who
+--    approved and why (10+ characters). Write it on one line, without apostrophes:
+--
+--    I confirm the revised terms and recruitment-stage legal requirements were reviewed. <who approved and why>
+--
+--    The script refuses to run without that exact confirmation.
 -- 2. Run the whole file. It is one statement, so any error changes nothing.
 -- 3. Run scripts/sql/dallas-recruitment-verify.sql.
 --
@@ -11,11 +16,20 @@
 do $$
 declare
   reason text := '<REPLACE WITH WHO APPROVED AND WHY>';
+  confirmation constant text := 'I confirm the revised terms and recruitment-stage legal requirements were reviewed.';
   ga public.markets%rowtype;
   tx public.markets%rowtype;
 begin
   if reason ilike '%REPLACE WITH%' or length(btrim(coalesce(reason, ''))) < 10 then
     raise exception 'replace the placeholder with who approved opening Dallas recruitment and why';
+  end if;
+  reason := btrim(reason);
+  if left(reason, length(confirmation)) <> confirmation then
+    raise exception 'start the approval with this confirmation: %', confirmation;
+  end if;
+  reason := btrim(substr(reason, length(confirmation) + 1));
+  if length(reason) < 10 or reason ilike '%<who approved%' then
+    raise exception 'after the confirmation, add who approved opening Dallas recruitment and why';
   end if;
   if to_regprocedure('public.set_market_stage_authorization(text, text, boolean, text)') is null then
     raise exception 'migration 0193 (launch stages) is not applied';
@@ -58,6 +72,7 @@ begin
   insert into public.audit_log (actor_id, action, target_type, target_id, data)
   values (null, 'open_market_recruitment', 'market', tx.id, jsonb_build_object(
     'slug', tx.slug, 'reason', btrim(reason), 'database_user', session_user,
+    'legal_review_confirmed', true, 'legal_review_confirmation', confirmation,
     'recruitment_open', true, 'requests_open', false, 'paid_bookings_open', false));
 end;
 $$;

@@ -6,6 +6,7 @@ import { LoadingMain } from "@/components/loading-main";
 import { requireSignedIn } from "@/lib/auth/session";
 import { ReportForm } from "@/components/request/report-form";
 import { customerTopics, driverTopics, type HelpTopic } from "@/lib/help/topics";
+import { loadDriverJobs, mergeSupportJobs } from "@/lib/jobs/contact-access";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Help" };
@@ -29,12 +30,16 @@ async function HelpContent({ searchParams }: { searchParams: PageProps<"/help">[
   const supabase = await createClient();
   const driver = session.role === "driver";
   const topics = filterTopics(driver ? driverTopics : customerTopics, query);
-  const { data: jobs } = await supabase
-    .from("jobs")
-    .select("id, service, status, pickup_area")
-    .or(`customer_id.eq.${session.userId},assigned_driver_id.eq.${session.userId}`)
-    .order("updated_at", { ascending: false })
-    .limit(20);
+  const [{ data: ownJobs }, driven] = await Promise.all([
+    supabase
+      .from("jobs")
+      .select("id, service, status, pickup_area, updated_at")
+      .eq("customer_id", session.userId)
+      .order("updated_at", { ascending: false })
+      .limit(20),
+    loadDriverJobs(supabase),
+  ]);
+  const jobs = mergeSupportJobs(ownJobs, driven.jobs);
   const active = (jobs ?? []).find((job) => activeStatuses.includes(job.status));
   const requestedJob = typeof params.job === "string" ? params.job : "";
   const selected = (jobs ?? []).find((job) => job.id === requestedJob) ?? null;

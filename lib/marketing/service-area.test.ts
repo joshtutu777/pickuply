@@ -21,7 +21,8 @@ const dallasClosed: ServiceAreaMarket = {
   campaign_tag: "dfw",
 };
 const dallasSoon: ServiceAreaMarket = { ...dallasClosed, recruitment_open: true };
-const dallasOpen: ServiceAreaMarket = { ...dallasSoon, requests_open: true };
+const dallasRequestsOnly: ServiceAreaMarket = { ...dallasSoon, requests_open: true, paid_bookings_open: false };
+const dallasOpen: ServiceAreaMarket = { ...dallasSoon, requests_open: true, paid_bookings_open: true };
 const austinOpen: ServiceAreaMarket = { ...dallasOpen, slug: "austin", name: "Austin", public_name: null, campaign_tag: "atx" };
 const description = "Arrange local pickups, deliveries, free-item pickups and junk hauling with Pickuply";
 
@@ -40,6 +41,30 @@ const todaysCopy = {
 
 test("with only Georgia open, the homepage reads as before", () => {
   assert.deepEqual(serviceAreaCopy([georgia, dallasClosed]), todaysCopy);
+  assert.deepEqual(serviceAreaCopy([{ ...georgia, paid_bookings_open: true }, dallasClosed]), todaysCopy);
+  assert.deepEqual(serviceAreaCopy([{ ...georgia, paid_bookings_open: false }, dallasClosed]), todaysCopy);
+});
+
+test("a new market is advertised only when requests and paid bookings are both open", () => {
+  const upcoming = "Coming soon to Dallas. Delivery service isn't available there yet.";
+  for (const market of [
+    dallasRequestsOnly,
+    { ...dallasRequestsOnly, recruitment_open: false },
+    { ...dallasSoon, requests_open: true },
+    { ...dallasClosed, paid_bookings_open: true },
+  ]) {
+    assert.deepEqual(serviceAreaCopy([georgia, market]), {
+      ...todaysCopy,
+      comingSoon: upcoming,
+      examplePickup: "Seller's location",
+      exampleDropoff: "Your home",
+    });
+  }
+  const austinSoon = { ...austinOpen, requests_open: false, paid_bookings_open: false };
+  assert.equal(
+    serviceAreaCopy([georgia, dallasRequestsOnly, austinSoon]).comingSoon,
+    `${upcoming} Coming soon to Austin. We're recruiting drivers there now.`,
+  );
 });
 
 test("markets that fail to load fall back to the earlier wording", () => {
