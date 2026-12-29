@@ -1,6 +1,6 @@
 import type { LegalSection } from "@/components/legal-document";
 
-export const termsEffective = "October 22, 2026";
+export const termsEffective = "December 29, 2026";
 
 export const termsSections: LegalSection[] = [
   {
