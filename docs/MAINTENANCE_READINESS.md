@@ -1,19 +1,60 @@
 # Privacy and recruitment readiness release
 
-Prepared December 29, 2026 on `maintenance/privacy-and-recruitment-readiness`, from `main` at `b866b5c`. Everything here was built and tested locally. Nothing was merged into `main`, deployed, applied to the hosted database, configured in production, published, or sent. Dallas remains locked in production.
-
-**Final candidate.** The final tested commit carries the local tag `maintenance-candidate-2026-12-29-final`. A commit cannot contain its own id, so the commands below read the full id from that tag. The literal id is in the release report given to the owner. The earlier candidates `fa80452`, `b9f6248`, `f07cd03`, and `f93270c` are superseded.
+Prepared December 29, 2026 on `maintenance/privacy-and-recruitment-readiness`, from `main` at `b866b5c`. Released to production the same day at `ea271eb` on hosted schema `0199`, and accepted by the owner. Georgia operates as before. Dallas remains locked in production.
 
 ## Status at a glance
 
-1. **Ready for production, pending owner approval:** migrations `0190`–`0199` and the app changes in sections 1–5. Procedure in section 8.
+1. **Released and accepted:** migrations `0190`–`0199` and the app changes in sections 1–5. Results are below. Section 8 is kept as a record and must not be run again.
 2. **Awaiting review and publication:** the Customer Terms and Driver Terms drafts and the service fee refund recommendation (section 3).
 3. **Awaiting separate activation approval:** Dallas recruitment (section 11).
 4. **Required before Dallas driver approval, customer requests, and paid bookings:** see section 12.
 
-Items 2–4 do not hold up item 1.
+## Production release (2026-12-29)
 
-Production baseline: commit `215c847`, DigitalOcean deployment `fb1aaf95-945c-4305-9aac-769bc07e36ab`, schema `0189`. Commit `3496966` records it.
+| Item | Value |
+| --- | --- |
+| Previous production | `215c847` on deployment `fb1aaf95-945c-4305-9aac-769bc07e36ab`, schema `0189` |
+| Approved candidate | `4f649417935a25e66950941c35a629134445213d` |
+| Final release | `ea271ebe8e31a0ec3be78f3ddfaef24110ac468c`, the candidate with only the Customer Terms date changed to December 29, 2026 |
+| Deployment | `f432295c-47d6-4433-891b-2d401975c1a6` on DigitalOcean app `89598ad1-65d8-47cf-8ace-3950e4ba3434`, active at `2026-12-29T19:16:58Z` |
+| Hosted migrations | `0190`–`0199`, applied once in one transaction at `2026-12-29T18:54:03Z`. History now has 197 rows. Combined SHA-256 `36d76c6673ee9dcd9e34b66afc05e32a695ae93d807c06e7e6cc5148e6a209c3` |
+| Assignment hold | `18:54:03Z` to `19:19:26Z` |
+| Phone protection | `phone_hmac_secret` generated in Supabase Vault at `19:19:48Z`. State `ready`, no stored restrictions |
+| Record commit | `78cf0454dad941896cc7ade14cfbb66545807059`, accepted by `node scripts/release-guard.mjs --record` |
+| Recovery | Keep schema `0199` and follow section 9. No rollback to `fb1aaf95` |
+| Georgia | All three flags on, unlocked |
+| Dallas | All three flags off, activation lock on, no drivers or jobs |
+
+`PAID_BOOKINGS_ENABLED` stayed `true` and all 29 environment settings are unchanged. Credentials, pricing, commission, and financial records were not changed. Automatic deploys stayed off. No draft terms were published and no test texts or payments were made.
+
+### Preflight, backup, and evidence
+Preflight, 886 unit tests (1 skipped), typecheck, and the production build passed. The release guard refused only the ten unapplied migrations beforehand and passed afterward. There were no active real bookings and the hold started off.
+
+A logical backup was saved outside the repository at `%LOCALAPPDATA%\pickuply-backups\pickuply-prod-20261229T184629Z-pre-0190.dump` (SHA-256 `74bca177744e14723a30e1ec9821ef5ac12ec56805bf5d3c98dbbfab4d79b11c`). A test restore matched all 106 tables and 24,602 rows apart from scheduler timestamps, and the migration succeeded on that copy. The backup excludes storage files, Vault secrets, and cron definitions.
+
+The incident assessment, fresh database evidence, and DigitalOcean deployment history and logs are in `C:\Users\Josh\pickuply-evidence\2026-12-29-pre-release-183824Z`, outside Git.
+
+The migration locked every public table before checking for active bookings, added the hold in the same transaction, and confirmed that existing rows, driver access, Georgia coverage, and pricing were unchanged.
+
+### Verification
+Production checks were read-only queries run as each user. Checks that write data ran on a disposable restored copy.
+
+- Customer contact, admin notes, and Stripe ids were hidden from drivers on all 30 assigned jobs checked. After 24 hours, drivers saw no addresses, photos, or conversations on 12 real and 11 test jobs. All 7 active test jobs returned delivery details.
+- Customers and admins kept access. Drivers kept history, proof records, 22 earnings entries, 10 payouts, and 1 paid tip.
+- Georgia signup and coverage work, and all 89 saved coverage preferences are unchanged. The checkout check allowed all 110 jobs. The service fee is 5% and commission is 15%.
+- Google Places street suggestions worked. `driver-terms-v2` is live and v3 is a draft.
+- Phone protection setup returned `true, true, 0`. On the copy, a decline created no restriction and a disciplinary restriction survived a status change and deletion.
+- All six SMS opt-outs were carried over and are enforced. The dry run read 3,917 Twilio messages and 27 stored inbound texts and found no new opt-outs. The 354 older waiting messages were left untouched.
+- All 13 browser tests passed on the candidate before the date change. A rerun during monitoring was cut short by low memory on the test computer. Two tests passed and no assertion showed a product defect.
+
+### Monitoring
+Seven samples from `19:20Z` to `19:50Z` were healthy, with no errors in the runtime logs. All 43 database scheduler runs succeeded. Two scheduler calls had timed out at `18:55Z` during the migration. Payment, transfer, payout, and refund totals did not change. 96 of 106 tables were unchanged, and the rest reflected expected audit entries, scheduler activity, analytics, and one routine offer reminder. One sample missed a deployment lookup on the monitoring computer while the site stayed healthy.
+
+### Limits
+- No signed-in production session was available, so signed-in screens were checked through the database and local tests.
+- No real bookings, payments, or Stripe webhooks happened during monitoring.
+- Supabase gateway logs and managed backups could not be checked because the stored access token was rejected. The owner was asked to export the logs and confirm the backups.
+- A search for a Dallas street address can suggest a similarly named Georgia street.
 
 ## 1. Customer privacy
 
@@ -84,7 +125,7 @@ Each row is checked in the database (`0190`, `0196`), through the REST and stora
 
 `0198` closes the remaining booking paths. A removal closes open offers. `choose_offer`, overdue release, admin assignment, reassignment, and replacement refuse restricted drivers, and a driver cannot reopen a closed offer through the API. Deletion, account release, and status changes keep the restriction.
 
-Setup, backup, recovery, and rotation are in "Phone protection secret" in `docs/DEPLOYMENT.md`. `scripts/sql/configure-phone-hmac.sql` has the database generate 32 random bytes and store them in Vault. It returns only two booleans and a count. Production today has no secret, no restrictions, and one suspended account. Between `0191` and setup, that account's deletion would wait.
+Setup, backup, recovery, and rotation are in "Phone protection secret" in `docs/DEPLOYMENT.md`. `scripts/sql/configure-phone-hmac.sql` has the database generate 32 random bytes and store them in Vault. It returns only two booleans and a count. The secret was configured in production during the release. At that time there were no stored restrictions and one suspended account.
 
 ## 3. Service fee and terms
 
@@ -92,8 +133,8 @@ Setup, backup, recovery, and rotation are in "Phone protection secret" in `docs/
 The 5% charge is called "Service fee" in checkout, offer and quote summaries, receipts, the Stripe Checkout line, customer history, admin screens, help, emails, and the current Customer Terms. `lib/payments/service-fee-wording.test.ts` guards this. Calculations, Stripe handling, commission, and earnings are unchanged. A $50 offer charges $52.50 and pays the driver $42.50.
 
 - Sent emails and existing Stripe sessions keep their old text. In-app receipts are drawn from the job row, so they show the new label. All 17 priced real bookings use the 5% model.
-- `/admin/settings` prefilled a retired 2.9% rate that saving would have written over the 5% rate. It now prefills the stored rate. Avoid saving that form in production before this release.
-- The current terms keep the October 22, 2026 effective date. The owner should decide whether to change it.
+- `/admin/settings` prefilled a retired 2.9% rate that saving would have written over the 5% rate. It now prefills the stored rate.
+- At the owner's direction, the current terms carry a December 29, 2026 effective date for this wording correction. No acceptance records changed.
 - The app cannot refund the service fee after capture. `docs/legal/SERVICE_FEE_REFUND_POLICY.md` recommends refunding it in full on full refunds and proportionally on partial ones. No refund behavior changed.
 
 ### Terms
@@ -103,7 +144,9 @@ Drafts for owner and legal review, unpublished. Each opens with a table of every
 
 Both apply throughout the United States. Tax, cancellation, and fee statements describe current practice and allow legally required charges and future changes disclosed before commitment.
 
-`0192` makes the single published row in `driver_terms_versions` authoritative. `driver-terms-v2` stays current and `driver-terms-v3` is a hidden draft. The page, onboarding, and dashboard show a document only when its version and content hash match. Acceptance must name the current version. History in `driver_terms_acceptances` is append-only and keeps original times. In production, 88 drivers have v2 and will not be prompted. The 7 with v1 or no version will be asked once. While any bracketed item remains, the hash command stops and the app refuses the document.
+`0192` makes the single published row in `driver_terms_versions` authoritative. `driver-terms-v2` stays current and `driver-terms-v3` is a hidden draft. The page, onboarding, and dashboard show a document only when its version and content hash match. Acceptance must name the current version. History in `driver_terms_acceptances` is append-only and keeps original times. In production, 88 drivers have v2, including all 86 real drivers, and are not prompted. The 7 with v1 or no version are test accounts. While any bracketed item remains, the hash command stops and the app refuses the document.
+
+**Standing rule.** Existing drivers are never required to accept or reaccept an agreement (see "Driver agreements" in `.cursor/rules/project.mdc`). The released code still enforces reacceptance in `set_driver_online` and on `/driver`. Before v3 or any later version is published, ship a change that removes both, keeps every acceptance record, and keeps acceptance required for new applicants. Do not work around this by marking a material version non-material.
 
 To publish v3 after approval: finalize `lib/legal/driver-terms.ts`, deploy it, compute the hash with the command in `0192`, and run `select public.publish_driver_terms('driver-terms-v3', '<hash>', '<who approved and why>');`.
 
@@ -219,7 +262,7 @@ Run `node scripts/isolated-db.mjs start`, `reset`, `seed`, and `dev`, then open 
 | `0198_release_safeguards` | Restrictions enforced at booking |
 | `0199_sms_opt_out_enforcement` | One opt-out record across every sending path |
 
-Hosted history ends at `0189`. Every function and policy these migrations change matches the local copy.
+Hosted history now ends at `0199`. In the table below, "Candidate" is the released app.
 
 | App | Schema | Result |
 | --- | --- | --- |
@@ -236,6 +279,8 @@ A split migration was evaluated and rejected. Keeping the current app working du
 - The hold has no expiry. `--lift-hold` removes it only when production serves the confirmed commit and that commit reads jobs the new way. Both changes are audited.
 
 ## 8. Production release procedure
+
+**Completed December 29, 2026. Kept as a record only.** The released commit was `ea271eb`, which adds the terms date to the tagged candidate.
 
 Every step that touches production needs the owner's explicit approval. Use PowerShell. Approving step 8 approves the assignment hold.
 
@@ -294,9 +339,11 @@ With approval, run `git push origin "${recovery}:refs/heads/main"`, update the `
 
 The recovery app returns to the earlier screens, fee labels, and SMS keyword list. It keeps the check that runs before every text and the reconciliation command. Database protections, including opt-outs already recorded and local sending hours, remain.
 
+The recovery app knows only `driver-terms-v2` and predates the pre-launch screens. Once v3 is published or Dallas recruitment is open, fix forward.
+
 ## 10. Phone protection configuration
 
-Only with the final release authorization, after step 13.
+**Completed December 29, 2026.** Do not run it again. For rotation or recovery, see `docs/DEPLOYMENT.md`.
 
 1. In the Supabase SQL editor run `select public.phone_protection_state();` and expect `missing`.
 2. Paste `scripts/sql/configure-phone-hmac.sql`, replace `REPLACE_THIS_WITH_YOUR_REASON` with who approved and why, and run it. Expect `true, true, 0`.
@@ -306,14 +353,38 @@ Never select the secret. No app environment variable is needed.
 
 ## 11. Dallas recruitment activation
 
-A separate operation, only after this release is live, the revised terms and recruitment-stage legal requirements (section 1 of `docs/legal/TEXAS_COMPLIANCE_CHECKLIST.md`) have been reviewed, and the owner approves.
+A separate operation, only after the revised terms and recruitment-stage legal requirements (section 1 of `docs/legal/TEXAS_COMPLIANCE_CHECKLIST.md`) have been reviewed and the owner approves. Activation itself needs no deployment. On December 29, 2026 every condition the opening script checks was met in production.
 
-1. Run `node scripts/hosted-market-check.mjs maintenance`.
-2. Copy `scripts/sql/dallas-recruitment-open.sql` into the Supabase SQL editor and replace the placeholder with `I confirm the revised terms and recruitment-stage legal requirements were reviewed. <who approved and why>`. Run it. It unlocks Dallas, opens recruitment only, and writes audit rows.
+### Before activating
+Record the outcome of these items. Later stages in section 12 do not hold up recruitment.
+
+| Item | Decision needed |
+| --- | --- |
+| Driver Terms | Legal review of what new Dallas applicants accept. The full v3 release is not a prerequisite unless legally necessary, but applicants must not be asked to accept text described as a development placeholder without legal review |
+| Texas registration | Whether the operator must register in Texas before collecting applications |
+| Recruiting claims | Approval of the pre-launch `/drive` wording and any ads |
+| Age | Whether the 18+ statement in the terms is enough at application. Verification belongs before driver approval |
+| License photos | Whether current access controls and deletion are adequate for Texas license images (ch. 521) |
+| Texts | Only if Dallas applicants will be texted beyond the sign-in code and support replies. No automatic text is sent on application |
+
+Keep the existing registration flow, including service-area selection. If v3 goes first, publish it as section 3 describes. Resolve all 40 bracketed items and the effective date, and update `lib/legal/drafts.test.ts` and `lib/legal/driver-terms-version.test.ts`, which expect an unfinished draft. The same release must remove reacceptance for existing drivers. New applicants in both markets then accept v3, and existing drivers keep their records and access. If notice of the change is required, send it through `/admin/communications`. The drivers audience there covers approved drivers only and leaves out drivers waiting on a launch, so reach those individually. Adding the Dallas annex later is another version.
+
+### Activate
+Use the scripts from `main`.
+
+1. Run `node scripts/hosted-market-check.mjs maintenance`. If v3 has been published, that check stops because it expects v2, so run this in the Supabase SQL editor instead. Expect Georgia all on, Dallas all off and locked, and the intended terms version.
+   ```sql
+   select slug, recruitment_open, requests_open, paid_bookings_open, activation_locked,
+     (select version from public.driver_terms_versions where status = 'published') as current_terms
+   from public.markets order by legacy_operating desc;
+   ```
+2. Copy `scripts/sql/dallas-recruitment-open.sql` into the Supabase SQL editor and replace the placeholder on line 18 with `I confirm the revised terms and recruitment-stage legal requirements were reviewed. <who approved and why>`. Keep it on one line without apostrophes. Run the whole file. It unlocks Dallas, opens recruitment only, and writes audit rows. Any error changes nothing.
 3. Run `scripts/sql/dallas-recruitment-verify.sql`. Expect Georgia on/on/on and Dallas on/off/off with no later stage authorized.
 4. On `/admin/markets`, Dallas recruitment is on and the other two switches are disabled.
 5. After about 5 minutes, reload `/` twice. Expect "Serving Georgia" and "Coming soon to Dallas. We're recruiting drivers there now." `/?utm_campaign=dfw_<name>` leads to the pre-launch `/drive` page.
 6. Confirm `/request` refuses 75201. Rerun the verify script daily during the first week.
+
+Send Dallas recruiting traffic to `https://pickuplyapp.com/drive?utm_campaign=dfw_<name>`. Without that tag `/drive` shows the general wording, and the applicant sees the Dallas notice after entering a ZIP. Applicants then choose their areas and submit. Applications appear under `/admin/drivers` and stay pending.
 
 Driver approval, customer requests, and paid bookings stay unauthorized until screening, legal, and insurance requirements are established.
 

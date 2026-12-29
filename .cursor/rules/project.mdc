@@ -52,6 +52,16 @@ You are helping build **Pickuply** (working name, formerly DeliveryMatch): a loc
 - Verify Stripe webhooks with the signing secret. Use idempotency keys for captures and refunds.
 - Do not claim background checks anywhere in the UI (we don't run them in v1).
 
+## Driver agreements (standing requirement for every release)
+- Never require an existing driver to accept or reaccept an agreement because of platform changes or revised Driver Terms.
+- Preserve all existing acceptance records. Existing drivers keep their account status, market approvals, and operational access.
+- No mandatory acceptance pop-ups for existing drivers. A new agreement version must never block going online, submitting offers, accepting jobs, or receiving payouts.
+- Apply platform-wide operational, security, privacy, and policy changes to existing drivers wherever legally permitted.
+- Notify existing drivers of material agreement changes where required, without mandatory reacceptance unless legally necessary.
+- Never fabricate an acceptance record or mark an agreement accepted without actual acceptance.
+- New applicants must accept the applicable agreement during registration.
+- If counsel says explicit acceptance of a change is legally required, report that to the owner before implementing it.
+
 ## Money rules
 - Store all money as integer **cents**.
 - No card is collected, authorized, or held before the customer confirms a driver. Confirming an offer, or a driver claiming an accepted quote job, sets `payment_status = awaiting_payment` and `payment_due_at` (default 30 minutes, configurable). Step 5 releases the assignment if payment is not completed. Drivers cannot start work (`en_route` or later) unless payment is `authorized` or `paid`. Capture still happens after delivery. This workflow is not launch-ready until Step 5 payments.

@@ -277,7 +277,7 @@ export const driverTermsSections: LegalSection[] = [
     id: "general",
     heading: "Changes and general terms",
     paragraphs: [
-      "Pickuply may update this Agreement. For a material change, we will ask you to accept the new version before you continue taking Jobs. [Counsel to confirm the notice period and the treatment of non-material changes.] Changes do not affect Jobs already booked.",
+      "Pickuply may update this Agreement. We will notify you of a material change where the law requires notice. To the extent the law allows, changes to how the Platform operates, including operational, security, privacy, and policy changes, apply to all drivers without a new acceptance. [Counsel to confirm which changes can take effect by notice alone, the notice period and method, and any change that legally requires explicit acceptance.] Changes do not affect Jobs already booked.",
       "[Counsel to add severability, entire agreement, assignment, notices, waiver, and electronic signature clauses.]",
     ],
   },

@@ -35,7 +35,7 @@ Counsel should review the whole document. Every section is listed below. "Open b
 | 25. Liability | 3 | Choose liability cap, indemnity, and disclaimers. |
 | 26. Termination | 1 | Termination without cause and notice; final payment timing. |
 | 27. Applicable law | 1 | Governing law. |
-| 28. Changes and general terms | 2 | Notice period and non-material changes; boilerplate clauses. |
+| 28. Changes and general terms | 2 | Which changes can take effect by notice alone; notice period and method; any change that legally requires explicit acceptance; boilerplate clauses. |
 | 29. Contact | 0 | Whether the mailing address and email satisfy notice requirements. |
 | 30. Annex: Market-specific requirements | 11 | Complete every entry for each Market before paid bookings open. |
 
@@ -70,6 +70,7 @@ Do not publish a hash computed some other way. That would retire v2 and block ac
 15. **Commission display and help copy.** The offer form shows the offer and estimated earnings, but not the commission or its rate. The draft now says so. `lib/help/topics.ts` still says drivers see that fee and that expired documents block going online.
 16. **Legal options.** Arbitration (including the transportation-worker exemption), class waiver, liability cap, indemnity, and governing law are open.
 17. **Annex.** It is a template. Because the published text is hashed, adding a market entry later means a new version.
+18. **Existing drivers.** The owner's standing rule is that existing drivers are not required to accept or reaccept an agreement. New applicants accept the current version. Existing drivers accepted only the v2 placeholder, and the general Terms say only that Pickuply "may update these Terms and will change the effective date when it does." Counsel should say which parts of this Agreement can apply to those drivers by notice alone. If explicit acceptance of any change is legally required, report it to the owner before it is implemented. The reacceptance check in `set_driver_online` and the prompt on `/driver` must be removed before this version is published.
 
 ### Where each claim was checked
 
@@ -369,7 +370,7 @@ You must comply with all federal, state, and local laws that apply to your servi
 
 ### 28. Changes and general terms
 
-Pickuply may update this Agreement. For a material change, we will ask you to accept the new version before you continue taking Jobs. [Counsel to confirm the notice period and the treatment of non-material changes.] Changes do not affect Jobs already booked.
+Pickuply may update this Agreement. We will notify you of a material change where the law requires notice. To the extent the law allows, changes to how the Platform operates, including operational, security, privacy, and policy changes, apply to all drivers without a new acceptance. [Counsel to confirm which changes can take effect by notice alone, the notice period and method, and any change that legally requires explicit acceptance.] Changes do not affect Jobs already booked.
 
 [Counsel to add severability, entire agreement, assignment, notices, waiver, and electronic signature clauses.]
 

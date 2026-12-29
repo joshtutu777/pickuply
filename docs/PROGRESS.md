@@ -1,5 +1,31 @@
 # Pickuply progress
 
+## No reacceptance for existing drivers (2026-12-29)
+
+The owner made it a standing requirement that existing drivers are never asked to accept or reaccept an agreement because of platform changes or revised Driver Terms. Recorded in `.cursor/rules/project.mdc`, `docs/SPEC.md`, and `docs/MAINTENANCE_READINESS.md`. Section 28 of the unpublished Driver Agreement draft (`lib/legal/driver-terms.ts`, `docs/legal/DRIVER_TERMS_DRAFT.md`) now provides for notice and leaves to counsel which changes can apply without new acceptance.
+
+No code or production data changed. `set_driver_online` is the only database check on the accepted version, and `/driver` shows the matching prompt. Offers, assignment, and payouts do not check it. All 86 real drivers have v2, so none is affected while v2 is live.
+
+Left to do before v3 is published: remove that check and prompt, and confirm that new applicants can apply only through `submit_quick_application`, since the unused `submit_driver_application` function is still callable.
+
+## Privacy and maintenance release closeout (2026-12-29)
+
+The owner accepted the release. Commit `ea271ebe8e31a0ec3be78f3ddfaef24110ac468c` is live on DigitalOcean deployment `f432295c-47d6-4433-891b-2d401975c1a6`. It is approved candidate `4f64941` with only the Customer Terms date changed to December 29, 2026. Migrations `0190`–`0199` were applied once in one transaction, so the hosted schema is `0199`. `scripts/approved-release.json` was updated in `78cf0454dad941896cc7ade14cfbb66545807059` and accepted by `node scripts/release-guard.mjs --record`. Full results are in `docs/MAINTENANCE_READINESS.md`. This closeout changes documentation only.
+
+The assignment hold ran from 18:54 to 19:19 UTC with no active real bookings. `phone_hmac_secret` was configured in Supabase Vault. All six SMS opt-outs are enforced and the reconciliation dry run found no others. Existing records, pricing, and environment settings were unchanged. Georgia stayed fully open and Dallas stayed closed and locked. Thirty minutes of monitoring were healthy. Recovery keeps schema `0199` and fixes forward or uses the recovery app in section 9.
+
+Section 11 of `docs/MAINTENANCE_READINESS.md` now lists the decisions needed before Dallas recruitment and a pre-check that still works after `driver-terms-v3` is published. The activation scripts are unchanged and have not been run in production.
+
+Limits: signed-in screens were verified through read-only database checks and local tests, no real bookings happened during monitoring, and Supabase logs and managed backups could not be checked.
+
+Left to do, as separate tasks:
+- Publish the revised Customer Terms and Driver Terms after review.
+- Dallas legal and insurance clearance, and Dallas recruitment activation.
+- Service fee refund policy.
+- Repair automatic SMS retries and reconcile the 354 historical queued texts.
+- Recover the 47 missing historical migrations and complete disaster recovery.
+- Replace the overly broad `DIGITALOCEAN_DEPLOY_TOKEN`.
+
 ## SMS opt-out enforcement (2026-12-29)
 
 `0199_sms_opt_out_enforcement` adds one opt-out record per phone number and applies it to automatic notifications, marketing campaigns, emergency dispatch, and manual admin replies in every market. Waiting texts are cancelled, and every send checks again immediately before Twilio is called. A Twilio 21610 refusal is recorded. Eligibility returns only when a newly saved inbound START, UNSTOP, or YES arrives. In-app consent cannot restore it, and START does not grant promotional consent. Conversation history stays, and the admin inbox shows an opt-out warning. In-app messages, active deliveries, email, and push continue. The backfill copies existing consent rows, conversation flags, stored keywords, and stored 21610 refusals. `scripts/reconcile-sms-opt-outs.ts` reads Twilio history and writes nothing unless run with `--apply` after approval. Files: `lib/sms.ts`, `lib/sms/gateway.ts`, `lib/sms/reconcile.ts`, `lib/sms/opt-out-status.ts`, `lib/sms/enforcement.test.ts`, both Twilio webhooks, the admin SMS inbox, and the release scripts. `finish_sms_provider` was repaired. Tagged locally as `maintenance-candidate-2026-12-29-final`. No text was sent. Nothing was merged, deployed, or applied to the hosted database.
