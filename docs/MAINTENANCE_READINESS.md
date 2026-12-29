@@ -83,7 +83,7 @@ To publish v3 after approval: finalize `lib/legal/driver-terms.ts`, deploy it, c
 - With several markets searchable, a ZIP, state, known city, or nearby ZIP narrows the search to one market. The drop-off search uses the pickup ZIP and driver signup uses the home ZIP. A search with no clue still calls Google once per market.
 - Debounce (450 ms), the 3-character minimum, session tokens, and the quota pause were reviewed and kept. A failed details lookup now starts a new session and falls back to manual entry.
 
-Live checks: Duluth 30096, Atlanta 30303, Dallas GA 30132, Dallas TX 75201, Irving 75060, and Garland 75040 resolved correctly. Austin, Plano 75074, and Arlington 76010 were refused. A bare "Dallas" offered both cities.
+Live checks: Duluth 30096, Atlanta 30303, Dallas GA 30132, Dallas TX 75201, Irving 75060, and Garland 75040 resolved correctly. Plano 75074 and Arlington 76010 were refused. Google offered no Austin result, and the Ferris, TX result it offered was refused. A bare "Dallas" offered both cities.
 
 ## 5. Markets, registration, and coverage
 
@@ -221,9 +221,9 @@ Dallas stays locked and the revised terms stay unpublished.
 
 1. If Dallas recruitment is open, run the Dallas rollback below first.
 2. Prefer fixing forward. Rolling back the app to `fb1aaf95` while keeping `0190` leaves drivers without addresses. The previous app otherwise works with `0191`–`0195`: it can submit applications and accept v2, and its driver campaigns reach Georgia only.
-3. To roll back the schema, with the owner's approval run the files in `supabase/rollbacks/` from `0195` down to `0191` in one transaction (`psql -1 -v ON_ERROR_STOP=1`), adding `delete from supabase_migrations.schema_migrations where version between '0191' and '0195';`. Export `driver_terms_acceptances` and `driver_disciplinary_removals` first. Waiting filtered campaigns are cancelled.
-4. `0190_rollback.sql` reopens driver access to customer phone and email. Run it only on the owner's explicit instruction, removing `0190` from the history in the same transaction.
-5. Roll back the app in DigitalOcean (app `89598ad1-65d8-47cf-8ace-3950e4ba3434`, Activity, Rollback on `fb1aaf95-945c-4305-9aac-769bc07e36ab`). If `0190` stays, do this only with no active jobs.
+3. With no active jobs, roll back the app in DigitalOcean (app `89598ad1-65d8-47cf-8ace-3950e4ba3434`, Activity, Rollback on `fb1aaf95-945c-4305-9aac-769bc07e36ab`). The app must go back before the schema, because the new app calls functions that the schema rollback removes.
+4. To roll back the schema, with the owner's approval run the files in `supabase/rollbacks/` from `0195` down to `0191` in one transaction (`psql -1 -v ON_ERROR_STOP=1`), adding `delete from supabase_migrations.schema_migrations where version between '0191' and '0195';`. Export `driver_terms_acceptances` and `driver_disciplinary_removals` first. Waiting filtered campaigns are cancelled. `0192` cannot be rolled back once a version newer than v2 is current.
+5. `0190_rollback.sql` reopens driver access to customer phone and email. Run it only on the owner's explicit instruction, removing `0190` from the history in the same transaction.
 6. Check health and `monitor`, record the deployment, and revert `main` through review before another release.
 
 ## 10. Dallas recruitment activation
@@ -247,13 +247,14 @@ Before publishing terms:
 - Counsel review of both drafts.
 - App screens, the Stripe line item, receipts, help text, `lib/fees.ts`, and parts of `docs/SPEC.md` still call the 5% fee a card processing fee. The amounts are right. This was left alone to avoid touching payment code.
 - The app cannot refund the service fee.
+- Admins can assign a driver without in-app acceptance, and refunds reduce driver earnings regardless of fault. The drafts' review notes list further questions.
 
 Before later Dallas stages:
 - Independent legal and insurance review. Texas delivery network rules likely require a permit, background and driving checks, and an age check for store deliveries. None exists today.
 - Sales tax on junk removal, and mover and waste rules.
 - SMS sending hours follow Eastern time, and "revoke" and "opt out" are not handled as opt-out words.
 
-Owner decisions: refusing admin release of restricted accounts; allowing fraud, abuse, and safety removals for applicants; the 24-hour window during a dispute.
+Owner decisions: refusing admin release of restricted accounts; allowing fraud, abuse, and safety removals for applicants; counting earlier removals as disciplinary only when records show a removal and a prior approval; the 24-hour window during a dispute.
 
 Limits:
 - Google billing, quota, and the full list of allowed APIs are unverified.
