@@ -60,3 +60,19 @@ Rotate a token when it is 14 days from expiry, after any suspected exposure, or 
 5. Run the credential preflight again.
 
 Do not rotate by pasting a token into chat. Do not generate a new deploy token for each release. Reuse the current deploy token until rotation is due.
+
+## Outstanding security item
+
+The current reusable `DIGITALOCEAN_DEPLOY_TOKEN` can create an App Platform deployment. Live probes also showed broader access than the custom scopes above, including account, droplet, and domain reads. Keep using this stored token for approved deploys until it is replaced. Do not create a new deploy token for each release.
+
+Replace it after this release is stable, or sooner if the token may have been exposed.
+
+1. In DigitalOcean, create a replacement token named for deploy use. Give it only `app:read`, `app:update`, `regions:read`, `sizes:read`, and `actions:read`. Set a 90-day expiration unless a shorter window is required. Leave Full Access, `app:create`, `app:delete`, and `app:access_console` off.
+2. Put the new value only in `DIGITALOCEAN_DEPLOY_TOKEN` in the shared gitignored main-checkout `.env.local`, or in `%USERPROFILE%\.pickuply\digitalocean.env`. Do not change `DIGITALOCEAN_ACCESS_TOKEN`.
+3. From a worktree, run `node scripts/digitalocean-credentials.mjs`. It must report both tokens present, automatic deploys disabled, and `credential preflight ok`. That command probes deploy permission against nonexistent app `00000000-0000-4000-8000-000000000000`, so it cannot start a production deployment.
+4. Confirm the replacement cannot do the extra work the broader token could. A read of `/v2/account`, `/v2/droplets`, or `/v2/domains` should fail. Do not print the token. Do not create a production deployment as part of this check.
+5. After the preflight passes, revoke the broader token in DigitalOcean.
+6. Run `node scripts/digitalocean-credentials.mjs` again. It must still pass with the replacement token.
+7. Keep the read-only guard token unchanged. The next approved production deploy still needs the owner's confirmation of the commit and the current production deployment.
+
+If step 3 or step 6 fails, stop. Restore the previous deploy token value in the gitignored env file if it has not been revoked, then investigate. Do not deploy, apply a hosted migration, or change DNS while the deploy credential cannot be verified.

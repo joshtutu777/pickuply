@@ -8,7 +8,39 @@ The read-only release guard token `DIGITALOCEAN_ACCESS_TOKEN` is unchanged. A se
 
 Creating a deployment requires DigitalOcean scope `app:update`, plus the required companion scopes `app:read`, `regions:read`, `sizes:read`, and `actions:read`. Setup, expiration, and rotation are in `docs/DIGITALOCEAN_CREDENTIALS.md`. The saved deploy token can create a deployment. Live scope probes also showed broader access than those custom scopes, including account, droplet, and domain reads. Future rotation should use the custom scopes only.
 
-The Twilio webhook repair deploy is still waiting. Hosted schema remains `0184`. Migration `0184` was not applied again. Historical SMS repairs were not repeated. Production is still deployment `2b0e6c5a-da9e-4fdd-a92a-5c40a85c8f89` at commit `9c5e4efc8f308afefc81f68ecafba9e9bc3f1950`. The release guard refuses this checkout while the credential workflow files are uncommitted. Dallas development was not changed.
+The Twilio webhook repair deploy later completed. See the 2026-12-29 deploy and closeout notes below. Hosted schema remains `0184`. Dallas development was not changed.
+
+## Twilio webhook repair and credential workflow deployed (2026-12-29)
+
+The owner approved the credential workflow commit and the previously approved Twilio webhook repair deploy. Commit `4f8fd279584d2efe22cff3cc6fed84c745dcea5a` is on `main`. DigitalOcean app `89598ad1-65d8-47cf-8ace-3950e4ba3434` is on deployment `a3d92a7c-afb8-4949-a942-90c5c1cc79ad` at that commit. The immediate rollback candidate is the previous production deployment `2b0e6c5a-da9e-4fdd-a92a-5c40a85c8f89` at `9c5e4efc8f308afefc81f68ecafba9e9bc3f1950`, which remains SUPERSEDED. Automatic deploys stayed off. Vercel was not deployed. DNS, Stripe keys, and scheduler settings were not changed. Hosted schema remains `0184`. Migration `0184` was not applied again. Dallas development was not changed.
+
+Local checks before the deploy: credential, deploy, and release-guard tests passed. Unit tests ran 675: 674 passed, 1 skipped, 0 failed. Typecheck passed. The production build passed. `node scripts/digitalocean-credentials.mjs` and `node scripts/release-guard.mjs` passed on the clean `4f8fd27` checkout.
+
+Live webhooks after the deploy, and again after monitoring: `/api/twilio/status` unsigned, invalid, and localhost-signed requests returned 401; a public URL signature returned 200. `/api/twilio/sms` unsigned, invalid, and localhost-signed requests returned 401. A public URL signature with no From field returned 500 after the signature was accepted, and the probe SID was not saved.
+
+Reconciliation: 3 stale `accepted` transactional rows that Twilio already showed as delivered were updated through `record_transactional_delivery`. Remaining `accepted` rows: 0. One historical queued transactional row from 2026-12-17 with no SID was left unsent. Both inbound messages since December 28 were already stored. No missed inbound messages remained. Historical messages were not resent. Rayquan Gibson and ERIC AYERS remain opted out. Six profiles remain opted out. Two opt-outs were recorded since December 28. Twilio native opt-out was left enabled.
+
+Monitoring ran from `2026-12-29T02:09:26Z` through `2026-12-29T02:39:47Z` in seven samples. Health and home stayed 200. The deployment stayed ACTIVE. Failed cron jobs stayed 0. Accepted transactional SMS stayed 0. SMS scheduling and payment deadlines succeeded on each five-minute run. Transfers and payouts succeeded on the 15-minute runs. Captured jobs stayed 21. Authorized jobs stayed 2. Transfers stayed 17. Open payout claims stayed 0. Paid payouts moved from 9 to 10 when the scheduled 02:30 UTC payout job marked existing payout `po_1Uro4CDGm0M28Q4cTQ8zskAB` paid. That payout was created at `2026-12-29T00:15:05Z`, before this deploy.
+
+`scripts/approved-release.json` now records commit `4f8fd279584d2efe22cff3cc6fed84c745dcea5a` and deployment `a3d92a7c-afb8-4949-a942-90c5c1cc79ad`. The record commit is `da7976bc20f122a324bf72b9830283a977ceeae5`. `node scripts/release-guard.mjs --record` accepted that record. A normal release guard then refused the record-only commit because the approved production baseline changed, which is the expected closed state until the next release.
+
+Security follow-up: the saved `DIGITALOCEAN_DEPLOY_TOKEN` can create a deployment, and live probes also showed broader access than the custom scopes `app:read`, `app:update`, `regions:read`, `sizes:read`, and `actions:read`. After this release is stable, replace it with a correctly scoped reusable token. Token values were not printed.
+
+## Twilio webhook closeout (2026-12-29)
+
+The owner accepted the production release and 30-minute monitoring. Production remains DigitalOcean deployment `a3d92a7c-afb8-4949-a942-90c5c1cc79ad` at commit `4f8fd279584d2efe22cff3cc6fed84c745dcea5a`. The approved record still names that deployment. Hosted schema remains `0184`. Automatic deploys remain off. The immediate rollback candidate remains `2b0e6c5a-da9e-4fdd-a92a-5c40a85c8f89`. No migration was applied. DNS, Stripe settings, and scheduler ownership were not changed. Dallas development was not changed. No application release was deployed for this closeout.
+
+The earlier inbound 500 came from a signed probe that omitted `From`. After the public URL signature was accepted, `record_inbound_sms` rejected the empty phone with `message is not valid`, and the route returned 500. The probe SID was not saved.
+
+Malformed signed inbound requests are not handled gracefully. Missing `From`, empty `From`, invalid `From`, missing `MessageSid`, and empty `Body` each returned 500 with an empty body. None of those probes were saved, and consent counts stayed unchanged. A code change is required before the next application deploy. Proposed fix: after the signature check, reject a missing or invalid phone, SID, or body with 400 and do not call `record_inbound_sms` or the consent functions. Do not deploy that change until the owner approves it.
+
+Complete inbound processing was verified with a controlled signed payload. The payload used unused fictional number `+15555550199`, a non-keyword body, and SID `SMcloseoutcomplete0000000000000001`. The route returned 200 with empty TwiML and saved one inbound row with no profile. Consent counts stayed unchanged. No reply text was sent. The synthetic thread and message were then deleted. After cleanup, that SID and thread were gone.
+
+Genuine callbacks since the deploy became active at `2026-12-29T02:06:31Z`: one outbound `payout_paid` text, SID `SM01d8af332f5414c24d264ea92a93a7f4`, was created at `2026-12-29T02:30:16Z`. Twilio marked it delivered at `2026-12-29T02:30:22Z`, and the hosted row moved to `delivered` at the same second. That is a genuine status callback, not a probe. The three transactional rows updated at `2026-12-29T02:08:40Z` were the earlier reconciliation of historical delivered messages. No genuine inbound Twilio message has arrived since the deploy. The two inbound messages from December 28 remain stored. Probe SIDs were not saved.
+
+No new stale `accepted` transactional rows accumulated. Remaining `accepted` rows: 0. The historical queued row with no SID remains unsent. Missed inbound messages: 0. Six profiles remain opted out. Twilio native opt-out was left enabled.
+
+`node scripts/digitalocean-credentials.mjs` still reports both stored tokens present and automatic deploys disabled. Future approved deployments can reuse the stored `DIGITALOCEAN_DEPLOY_TOKEN`. A new token is not required for each release. The broader deploy token remains an outstanding security item. Replacement, verification, and revocation steps are in `docs/DIGITALOCEAN_CREDENTIALS.md`.
 
 ## Twilio webhook production repair blocked at deploy (2026-12-28)
 
