@@ -241,6 +241,26 @@ select throws_ok($$select public.set_market_activation(pg_temp.dfw(), true, fals
 select throws_ok($$select public.record_market_clearance(pg_temp.dfw(), 'approved', 'approved', 'abc', 'abc', null, 'trying to sneak in')$$, 'P0001', 'test accounts cannot change Pickuply settings', 'a test admin cannot record clearance');
 select pg_temp.clear_auth();
 
+-- Release lock
+select ok((select activation_locked from public.markets where id = pg_temp.dfw()), 'Dallas is seeded locked');
+select ok(not (select activation_locked from public.markets where id = pg_temp.ga()), 'Georgia is not locked');
+select pg_temp.as_user(1);
+set local role authenticated;
+select throws_ok($$select public.set_market_activation(pg_temp.dfw(), true, false, false)$$, 'P0001', 'this market is locked until the owner approves opening it', 'an admin cannot open recruitment while locked');
+select throws_ok($$select public.set_market_activation(pg_temp.dfw(), false, true, false)$$, 'P0001', 'this market is locked until the owner approves opening it', 'an admin cannot open requests while locked');
+select throws_ok($$select public.set_market_activation(pg_temp.dfw(), false, false, true)$$, 'P0001', 'this market is locked until the owner approves opening it', 'an admin cannot open paid bookings while locked');
+select throws_ok($$select public.set_market_activation_lock('dallas-fort-worth', false, 'trying to unlock')$$, '42501', null, 'an admin cannot unlock a market');
+reset role;
+select pg_temp.clear_auth();
+set local role service_role;
+select throws_ok($$select public.set_market_activation_lock('dallas-fort-worth', false, 'trying to unlock')$$, '42501', null, 'the service role cannot unlock a market');
+reset role;
+select throws_ok($$update public.markets set recruitment_open = true where id = pg_temp.dfw()$$, '23514', null, 'the table refuses activation while locked');
+select throws_ok($$select public.set_market_activation_lock('dallas-fort-worth', false, '')$$, 'P0001', 'record who approved this change and why', 'unlocking needs a reason');
+select public.set_market_activation_lock('dallas-fort-worth', false, 'Local test fixture only');
+select is((select row(recruitment_open, requests_open, paid_bookings_open)::text from public.markets where id = pg_temp.dfw()), '(f,f,f)', 'unlocking opens nothing');
+select is((select count(*)::int from public.audit_log where action = 'set_market_activation_lock'), 1, 'unlocking is audited');
+
 -- Compliance gate
 select throws_ok($$update public.markets set paid_bookings_open = true where id = pg_temp.dfw()$$, 'P0001', 'paid bookings need recorded legal and insurance clearance', 'the table itself refuses paid bookings without clearance');
 select throws_ok($$update public.markets set legacy_operating = true, legacy_compliance_exempt = true where id = pg_temp.dfw()$$, 'P0001', 'market identity cannot change', 'Dallas cannot take the legacy exemption');
@@ -283,6 +303,10 @@ select pg_temp.as_user(1);
 select lives_ok($$select public.add_market_zip(pg_temp.dfw(), '76102', 'Fort Worth', 32.75, -97.33)$$, 'a later ZIP can be added by configuration');
 select throws_ok($$select public.add_market_zip(pg_temp.dfw(), '30132', 'Dallas', 33.9, -84.8)$$, 'P0001', 'that ZIP code already belongs to a market', 'a Georgia ZIP cannot be taken');
 select is((select zip_count from public.admin_market_summary() where market_id = pg_temp.ga()), 952, 'the admin summary counts Georgia ZIPs');
+
+select pg_temp.clear_auth();
+select public.set_market_activation_lock('dallas-fort-worth', true, 'Local test fixture only');
+select is((select row(recruitment_open, requests_open, paid_bookings_open)::text from public.markets where id = pg_temp.dfw()), '(f,f,f)', 'locking again closes the market');
 
 select * from finish();
 rollback;

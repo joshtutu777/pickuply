@@ -12,7 +12,8 @@ import { manualAddressError } from "@/lib/maps/address";
 import { defaultCoverage, type CoverageDraft } from "@/lib/driver/coverage";
 import { validateFullName } from "@/lib/auth/name";
 import { driverApplyEmailError } from "@/lib/validation/email";
-import { pushTrackingEvent } from "@/components/analytics/analytics-root";
+import { internalLeadAllowed, pushTrackingEvent } from "@/components/analytics/analytics-root";
+import { attachDriverAttribution } from "@/lib/analytics/lead-collect";
 import { recordFunnel } from "@/lib/funnel";
 import { PhotoField } from "@/components/photos/photo-field";
 import { createClient } from "@/lib/supabase/client";
@@ -134,6 +135,7 @@ export function QuickApplyForm({
         },
       });
       if (saveError) throw new Error(saveError.message);
+      if (internalLeadAllowed()) await attachDriverAttribution();
       const placeError = await saveDriverPlace(home);
       if (placeError) throw new Error(placeError);
       void recordFunnel({ event: "driver_submitted", step: "submitted" });

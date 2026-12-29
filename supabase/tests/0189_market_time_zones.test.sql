@@ -129,6 +129,7 @@ begin
 end;
 $$;
 
+select public.set_market_activation_lock('dallas-fort-worth', false, 'Local test fixture only');
 select pg_temp.make_user(1, 'admin');
 select pg_temp.make_user(2);
 

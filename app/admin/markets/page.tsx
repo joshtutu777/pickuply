@@ -19,7 +19,21 @@ import { liveCustomerChargesPaused } from "@/lib/payments/paid-bookings";
 import { createClient } from "@/lib/supabase/server";
 import { formatSignupDate, formatUsWhen } from "@/lib/time/when";
 
-type AdminMarket = Market & { legacy_compliance_exempt: boolean; legacy_transition_ended_at: string | null };
+type AdminMarket = Market & {
+  legacy_compliance_exempt: boolean;
+  legacy_transition_ended_at: string | null;
+  activation_locked: boolean;
+  campaign_tag: string | null;
+};
+type Recruitment = {
+  market_id: string;
+  campaign_loads: number;
+  campaign_visits: number;
+  applications: number;
+  campaign_applications: number;
+  approved: number;
+  campaign_approved: number;
+};
 type Summary = {
   market_id: string;
   zip_count: number;
@@ -45,11 +59,11 @@ async function MarketsContent({ searchParams }: { searchParams: PageProps<"/admi
   await requireAdmin("/admin/markets");
   const query = await searchParams;
   const supabase = await createClient();
-  const [marketsResult, summaryResult, clearanceResult, requirementResult, waitingResult, driverFlags, jobFlags] =
+  const [marketsResult, summaryResult, clearanceResult, requirementResult, waitingResult, driverFlags, jobFlags, recruitmentResult] =
     await Promise.all([
       supabase
         .from("markets")
-        .select(`${marketColumns}, legacy_compliance_exempt, legacy_transition_ended_at`)
+        .select(`${marketColumns}, legacy_compliance_exempt, legacy_transition_ended_at, activation_locked, campaign_tag`)
         .order("legacy_operating", { ascending: false })
         .order("name"),
       supabase.rpc("admin_market_summary"),
@@ -68,12 +82,14 @@ async function MarketsContent({ searchParams }: { searchParams: PageProps<"/admi
         .eq("market_review_needed", true)
         .order("created_at", { ascending: false })
         .limit(50),
+      supabase.rpc("admin_recruitment_summary"),
     ]);
-  const failed = [marketsResult, summaryResult, clearanceResult, requirementResult, waitingResult, driverFlags, jobFlags].some(
+  const failed = [marketsResult, summaryResult, clearanceResult, requirementResult, waitingResult, driverFlags, jobFlags, recruitmentResult].some(
     (result) => result.error,
   );
   const markets = (marketsResult.data ?? []) as unknown as AdminMarket[];
   const summaries = (summaryResult.data ?? []) as Summary[];
+  const recruitment = (recruitmentResult.data ?? []) as Recruitment[];
   const clearances = (clearanceResult.data ?? []) as Clearance[];
   const requirements = (requirementResult.data ?? []) as Requirement[];
   const waiting = waitingResult.data ?? [];
@@ -135,6 +151,17 @@ async function MarketsContent({ searchParams }: { searchParams: PageProps<"/admi
                   ["Captured", formatCents(Number(summary.captured_cents))],
                 ]
               : [];
+            const recruited = recruitment.find((row) => row.market_id === market.id);
+            const recruiting: [string, number][] = recruited
+              ? [
+                  ["Campaign page loads", recruited.campaign_loads],
+                  ["Campaign visits", recruited.campaign_visits],
+                  ["Driver applications", recruited.applications],
+                  ["Applications from campaigns", recruited.campaign_applications],
+                  ["Approved", recruited.approved],
+                  ["Approved from campaigns", recruited.campaign_approved],
+                ]
+              : [];
             return (
               <section key={market.id} aria-label={market.name} className="space-y-4 rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
                 <div>
@@ -165,6 +192,33 @@ async function MarketsContent({ searchParams }: { searchParams: PageProps<"/admi
                   </div>
                 ) : null}
 
+                <div className="space-y-2">
+                  <h3 className="text-lg font-semibold text-ink">Recruitment in the last 30 days</h3>
+                  <dl aria-label={`${market.name} recruitment`} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {recruiting.map(([label, value]) => (
+                      <div key={label} className="rounded-2xl bg-paper p-3">
+                        <dt className="text-sm text-muted">{label}</dt>
+                        <dd className="text-lg font-semibold text-ink">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {market.campaign_tag ? (
+                    <p className="text-base break-words text-muted">
+                      Link ads to the home page with utm_campaign={market.campaign_tag}_ followed by the campaign ID.
+                      Visits and campaign applications include only people who allowed optional cookies.
+                    </p>
+                  ) : null}
+                </div>
+
+                {market.activation_locked ? (
+                  <div className="space-y-2">
+                    <h3 className="text-lg font-semibold text-ink">Activation</h3>
+                    <p className="text-base text-ink">
+                      Locked. Driver recruitment, customer requests, and paid bookings stay off until the owner approves
+                      opening {market.name}.
+                    </p>
+                  </div>
+                ) : (
                 <form action={saveMarketActivation} className="space-y-2">
                   {hidden}
                   <h3 className="text-lg font-semibold text-ink">Activation</h3>
@@ -180,6 +234,7 @@ async function MarketsContent({ searchParams }: { searchParams: PageProps<"/admi
                   ) : null}
                   <Save label={`Save ${market.name} activation`} />
                 </form>
+                )}
 
                 <div className="space-y-3">
                   <h3 className="text-lg font-semibold text-ink">Legal and insurance clearance</h3>

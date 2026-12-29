@@ -73,6 +73,12 @@ export function acceptedState(state: string, markets: Market[]): string | null {
   return markets.some((market) => market.state_code === code) ? code : null;
 }
 
+export function unsupportedPlaceMessage(purpose: PlacePurpose): string {
+  return purpose === "recruitment"
+    ? "Pickuply is not recruiting drivers in that area yet."
+    : "Pickuply does not serve that ZIP code.";
+}
+
 const stateNames: Record<string, string> = { GA: "Georgia", TX: "Texas" };
 
 export function stateName(code: string): string {

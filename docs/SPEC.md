@@ -537,6 +537,8 @@ Approved for local development on 2026-12-28. Details are in `docs/MULTI_MARKET.
 - Georgia is the first market, keeps all 952 ZIP codes, and uses `America/New_York`. Dallas–Fort Worth is the second and uses `America/Chicago`.
 - One website, one customer account, one driver account, and the same infrastructure serve every market.
 - Each market has independent switches for recruitment, new requests, and new paid bookings. Georgia starts with all on. New markets start with all off. `PAID_BOOKINGS_ENABLED` still applies everywhere.
+- A new market also starts locked. Its switches cannot be turned on until the owner approves and the database owner removes the lock.
+- A `utm_campaign` that starts with a market's tag (`dfw_`, `ga_`) marks that traffic. When a visitor allowed optional cookies, the campaign is copied onto their driver application.
 - Every new job gets its market from the pickup ZIP. Pickup and drop-off must be in the same market. Only unresolved historical jobs may have no market.
 - Existing drivers keep the Georgia access their account already had. Each additional market needs its own admin approval and reviewed credentials.
 - Drivers see, offer on, receive, and are alerted about jobs only in markets where they are eligible.

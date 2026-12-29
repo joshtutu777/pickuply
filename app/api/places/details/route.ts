@@ -27,6 +27,8 @@ export async function GET(request: Request) {
     : supabase.from("ga_zip_centroids").select("zip, city");
   const known = await source.eq("zip", place.zip).maybeSingle();
   if (!known.data) {
+    // The database would refuse this ZIP, so say so now.
+    if (state !== "GA" && !known.error) return NextResponse.json({ place: null, unsupported: true, googlePaused: false });
     return NextResponse.json({
       place: { ...place, city: place.city, lat: null, lng: null, verified: false },
       googlePaused: false,

@@ -29,10 +29,11 @@ returns text language sql stable security definer set search_path = public as $$
 $$;
 
 -- Catch anything created between the backfill and this migration.
-lock table public.jobs, public.drivers in share row exclusive mode;
 -- The check and the call are separate statements because the backfill alters these tables.
+-- The lock sits inside the block because the Supabase CLI rejects a bare LOCK TABLE.
 do $$
 begin
+  lock table public.jobs, public.drivers in share row exclusive mode;
   if exists (select 1 from public.drivers d where not exists (select 1 from public.driver_markets dm where dm.driver_id = d.profile_id))
     or exists (select 1 from public.jobs where market_id is null and not market_review_needed) then
     perform public.backfill_legacy_market();

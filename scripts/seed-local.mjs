@@ -42,7 +42,7 @@ function sql(statement) {
     [
       "exec",
       "-i",
-      "supabase_db_pickuply",
+      process.env.PICKUPLY_DB_CONTAINER || "supabase_db_pickuply",
       "psql",
       "-U",
       "postgres",
@@ -121,7 +121,7 @@ function shared(person, description) {
   };
 }
 
-const env = loadEnv(".env.test.local");
+const env = process.env.PICKUPLY_DB_CONTAINER ? process.env : loadEnv(".env.test.local");
 const url = env.NEXT_PUBLIC_SUPABASE_URL;
 const apiKey = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 if (!url?.includes("127.0.0.1") || !apiKey) {
@@ -270,5 +270,5 @@ select
   || '|' ||
   (select count(*)::text from public.jobs where id in ('${robinJunkId}', '${novaRequestId}') and status = 'open');
 `);
-if (seeded !== "requested|2") throw new Error(`Expected a requested quote and 2 open jobs, found ${seeded}.`);
+if (seeded !== "open|2") throw new Error(`Expected 3 open jobs, found ${seeded}.`);
 console.log("Seeded 3 local requests.");

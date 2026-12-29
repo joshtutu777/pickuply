@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PlaceSuggestion } from "@/lib/maps/address";
 import { useSearchableMarkets, useZipMarket } from "@/lib/markets/client";
-import { hasOtherMarket, stateName, type PlacePurpose } from "@/lib/markets/rules";
+import { hasOtherMarket, stateName, unsupportedPlaceMessage, type PlacePurpose } from "@/lib/markets/rules";
 import {
   AUTOCOMPLETE_DEBOUNCE_MS,
   isAutocompleteSession,
@@ -122,7 +122,8 @@ async function loadPlaceDetails(placeId: string, session: string, purpose: Place
   if (!isAutocompleteSession(session)) return { place: null, googlePaused: false };
   const response = await fetch(`/api/places/details?id=${encodeURIComponent(placeId)}&session=${session}${purposeParam(purpose)}`);
   return (await response.json()) as {
-    place?: PlaceSuggestion & { verified?: boolean };
+    place?: (PlaceSuggestion & { verified?: boolean }) | null;
+    unsupported?: boolean;
     googlePaused?: boolean;
   };
 }
@@ -161,6 +162,12 @@ export function AddressLookup({
                     } else {
                       const body = await loadPlaceDetails(suggestion.placeId, search.session);
                       const place = body.place;
+                      if (body.unsupported) {
+                        search.rotateSession();
+                        search.chooseLabel(suggestion.label);
+                        search.setNote(unsupportedPlaceMessage("requests"));
+                        return;
+                      }
                       onPick(
                         place
                           ? {
@@ -211,6 +218,11 @@ export function PlaceField({
     if (suggestion.placeId) {
       const body = await loadPlaceDetails(suggestion.placeId, search.session, purpose);
       search.rotateSession();
+      if (body.unsupported) {
+        onChange({ ...value, line1: "", city: "", zip: "", lat: null, lng: null, verified: false });
+        search.setNote(unsupportedPlaceMessage(purpose));
+        return;
+      }
       if (body.googlePaused) {
         search.setNote("Street suggestions are unavailable. Type the street, city, and ZIP.");
       }

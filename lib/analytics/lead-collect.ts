@@ -116,6 +116,16 @@ export async function recordLeadStage(stage: string, service?: string | null): P
   }
 }
 
+/** Copies the session campaign onto the new driver application. */
+export async function attachDriverAttribution(): Promise<void> {
+  if (typeof window === "undefined" || !leadWriteAllowed(readConsent())) return;
+  try {
+    await createClient().rpc("attach_driver_attribution", { browser_session: funnelSessionId() });
+  } catch {
+    return;
+  }
+}
+
 /** Copies the session campaign onto the saved request. The browsing history stays off the request. */
 export async function attachJobAttribution(jobId: string): Promise<void> {
   if (typeof window === "undefined" || !leadWriteAllowed(readConsent())) return;

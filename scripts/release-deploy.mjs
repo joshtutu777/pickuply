@@ -37,6 +37,7 @@ import {
   readMessageControlsApplied,
   readMessageFilePathApplied,
   readMessageSmsApplied,
+  readMultiMarketReady,
   readOfferPhotoApplied,
   readPayoutWaitRemoved,
   readPickupContinueApplied,
@@ -175,6 +176,7 @@ async function migrationState(cwd) {
     postDeliveryTipsApplied: await readPostDeliveryTipsApplied(env),
     restoreDeferredApplied: await readRestoreDeferredApplied(env),
     expiredPaymentNoticeApplied: await readExpiredPaymentNoticeApplied(env),
+    multiMarketReady: await readMultiMarketReady(env),
   };
 }
 

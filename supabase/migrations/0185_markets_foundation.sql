@@ -18,6 +18,10 @@ create table public.markets (
   -- Continuity for Georgia. This is not a legal or insurance approval.
   legacy_compliance_exempt boolean not null default false,
   legacy_transition_ended_at timestamptz,
+  -- While locked, no switch can be turned on. Only the database owner can unlock.
+  activation_locked boolean not null default true,
+  -- A utm_campaign that starts with this tag and a separator belongs to this market.
+  campaign_tag text unique,
   places_south double precision not null,
   places_west double precision not null,
   places_north double precision not null,
@@ -29,6 +33,10 @@ create table public.markets (
   constraint markets_timezone check (timezone ~ '^[A-Za-z_]+/[A-Za-z0-9_+\-]+$'),
   constraint markets_legacy_only_georgia check (not legacy_operating or slug = 'georgia'),
   constraint markets_exempt_only_legacy check (not legacy_compliance_exempt or legacy_operating),
+  constraint markets_activation_lock check (
+    not activation_locked or not (recruitment_open or requests_open or paid_bookings_open)
+  ),
+  constraint markets_campaign_tag check (campaign_tag ~ '^[a-z0-9]{2,12}$'),
   constraint markets_places_box check (places_south < places_north and places_west < places_east)
 );
 
@@ -212,12 +220,12 @@ create policy driver_market_history_admin_read on public.driver_market_history
 insert into public.markets (
   slug, name, state_code, timezone, timezone_label,
   recruitment_open, requests_open, paid_bookings_open,
-  legacy_operating, legacy_compliance_exempt,
+  legacy_operating, legacy_compliance_exempt, activation_locked, campaign_tag,
   places_south, places_west, places_north, places_east
 ) values
-  ('georgia', 'Georgia', 'GA', 'America/New_York', 'ET', true, true, true, true, true,
+  ('georgia', 'Georgia', 'GA', 'America/New_York', 'ET', true, true, true, true, true, false, 'ga',
     30.3556, -85.6052, 35.0008, -80.8408),
-  ('dallas-fort-worth', 'Dallas-Fort Worth', 'TX', 'America/Chicago', 'CT', false, false, false, false, false,
+  ('dallas-fort-worth', 'Dallas-Fort Worth', 'TX', 'America/Chicago', 'CT', false, false, false, false, false, true, 'dfw',
     32.50, -97.12, 33.12, -96.47);
 
 insert into public.market_settings (market_id) select id from public.markets;
@@ -434,7 +442,34 @@ $$;
 create trigger markets_guard before insert or update on public.markets
   for each row execute function public.guard_market();
 
+-- Run by the database owner after the business owner approves opening a market.
+-- Unlocking leaves every switch off. Locking turns them all off.
+create function public.set_market_activation_lock(market_slug text, locked boolean, reason text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  target uuid;
+begin
+  if locked is null or length(btrim(coalesce(reason, ''))) < 10 then
+    raise exception 'record who approved this change and why';
+  end if;
+  select id into target from public.markets where slug = market_slug and not legacy_operating for update;
+  if target is null then
+    raise exception 'market not found';
+  end if;
+  update public.markets set
+    activation_locked = locked,
+    recruitment_open = recruitment_open and not locked,
+    requests_open = requests_open and not locked,
+    paid_bookings_open = paid_bookings_open and not locked
+  where id = target;
+  insert into public.audit_log (actor_id, action, target_type, target_id, data)
+  values (null, 'set_market_activation_lock', 'market', target,
+    jsonb_build_object('locked', locked, 'reason', btrim(reason), 'database_user', session_user));
+end;
+$$;
+
 revoke all on function
+  public.set_market_activation_lock(text, boolean, text),
   public.market_id_for_zip(text), public.legacy_market_id(), public.job_access_market(uuid),
   public.market_timezone(uuid), public.market_today(uuid), public.market_has_clearance(uuid),
   public.market_accepts_paid_bookings(uuid), public.guard_market()

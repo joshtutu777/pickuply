@@ -182,6 +182,13 @@ export const reviewedTipReceiptNoticeMigration = "supabase/migrations/0181_tip_r
 export const reviewedPostDeliveryTipsReadyMigration = "supabase/migrations/0182_post_delivery_tips_ready.sql";
 export const reviewedRestoreDeferredMigration = "supabase/migrations/0183_restore_deferred_reenroll.sql";
 export const reviewedExpiredPaymentNoticeMigration = "supabase/migrations/0184_expired_payment_notice_claim.sql";
+export const reviewedMultiMarketMigrations = [
+  "supabase/migrations/0185_markets_foundation.sql",
+  "supabase/migrations/0186_georgia_backfill.sql",
+  "supabase/migrations/0187_job_market_and_isolation.sql",
+  "supabase/migrations/0188_market_recruitment_and_admin.sql",
+  "supabase/migrations/0189_market_time_zones.sql",
+];
 
 export function compareMigrations(baseline, release, options = {}) {
   const failures = [];
@@ -227,7 +234,8 @@ export function compareMigrations(baseline, release, options = {}) {
       path !== reviewedTipReceiptNoticeMigration &&
       path !== reviewedPostDeliveryTipsReadyMigration &&
       path !== reviewedRestoreDeferredMigration &&
-      path !== reviewedExpiredPaymentNoticeMigration,
+      path !== reviewedExpiredPaymentNoticeMigration &&
+      !reviewedMultiMarketMigrations.includes(path),
   );
   if (unexpected.length > 0) failures.push(`new migration files block the release: ${unexpected.join(", ")}`);
   if (added.includes(reviewedLandingMigration) && options.landingLoadApplied !== true) {
@@ -343,6 +351,11 @@ export function compareMigrations(baseline, release, options = {}) {
   }
   if (added.includes(reviewedExpiredPaymentNoticeMigration) && options.expiredPaymentNoticeApplied !== true) {
     failures.push(`new migration files block the release: ${reviewedExpiredPaymentNoticeMigration}`);
+  }
+  // The five multi-market migrations ship together, with Georgia open and Dallas locked.
+  const markets = reviewedMultiMarketMigrations.filter((path) => added.includes(path));
+  if (markets.length > 0 && (markets.length !== reviewedMultiMarketMigrations.length || options.multiMarketReady !== true)) {
+    for (const path of markets) failures.push(`new migration files block the release: ${path}`);
   }
   return failures;
 }
@@ -533,6 +546,50 @@ export async function readExpiredPaymentNoticeApplied(env) {
       },
     );
     return output.trim() === "t";
+  } catch {
+    return false;
+  }
+}
+
+// Read-only. Any failed expectation in market-verify.sql raises an error and blocks the release.
+export function multiMarketProbeSql() {
+  const verify = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "sql", "market-verify.sql"), "utf8");
+  return `set default_transaction_read_only = on;
+set statement_timeout = '60s';
+${verify}
+select case when count(*) = 5 then 'multi-market-ready' else 'multi-market-missing' end
+from supabase_migrations.schema_migrations where version in ('0185', '0186', '0187', '0188', '0189');
+`;
+}
+
+export async function readMultiMarketReady(env) {
+  const password = env.SUPABASE_DB_PASSWORD ?? "";
+  if (!password) return false;
+  try {
+    const output = execFileSync(
+      "docker",
+      [
+        "exec",
+        "-i",
+        "-e",
+        "PGPASSWORD",
+        "supabase_db_pickuply",
+        "psql",
+        "host=aws-1-us-west-2.pooler.supabase.com port=5432 user=postgres.uyhithfdmphilleusiom dbname=postgres sslmode=require",
+        "-X",
+        "-qAt",
+        "-v",
+        "ON_ERROR_STOP=1",
+      ],
+      {
+        input: multiMarketProbeSql(),
+        encoding: "utf8",
+        windowsHide: true,
+        env: { ...process.env, PGPASSWORD: password },
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
+    return output.trim().split(/\r?\n/).at(-1) === "multi-market-ready";
   } catch {
     return false;
   }
@@ -799,6 +856,7 @@ export function evaluateRelease(input) {
           postDeliveryTipsApplied: input.postDeliveryTipsApplied === true,
           restoreDeferredApplied: input.restoreDeferredApplied === true,
           expiredPaymentNoticeApplied: input.expiredPaymentNoticeApplied === true,
+          multiMarketReady: input.multiMarketReady === true,
         });
   const failures = [
     ...checkRepository(input.remoteUrl, policy),
@@ -1155,6 +1213,7 @@ async function main() {
   const postDeliveryTipsApplied = await readPostDeliveryTipsApplied(env);
   const restoreDeferredApplied = await readRestoreDeferredApplied(env);
   const expiredPaymentNoticeApplied = await readExpiredPaymentNoticeApplied(env);
+  const multiMarketReady = await readMultiMarketReady(env);
   const result = combineRelease(evaluateRelease({
     policy,
     remoteUrl: snapshot?.remoteUrl,
@@ -1193,6 +1252,7 @@ async function main() {
     postDeliveryTipsApplied,
     restoreDeferredApplied,
     expiredPaymentNoticeApplied,
+    multiMarketReady,
     record,
     approved,
     previousApproved,

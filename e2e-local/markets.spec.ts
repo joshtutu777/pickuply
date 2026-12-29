@@ -16,14 +16,16 @@ const png = Buffer.from(
   "base64",
 );
 
+const dbContainer = process.env.PICKUPLY_DB_CONTAINER || "supabase_db_pickuply";
+
 function sql(statement: string): string {
   const owner = execFileSync("docker", [
-    "exec", "supabase_db_pickuply", "psql", "-U", "postgres", "-d", "postgres", "-tA", "-c",
+    "exec", dbContainer, "psql", "-U", "postgres", "-d", "postgres", "-tA", "-c",
     "select tableowner from pg_tables where schemaname = 'public' and tablename = 'markets'",
   ], { encoding: "utf8" }).trim();
   return execFileSync(
     "docker",
-    ["exec", "-i", "supabase_db_pickuply", "psql", "-U", owner, "-d", "postgres", "-qtA", "-v", "ON_ERROR_STOP=1"],
+    ["exec", "-i", dbContainer, "psql", "-U", owner, "-d", "postgres", "-qtA", "-v", "ON_ERROR_STOP=1"],
     { encoding: "utf8", input: statement },
   ).trim();
 }
@@ -32,7 +34,7 @@ const userId = (person: { phone: string }) => sql(`select id from auth.users whe
 
 function reset() {
   sql(`
-    update public.markets set recruitment_open = false, requests_open = false, paid_bookings_open = false,
+    update public.markets set recruitment_open = false, requests_open = false, paid_bookings_open = false, activation_locked = true,
       places_south = 32.50, places_west = -97.12, places_north = 33.12, places_east = -96.47 where id = ${dfw};
     delete from public.market_compliance_clearances where market_id = ${dfw};
     delete from public.market_zips where zip = '76102';
@@ -51,11 +53,21 @@ function reset() {
     delete from public.driver_feed_filters where profile_id in (select id from gone);
     delete from public.driver_places where profile_id in (select id from gone);
     delete from public.drivers where profile_id in (select id from gone);
+    delete from public.lead_events where session_id in (select session_id from public.lead_visits where first_utm_campaign = 'dfw_localtest');
+    delete from public.lead_visits where first_utm_campaign = 'dfw_localtest';
+    delete from public.landing_load_counts where campaign_label = 'dfw_localtest';
   `);
 }
 
-async function signIn(browser: Browser, person: { phone: string; code: string; name: string }, next: string): Promise<Page> {
+const unlock = () => sql(`select public.set_market_activation_lock('dallas-fort-worth', false, 'Local browser test only');`);
+
+async function signIn(browser: Browser, person: { phone: string; code: string; name: string }, next: string, landing?: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
+  if (landing) {
+    await page.goto(landing);
+    await page.getByRole("button", { name: "Allow optional cookies" }).click();
+    await expect.poll(() => sql(`select count(*) from public.lead_visits where first_utm_campaign = 'dfw_localtest' and campaign_market_id = ${dfw}`)).toBe("1");
+  }
   await page.goto(`/login?next=${encodeURIComponent(next)}`);
   await page.waitForFunction(() => Object.keys(document.querySelector("#phone") ?? {}).some((key) => key.startsWith("__react")));
   await page.locator("#phone").fill(person.phone);
@@ -122,6 +134,9 @@ test.beforeAll(() => {
   laneJobs.push(...rows(`select id from public.jobs where is_test and customer_id in (${list(lane)})`));
   setLane(false);
 });
+test.afterEach(async ({ browser }) => {
+  for (const context of browser.contexts()) await context.close();
+});
 test.afterAll(() => {
   reset();
   setLane(true);
@@ -145,6 +160,10 @@ test("Dallas recruitment, approval, clearance, and isolation work through the ap
   const tx = boss.getByRole("region", { name: "Dallas-Fort Worth" });
   await expect(ga.getByLabel("New paid bookings open")).toBeChecked();
   await expect(ga.getByText("952")).toBeVisible();
+  await expect(tx.getByText(/Locked\. Driver recruitment/)).toBeVisible();
+  await expect(tx.getByLabel("Driver recruitment open")).toHaveCount(0);
+  unlock();
+  await boss.reload();
   await expect(tx.getByLabel("Driver recruitment open")).not.toBeChecked();
 
   await tx.getByLabel("New paid bookings open").check();
@@ -160,12 +179,20 @@ test("Dallas recruitment, approval, clearance, and isolation work through the ap
   await expect(driver.getByText("Waiting for review", { exact: true })).toBeVisible();
 
   // A new Dallas applicant applies.
-  const fresh = await signIn(browser, applicant, "/driver/onboarding");
+  const fresh = await signIn(browser, applicant, "/driver/onboarding", "/?utm_source=facebook&utm_campaign=dfw_localtest&campaign_id=12345");
   lane.push(...rows(`select id from public.profiles where is_test and id = '${userId(applicant)}'`));
   setLane(false);
   await fresh.waitForFunction(() => Object.keys(document.querySelector("#fullName") ?? {}).some((key) => key.startsWith("__react")));
   await fresh.getByLabel("Your name").fill(applicant.name);
   await fresh.getByLabel("Email address").fill("riley.driver@pickuply.test");
+  // Stands in for a Google match outside the Dallas ZIP codes.
+  await fresh.route("**/api/places/suggest?*", (route) =>
+    route.fulfill({ json: { suggestions: [{ label: "1520 K Ave, Plano, TX", line1: "", city: "", zip: "", lat: null, lng: null, placeId: "plano" }] } }));
+  await fresh.route("**/api/places/details?*", (route) => route.fulfill({ json: { place: null, unsupported: true } }));
+  await fresh.getByLabel("Search for an address").fill("1520 K Ave");
+  await fresh.getByRole("button", { name: "1520 K Ave, Plano, TX" }).click();
+  await expect(fresh.getByText("Pickuply is not recruiting drivers in that area yet.")).toBeVisible();
+  await fresh.unrouteAll();
   await fresh.getByLabel("Search for an address").fill("75201");
   await expect(fresh.getByRole("button", { name: "Dallas, 75201" })).toBeVisible();
   await fresh.getByLabel("Search for an address").fill("");
@@ -183,9 +210,16 @@ test("Dallas recruitment, approval, clearance, and isolation work through the ap
   await fresh.getByRole("checkbox", { name: "Pickuply can contact me about this application." }).check();
   await fresh.getByRole("checkbox", { name: /Pickuply Driver Terms/ }).check();
   await expect(fresh.getByText("Required photos and terms are ready.")).toBeVisible();
+  await home.getByLabel("ZIP").fill("75074");
+  await expect(home.getByLabel("State")).toHaveValue("Set by ZIP");
+  await fresh.getByRole("button", { name: "Submit application" }).click();
+  await expect(fresh.getByText("Enter a home ZIP code in an area where Pickuply is recruiting.")).toBeVisible();
+  await home.getByLabel("ZIP").fill("75201");
+  await expect(home.getByLabel("State")).toHaveValue("Texas");
   await fresh.getByRole("button", { name: "Submit application" }).click();
   await fresh.waitForURL(/\/driver\?saved=applied/);
   await expect(fresh.getByRole("heading", { name: /All Dallas-Fort Worth Requests/ })).toBeVisible();
+  expect(sql(`select utm_campaign || ' ' || meta_campaign_id from public.driver_attribution where driver_id = '${userId(applicant)}' and campaign_market_id = ${dfw}`)).toBe("dfw_localtest 12345");
   await fresh.goto("/driver/ready/insurance");
   await fresh.waitForFunction(() => Object.keys(document.querySelector("#insurance-expires") ?? {}).some((key) => key.startsWith("__react")));
   await fresh.locator("#insurance-photo-library").setInputFiles({ name: "insurance.png", mimeType: "image/png", buffer: png });
@@ -216,6 +250,9 @@ test("Dallas recruitment, approval, clearance, and isolation work through the ap
 
   // Clearance, configuration, and paid activation.
   await boss.goto("/admin/markets");
+  for (const label of ["Campaign visits", "Applications from campaigns", "Approved from campaigns"]) {
+    await expect(tx.getByLabel("Dallas-Fort Worth recruitment").locator("div").filter({ hasText: label }).locator("dd")).toHaveText("1");
+  }
   let fold = await open(tx, "Record a review");
   await fold.getByLabel("Legal and regulatory review").selectOption("approved");
   await fold.getByLabel(/Legal document reference/).fill("LOCAL-TEST-LEGAL");
@@ -328,6 +365,7 @@ test("customer requests and checkout follow the market", async ({ browser }) => 
   await expect(buyer.getByRole("heading", { name: "Request sent" })).toBeVisible();
   expect(savedMarket("georgia")).toBe("georgia");
 
+  unlock();
   sql(`update public.markets set requests_open = true where id = ${dfw};`);
   await startRequest(buyer, "mixed", "75201", "30126");
   // 00:30 in Georgia is still the day before in Dallas.

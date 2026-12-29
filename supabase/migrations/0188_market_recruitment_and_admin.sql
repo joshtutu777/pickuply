@@ -99,6 +99,9 @@ begin
   if not found then
     raise exception 'market not found';
   end if;
+  if before_row.activation_locked and (recruitment or requests or paid_bookings) then
+    raise exception 'this market is locked until the owner approves opening it';
+  end if;
   update public.markets
   set recruitment_open = recruitment, requests_open = requests, paid_bookings_open = paid_bookings
   where id = target_market;
@@ -520,7 +523,152 @@ begin
 end;
 $$;
 
+-- ---------------------------------------------------------------- recruitment attribution
+
+-- utm_campaign=dfw_1202... belongs to Dallas. The stored UTM and Meta values are not changed.
+create function public.campaign_market(campaign text)
+returns uuid language sql stable security definer set search_path = public as $$
+  select id from public.markets
+  where campaign_tag = lower(substring(campaign from '^([A-Za-z0-9]+)(?:[_ .-]|$)'));
+$$;
+
+-- The first tagged campaign in a visit decides its campaign market.
+create function public.stamp_campaign_market()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  new.campaign_market_id := coalesce(
+    new.campaign_market_id,
+    public.campaign_market(new.first_utm_campaign),
+    public.campaign_market(new.utm_campaign)
+  );
+  return new;
+end;
+$$;
+
+create trigger lead_visits_campaign_market before insert or update on public.lead_visits
+  for each row execute function public.stamp_campaign_market();
+
+select pg_temp.patch('public.attach_job_attribution(uuid, uuid)',
+  'first_seen_at, last_seen_at
+  ) values (',
+  'first_seen_at, last_seen_at, campaign_market_id
+  ) values (');
+select pg_temp.patch('public.attach_job_attribution(uuid, uuid)',
+  'visit.started_at, visit.last_seen_at
+  );',
+  'visit.started_at, visit.last_seen_at, visit.campaign_market_id
+  );');
+
+create table public.driver_attribution (
+  driver_id uuid primary key references public.drivers (profile_id) on delete cascade,
+  campaign_market_id uuid references public.markets (id),
+  utm_source text,
+  utm_medium text,
+  utm_campaign text,
+  utm_content text,
+  meta_campaign_id text,
+  meta_adset_id text,
+  meta_ad_id text,
+  referrer_host text,
+  landing_path text,
+  created_at timestamptz not null default now()
+);
+comment on table public.driver_attribution is
+  'Campaign that led to a driver application, copied from a consented visit. The driver''s own market is in driver_markets.';
+
+alter table public.driver_attribution enable row level security;
+revoke all on table public.driver_attribution from public, anon, authenticated, service_role;
+grant select on table public.driver_attribution to authenticated, service_role;
+create policy driver_attribution_admin_read on public.driver_attribution
+  for select to authenticated
+  using (public.is_admin() and public.test_lane_matches(public.profile_is_test(driver_id)));
+
+-- Copies the visit's campaign onto the caller's new application. The first copy stays.
+create function public.attach_driver_attribution(browser_session uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  visit public.lead_visits;
+begin
+  if uid is null or browser_session is null then
+    raise exception 'lead event rejected';
+  end if;
+  if not exists (
+    select 1 from public.drivers
+    where profile_id = uid and status = 'pending_review' and contact_consent_at > now() - interval '1 day'
+  ) then
+    return;
+  end if;
+  select * into visit from public.lead_visits where session_id = browser_session;
+  if not found or visit.consent is distinct from 'granted' then
+    return;
+  end if;
+  -- Keep the campaign fields that match the tagged market.
+  if visit.campaign_market_id is not null
+    and public.campaign_market(visit.first_utm_campaign) is distinct from visit.campaign_market_id
+    and public.campaign_market(visit.utm_campaign) = visit.campaign_market_id then
+    visit.first_utm_source := visit.utm_source;
+    visit.first_utm_medium := visit.utm_medium;
+    visit.first_utm_campaign := visit.utm_campaign;
+    visit.first_utm_content := visit.utm_content;
+    visit.first_meta_campaign_id := visit.meta_campaign_id;
+    visit.first_meta_adset_id := visit.meta_adset_id;
+    visit.first_meta_ad_id := visit.meta_ad_id;
+  end if;
+  insert into public.driver_attribution (
+    driver_id, campaign_market_id, utm_source, utm_medium, utm_campaign, utm_content,
+    meta_campaign_id, meta_adset_id, meta_ad_id, referrer_host, landing_path
+  ) values (
+    uid, visit.campaign_market_id, visit.first_utm_source, visit.first_utm_medium,
+    visit.first_utm_campaign, visit.first_utm_content,
+    visit.first_meta_campaign_id, visit.first_meta_adset_id, visit.first_meta_ad_id,
+    visit.first_referrer_host, visit.first_landing_path
+  ) on conflict (driver_id) do nothing;
+end;
+$$;
+
+-- Totals per market. Traffic counts tagged campaigns. Applications and approvals
+-- count by the market the driver applied in, with or without a campaign.
+create function public.admin_recruitment_summary(since timestamptz default now() - interval '30 days')
+returns table (
+  market_id uuid, campaign_loads integer, campaign_visits integer,
+  applications integer, campaign_applications integer, approved integer, campaign_approved integer
+)
+language plpgsql stable security definer set search_path = public as $$
+declare
+  lane boolean := public.actor_is_test();
+begin
+  if not coalesce(public.is_admin(), false) then
+    raise exception 'admin required';
+  end if;
+  return query
+  with applied as (
+    select dm.market_id as home,
+      a.campaign_market_id is not null as from_campaign,
+      (d.status in ('active', 'approved_new') and dm.status in ('approved', 'follows_account')) as is_approved
+    from public.drivers d
+    join public.profiles p on p.id = d.profile_id
+    join public.driver_markets dm on dm.driver_id = d.profile_id and dm.is_home
+    left join public.driver_attribution a on a.driver_id = d.profile_id
+    where p.is_test = lane and d.created_at >= since
+  )
+  select m.id,
+    (select coalesce(sum(l.load_count), 0)::integer from public.landing_load_counts l
+      where not lane and l.counted_on >= (since at time zone 'America/New_York')::date
+        and public.campaign_market(l.campaign_label) = m.id),
+    (select count(*)::integer from public.lead_visits v
+      where not lane and v.campaign_market_id = m.id and v.started_at >= since),
+    (select count(*)::integer from applied where home = m.id),
+    (select count(*)::integer from applied where home = m.id and from_campaign),
+    (select count(*)::integer from applied where home = m.id and is_approved),
+    (select count(*)::integer from applied where home = m.id and is_approved and from_campaign)
+  from public.markets m;
+end;
+$$;
+
 revoke all on function
+  public.campaign_market(text), public.stamp_campaign_market(),
+  public.attach_driver_attribution(uuid), public.admin_recruitment_summary(timestamptz),
   public.driver_market_readiness(uuid), public.set_market_requirement(uuid, text, text, boolean, boolean),
   public.driver_home_market(uuid), public.assert_market_admin(text),
   public.set_market_activation(uuid, boolean, boolean, boolean),
@@ -533,6 +681,7 @@ revoke all on function
 from public, anon, authenticated, service_role;
 
 grant execute on function
+  public.attach_driver_attribution(uuid), public.admin_recruitment_summary(timestamptz),
   public.driver_market_readiness(uuid), public.set_market_requirement(uuid, text, text, boolean, boolean),
   public.set_market_activation(uuid, boolean, boolean, boolean),
   public.record_market_clearance(uuid, text, text, text, text, timestamptz, text),

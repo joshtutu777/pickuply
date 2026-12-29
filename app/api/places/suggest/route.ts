@@ -36,6 +36,10 @@ export async function GET(request: Request) {
   if (!shouldSearchAutocomplete(query)) return NextResponse.json({ suggestions: [], googlePaused: false });
 
   const markets = searchableMarkets((await loadMarkets()) ?? [], placePurpose(url.searchParams.get("for")));
+  // Google reads a bare ZIP as a house number in other states.
+  if (hasOtherMarket(markets) && /^\d{5}$/.test(query)) {
+    return NextResponse.json({ suggestions: await cityZipSuggestions(query, markets), googlePaused: false });
+  }
   const key = process.env.GOOGLE_PLACES_API_KEY;
   let googlePaused = false;
   if (key && isAutocompleteSession(session) && (await allowPlacesSearch(request, "suggest"))) {

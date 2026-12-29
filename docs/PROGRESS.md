@@ -1,5 +1,17 @@
 # Pickuply progress
 
+## Multi-market pre-production preparation (2026-12-28)
+
+The candidate on `feat/multi-market` is prepared for release. Counts, test results, and the exact release, rollback, and monitoring steps are in `docs/MULTI_MARKET.md`. Nothing was applied to the hosted database, merged, pushed, or deployed.
+
+Built: an isolated local database and rehearsal (`scripts/isolated-db.mjs`, `supabase/baseline/0184_schema.sql`), read-only hosted checks (`scripts/hosted-market-check.mjs`), a one-transaction hosted apply command (`scripts/apply-market-migrations.mjs`), a schema rollback (`supabase/rollbacks/0185_remove_multi_market.sql`), registration of `0185`–`0189` in the release guard, an owner-only activation lock, and recruitment attribution shown on `/admin/markets`.
+
+Decisions: the additions went into the unreleased `0185` and `0188`. Dallas ships locked. Campaigns are matched by a `dfw_` or `ga_` prefix on `utm_campaign`. The shared local database keeps its unrecorded draft and was not changed.
+
+Tests: 286 new SQL tests, 747 unit tests, and the browser tests passed. Existing SQL results were identical before and after. Production commit `4f8fd27` and this candidate both worked on the migrated database. Live Google Places searches resolved Dallas addresses correctly.
+
+Left to do: owner approval for the release, review of the privacy wording for driver attribution, a Stripe test-mode Dallas booking, and independent Texas legal and insurance review.
+
 ## Multi-market foundation, local only (2026-12-28)
 
 Branch `feat/multi-market` adds Georgia and a closed Dallas–Fort Worth market. The plan, checklist, test results, and release procedure are in `docs/MULTI_MARKET.md`. Nothing was applied to the hosted database, merged, or deployed. Dallas is not active.
