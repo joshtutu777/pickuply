@@ -1,5 +1,9 @@
 # Pickuply progress
 
+## Malformed inbound webhook validation (2026-12-29)
+
+The owner approved a local fix for signed inbound Twilio payloads that previously returned HTTP 500. Signature validation still runs first against the public webhook URL. After a valid signature, a missing or invalid `From`, a missing or invalid `MessageSid`, an invalid `NumMedia`, or an empty `Body` with no media now returns HTTP 400 and does not call the consent or save functions. Phone numbers use the same US normalization as inbound SMS storage. `MessageSid` must be a Twilio `SM` or `MM` SID. `NumMedia`, when present, must be a nonnegative integer. A media-only MMS with `NumMedia` greater than 0 and an empty `Body` is accepted and stored as `Media message received. Attachment was not stored.` Pickuply does not download or keep the media file. STOP, START, UNSTOP, HELP, valid inbound saves, and duplicate protection are unchanged. Regression tests cover malformed payloads, valid messages, media-only messages, and consent keywords. This fix is ready for the next appropriate maintenance release. It was not merged to `main` and was not deployed. Production remains deployment `a3d92a7c-afb8-4949-a942-90c5c1cc79ad` at commit `4f8fd279584d2efe22cff3cc6fed84c745dcea5a`. Hosted schema remains `0184`. The broader deploy-token permission correction stays a separate security task. Dallas development was not changed.
+
 ## DigitalOcean deploy credential workflow (2026-12-28)
 
 The read-only release guard token `DIGITALOCEAN_ACCESS_TOKEN` is unchanged. A separate reusable `DIGITALOCEAN_DEPLOY_TOKEN` is stored in the shared gitignored main-checkout `.env.local`. Worktrees resolve both tokens from that shared file without copying secrets. `doctl` still holds a different expired token and is not used for deploys.
