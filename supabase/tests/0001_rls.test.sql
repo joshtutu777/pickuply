@@ -162,7 +162,7 @@ insert into public.jobs (
   'delivery',
   'open',
   (select id from public.zones where slug = 'west_metro'),
-  'Marietta',
+  'Marietta, 30060',
   'Couch on the porch at 10 Secret Street',
   1,
   'medium',
@@ -187,7 +187,7 @@ insert into public.jobs (
   'delivery',
   'requested',
   (select id from public.zones where slug = 'west_metro'),
-  'Smyrna',
+  'Smyrna, 30080',
   'Customer B item',
   1,
   'small',
@@ -212,7 +212,7 @@ insert into public.jobs (
   'delivery',
   'quoted',
   (select id from public.zones where slug = 'west_metro'),
-  'Marietta',
+  'Marietta, 30060',
   'Quote job',
   1,
   'small',
@@ -239,7 +239,7 @@ insert into public.jobs (
   'delivery',
   'quoted',
   (select id from public.zones where slug = 'west_metro'),
-  'Marietta',
+  'Marietta, 30060',
   'Second quote',
   1,
   'small',
@@ -265,7 +265,7 @@ insert into public.jobs (
   'delivery',
   'open',
   (select id from public.zones where slug = 'west_metro'),
-  'Marietta',
+  'Marietta, 30060',
   'Uninvited job',
   1,
   'small',
@@ -685,21 +685,21 @@ set local role authenticated;
 -- Pricing constraints. The signed-in customer still has to pass the own-job rule.
 select throws_ok(
   $$insert into public.jobs (customer_id, service, pickup_area, description, pieces, size, item_value_cents, stairs_pickup, elevator, help_loading, preferred_date, pricing_method, offer_cents)
-    values ('11111111-1111-4111-8111-111111111111', 'delivery', 'Marietta', 'x', 1, 'small', 0, 0, false, false, 'asap', 'fixed', 1000)$$,
+    values ('11111111-1111-4111-8111-111111111111', 'delivery', 'Marietta, 30060', 'x', 1, 'small', 0, 0, false, false, 'asap', 'fixed', 1000)$$,
   '23514',
   NULL,
   'a fixed price under $35 is rejected'
 );
 select throws_ok(
   $$insert into public.jobs (customer_id, service, pickup_area, description, pieces, size, item_value_cents, stairs_pickup, elevator, help_loading, preferred_date, pricing_method, budget_min_cents, budget_max_cents)
-    values ('11111111-1111-4111-8111-111111111111', 'delivery', 'Marietta', 'x', 1, 'small', 0, 0, false, false, 'asap', 'range', 5000, 5000)$$,
+    values ('11111111-1111-4111-8111-111111111111', 'delivery', 'Marietta, 30060', 'x', 1, 'small', 0, 0, false, false, 'asap', 'range', 5000, 5000)$$,
   '23514',
   NULL,
   'a range maximum equal to the minimum is rejected'
 );
 select throws_ok(
   $$insert into public.jobs (customer_id, service, pickup_area, description, pieces, size, item_value_cents, stairs_pickup, elevator, help_loading, preferred_date, pricing_method, offer_cents)
-    values ('11111111-1111-4111-8111-111111111111', 'delivery', 'Marietta', 'x', 1, 'small', 0, 0, false, false, 'asap', 'quote', 5000)$$,
+    values ('11111111-1111-4111-8111-111111111111', 'delivery', 'Marietta, 30060', 'x', 1, 'small', 0, 0, false, false, 'asap', 'quote', 5000)$$,
   '23514',
   NULL,
   'a quote job cannot store a customer amount'

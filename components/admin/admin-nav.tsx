@@ -17,6 +17,7 @@ const items = [
   { id: "feedback", href: "/admin/feedback", label: "Feedback" },
   { id: "blog", href: "/admin/blog", label: "Blog" },
   { id: "support", href: "/admin/support", label: "Support" },
+  { id: "markets", href: "/admin/markets", label: "Markets" },
   { id: "settings", href: "/admin/settings", label: "Settings" },
 ] as const;
 

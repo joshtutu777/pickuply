@@ -162,6 +162,11 @@ export default defineConfig({
       testMatch: /message-images\.spec\.ts/,
     },
     {
+      name: "local-markets",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: /markets\.spec\.ts/,
+    },
+    {
       name: "local-places",
       use: { ...devices["Pixel 5"] },
       testMatch: /places-autocomplete\.spec\.ts/,

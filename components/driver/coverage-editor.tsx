@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { coverageCities } from "@/lib/markets/client";
 import { createClient } from "@/lib/supabase/client";
 import type { CoverageDraft } from "@/lib/driver/coverage";
 
@@ -11,11 +12,15 @@ export function CoverageEditor({
   value,
   onChange,
   persist = false,
+  homeZip,
 }: {
   value: CoverageDraft;
   onChange: (next: CoverageDraft) => void;
   persist?: boolean;
+  /** Set during signup, before the driver has a market. */
+  homeZip?: string;
 }) {
+  const [multiMarket, setMultiMarket] = useState(false);
   const [draft, setDraft] = useState(value);
   const [cities, setCities] = useState<string[] | null>(null);
   const [zip, setZip] = useState("");
@@ -24,22 +29,24 @@ export function CoverageEditor({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
+  const lookupZip = homeZip === undefined ? undefined : /^\d{5}$/.test(homeZip.trim()) ? homeZip.trim() : "";
+
   useEffect(() => {
-    const supabase = createClient();
-    void supabase
-      .from("ga_zip_centroids")
-      .select("city")
-      .limit(2000)
-      .then(({ data, error: loadError }) => {
-        if (loadError) {
-          setCities([]);
-          setError("Cities could not be loaded. Refresh and try again.");
-          return;
-        }
-        const names = [...new Set((data ?? []).map((row) => row.city))].sort((a, b) => a.localeCompare(b));
-        setCities(names);
-      });
-  }, []);
+    let cancelled = false;
+    void coverageCities(lookupZip).then((loaded) => {
+      if (cancelled) return;
+      if (!loaded) {
+        setCities([]);
+        setError("Cities could not be loaded. Refresh and try again.");
+        return;
+      }
+      setCities(loaded.cities);
+      setMultiMarket(loaded.multiMarket);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [lookupZip]);
 
   async function commit(next: CoverageDraft) {
     setError(null);
@@ -71,7 +78,7 @@ export function CoverageEditor({
   function addZip() {
     const next = zip.trim();
     if (!/^[0-9]{5}$/.test(next)) {
-      setError("Enter a Georgia ZIP code.");
+      setError(multiMarket ? "Enter a 5-digit ZIP code." : "Enter a Georgia ZIP code.");
       return;
     }
     if (draft.zips.includes(next)) return;
@@ -84,7 +91,7 @@ export function CoverageEditor({
       <p className="text-base text-ink">Choose cities, ZIP codes, or a radius. A job matches if the pickup is in any of them.</p>
       <div>
         <label className="block text-base font-semibold text-ink" htmlFor="coverage-city">
-          Georgia city
+          {multiMarket ? "City" : "Georgia city"}
           <select
             id="coverage-city"
             value=""
@@ -125,7 +132,7 @@ export function CoverageEditor({
       ) : null}
       <div>
         <label className="block text-base font-semibold text-ink" htmlFor="coverage-zip">
-          Georgia ZIP
+          {multiMarket ? "ZIP" : "Georgia ZIP"}
           <input
             id="coverage-zip"
             value={zip}
@@ -192,7 +199,7 @@ export function CoverageEditor({
               checked={fromZip}
               onChange={() => setFromZip(true)}
             />
-            From a Georgia ZIP
+            {multiMarket ? "From another ZIP" : "From a Georgia ZIP"}
           </label>
           {fromZip ? (
             <label className="block text-base font-semibold text-ink" htmlFor="radius-zip">

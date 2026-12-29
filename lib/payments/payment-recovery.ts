@@ -1,4 +1,5 @@
 import { publicSiteUrl } from "@/lib/blog/site";
+import { embeddedTimeZone } from "@/lib/time/zone";
 import { nextReminderAction, paymentReminderBody, reminderQuiet } from "@/lib/payments/reminder-copy";
 import { sendTransactionalSms } from "@/lib/sms";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -57,12 +58,13 @@ async function finish(supabase: Service, id: string, status: "sent" | "skipped" 
 async function sendClaim(supabase: Service, claim: Claim, platformSms: boolean): Promise<"sent" | "skipped" | "deferred"> {
   const job = await supabase
     .from("jobs")
-    .select("customer_id, pickup_area, price_cents, service, is_test")
+    .select("customer_id, pickup_area, price_cents, service, is_test, markets(timezone)")
     .eq("id", claim.jobId)
     .maybeSingle();
   const customerId = typeof job.data?.customer_id === "string" ? job.data.customer_id : "";
   const hasConsent = customerId ? await consentFor(supabase, customerId) : false;
-  const quiet = reminderQuiet(new Date());
+  const timeZone = embeddedTimeZone(job.data?.markets);
+  const quiet = reminderQuiet(new Date(), timeZone);
   const deadline = new Date(claim.deadline);
   const decision = nextReminderAction({
     reminderType: claim.reminderType,
@@ -91,6 +93,7 @@ async function sendClaim(supabase: Service, claim: Claim, platformSms: boolean):
     deadline: claim.deadline,
     city: claim.city ?? (typeof job.data?.pickup_area === "string" ? job.data.pickup_area : null),
     href,
+    timeZone,
   });
   if (!body || !claim.phone) {
     await finish(supabase, claim.id, "skipped", null, "invalid_phone");

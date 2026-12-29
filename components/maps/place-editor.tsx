@@ -44,7 +44,7 @@ export function PlaceEditor({
           <input value={name} onChange={(event) => setName(event.target.value)} className="mt-2 min-h-12 w-full rounded-2xl border border-line px-4" />
         </label>
       ) : null}
-      <PlaceField label={kind === "driver" ? "Home address" : "Saved address"} value={place} onChange={setPlace} />
+      <PlaceField label={kind === "driver" ? "Home address" : "Saved address"} value={place} onChange={setPlace} purpose={kind === "driver" ? "recruitment" : "requests"} />
       {error ? <p role="alert" className="text-base text-danger">{error}</p> : null}
       <button type="submit" disabled={pending} className="inline-flex min-h-12 items-center rounded-full bg-brand px-5 font-semibold text-white">
         Save address

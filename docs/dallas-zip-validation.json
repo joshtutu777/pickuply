@@ -1,0 +1,1854 @@
+{
+  "source": {
+    "geonames": "https://download.geonames.org/export/zip/US.zip",
+    "censusCounties": "https://www2.census.gov/geo/docs/maps-data/data/rel2020/zcta520/tab20_zcta520_county20_natl.txt",
+    "censusPoints": "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2020_Gazetteer/2020_Gaz_zcta_national.zip",
+    "dallasCountyFips": "48113"
+  },
+  "rule": "Census ZCTA whose largest land share is in Dallas County, or a named close-in city in a neighboring county within 30 miles of downtown Dallas. Fort Worth, Arlington, Plano, and Frisco wait for a later boundary change.",
+  "selectedCount": 90,
+  "selected": [
+    {
+      "zip": "75001",
+      "city": "Addison",
+      "lat": 32.96,
+      "lng": -96.8385,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 12.9,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75006",
+      "city": "Carrollton",
+      "lat": 32.9621,
+      "lng": -96.8986,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 14.1,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75007",
+      "city": "Carrollton",
+      "lat": 33.0053,
+      "lng": -96.8967,
+      "primaryCounty": "48121",
+      "primaryCountyName": "Denton County",
+      "dallasCountyLandShare": 0.085,
+      "milesFromDowntown": 16.8,
+      "basis": "close-in-city"
+    },
+    {
+      "zip": "75010",
+      "city": "Carrollton",
+      "lat": 33.05,
+      "lng": -96.873,
+      "primaryCounty": "48121",
+      "primaryCountyName": "Denton County",
+      "dallasCountyLandShare": 0,
+      "milesFromDowntown": 19.4,
+      "basis": "close-in-city"
+    },
+    {
+      "zip": "75019",
+      "city": "Coppell",
+      "lat": 32.9634,
+      "lng": -96.9847,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 0.98,
+      "milesFromDowntown": 16.9,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75038",
+      "city": "Irving",
+      "lat": 32.8748,
+      "lng": -96.9969,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 13.4,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75039",
+      "city": "Irving",
+      "lat": 32.8856,
+      "lng": -96.9427,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 11.3,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75040",
+      "city": "Garland",
+      "lat": 32.9289,
+      "lng": -96.6198,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 14.7,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75041",
+      "city": "Garland",
+      "lat": 32.8802,
+      "lng": -96.6516,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 11.1,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75042",
+      "city": "Garland",
+      "lat": 32.9117,
+      "lng": -96.6748,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 11.7,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75043",
+      "city": "Garland",
+      "lat": 32.8574,
+      "lng": -96.5758,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 14,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75044",
+      "city": "Garland",
+      "lat": 32.9646,
+      "lng": -96.6497,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 0.996,
+      "milesFromDowntown": 15.5,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75048",
+      "city": "Sachse",
+      "lat": 32.969,
+      "lng": -96.5795,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 0.806,
+      "milesFromDowntown": 18.3,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75050",
+      "city": "Grand Prairie",
+      "lat": 32.7731,
+      "lng": -97.0052,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 0.789,
+      "milesFromDowntown": 12.1,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75051",
+      "city": "Grand Prairie",
+      "lat": 32.7294,
+      "lng": -96.9965,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 0.87,
+      "milesFromDowntown": 12,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75052",
+      "city": "Grand Prairie",
+      "lat": 32.6647,
+      "lng": -97.0295,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 0.593,
+      "milesFromDowntown": 15.6,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75054",
+      "city": "Grand Prairie",
+      "lat": 32.5912,
+      "lng": -97.0394,
+      "primaryCounty": "48439",
+      "primaryCountyName": "Tarrant County",
+      "dallasCountyLandShare": 0.348,
+      "milesFromDowntown": 19.1,
+      "basis": "close-in-city"
+    },
+    {
+      "zip": "75060",
+      "city": "Irving",
+      "lat": 32.7965,
+      "lng": -96.9548,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 9.3,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75061",
+      "city": "Irving",
+      "lat": 32.8259,
+      "lng": -96.9669,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 10.4,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75062",
+      "city": "Irving",
+      "lat": 32.8474,
+      "lng": -96.9579,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 10.5,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75063",
+      "city": "Irving",
+      "lat": 32.92,
+      "lng": -96.9842,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 14.7,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75080",
+      "city": "Richardson",
+      "lat": 32.9761,
+      "lng": -96.7421,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 0.709,
+      "milesFromDowntown": 14.1,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75081",
+      "city": "Richardson",
+      "lat": 32.9489,
+      "lng": -96.7097,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 12.9,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75082",
+      "city": "Richardson",
+      "lat": 32.9916,
+      "lng": -96.6629,
+      "primaryCounty": "48085",
+      "primaryCountyName": "Collin County",
+      "dallasCountyLandShare": 0.154,
+      "milesFromDowntown": 16.8,
+      "basis": "close-in-city"
+    },
+    {
+      "zip": "75088",
+      "city": "Rowlett",
+      "lat": 32.8978,
+      "lng": -96.5504,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 0.873,
+      "milesFromDowntown": 16.6,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75089",
+      "city": "Rowlett",
+      "lat": 32.9366,
+      "lng": -96.5516,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 0.963,
+      "milesFromDowntown": 18,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75104",
+      "city": "Cedar Hill",
+      "lat": 32.5848,
+      "lng": -96.9723,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 0.938,
+      "milesFromDowntown": 16.7,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75115",
+      "city": "Desoto",
+      "lat": 32.5994,
+      "lng": -96.8641,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 12.9,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75116",
+      "city": "Duncanville",
+      "lat": 32.6607,
+      "lng": -96.9119,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 10.4,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75134",
+      "city": "Lancaster",
+      "lat": 32.6177,
+      "lng": -96.7781,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 11,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75137",
+      "city": "Duncanville",
+      "lat": 32.6432,
+      "lng": -96.9165,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 11.5,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75141",
+      "city": "Hutchins",
+      "lat": 32.6373,
+      "lng": -96.6976,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 11.2,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75146",
+      "city": "Lancaster",
+      "lat": 32.5663,
+      "lng": -96.7486,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 0.994,
+      "milesFromDowntown": 14.8,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75149",
+      "city": "Mesquite",
+      "lat": 32.7734,
+      "lng": -96.6188,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 10.4,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75150",
+      "city": "Mesquite",
+      "lat": 32.8174,
+      "lng": -96.6304,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 10.1,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75159",
+      "city": "Seagoville",
+      "lat": 32.6037,
+      "lng": -96.5443,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 0.629,
+      "milesFromDowntown": 18.9,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75172",
+      "city": "Wilmer",
+      "lat": 32.6052,
+      "lng": -96.6743,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 13.8,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75180",
+      "city": "Balch Springs",
+      "lat": 32.7166,
+      "lng": -96.6201,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 11.1,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75181",
+      "city": "Mesquite",
+      "lat": 32.7239,
+      "lng": -96.5559,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 14.5,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75182",
+      "city": "Sunnyvale",
+      "lat": 32.8005,
+      "lng": -96.5476,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 14.6,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75201",
+      "city": "Dallas",
+      "lat": 32.7878,
+      "lng": -96.7994,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 0.8,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75202",
+      "city": "Dallas",
+      "lat": 32.7793,
+      "lng": -96.8048,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 0.5,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75203",
+      "city": "Dallas",
+      "lat": 32.7468,
+      "lng": -96.8027,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 2.1,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75204",
+      "city": "Dallas",
+      "lat": 32.8021,
+      "lng": -96.7889,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 1.8,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75205",
+      "city": "Dallas",
+      "lat": 32.8359,
+      "lng": -96.7955,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 4.1,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75206",
+      "city": "Dallas",
+      "lat": 32.8313,
+      "lng": -96.7712,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 4.1,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75207",
+      "city": "Dallas",
+      "lat": 32.7868,
+      "lng": -96.82,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 1.5,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75208",
+      "city": "Dallas",
+      "lat": 32.7531,
+      "lng": -96.8396,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 3,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75209",
+      "city": "Dallas",
+      "lat": 32.8483,
+      "lng": -96.8255,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 5.2,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75210",
+      "city": "Dallas",
+      "lat": 32.7706,
+      "lng": -96.7464,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 3,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75211",
+      "city": "Dallas",
+      "lat": 32.7368,
+      "lng": -96.9075,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 7,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75212",
+      "city": "Dallas",
+      "lat": 32.7812,
+      "lng": -96.8788,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 4.8,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75214",
+      "city": "Dallas",
+      "lat": 32.8285,
+      "lng": -96.746,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 4.6,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75215",
+      "city": "Dallas",
+      "lat": 32.7506,
+      "lng": -96.7568,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 2.9,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75216",
+      "city": "Dallas",
+      "lat": 32.7113,
+      "lng": -96.7812,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 4.6,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75217",
+      "city": "Dallas",
+      "lat": 32.7103,
+      "lng": -96.6785,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 8.3,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75218",
+      "city": "Dallas",
+      "lat": 32.842,
+      "lng": -96.7026,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 7.1,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75219",
+      "city": "Dallas",
+      "lat": 32.8118,
+      "lng": -96.8129,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 2.6,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75220",
+      "city": "Dallas",
+      "lat": 32.8685,
+      "lng": -96.8761,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 7.8,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75223",
+      "city": "Dallas",
+      "lat": 32.7922,
+      "lng": -96.744,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 3.3,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75224",
+      "city": "Dallas",
+      "lat": 32.7114,
+      "lng": -96.8386,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 5.1,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75225",
+      "city": "Dallas",
+      "lat": 32.8649,
+      "lng": -96.7904,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 6.1,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75226",
+      "city": "Dallas",
+      "lat": 32.7828,
+      "lng": -96.7764,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 1.3,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75227",
+      "city": "Dallas",
+      "lat": 32.7668,
+      "lng": -96.6869,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 6.4,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75228",
+      "city": "Dallas",
+      "lat": 32.8249,
+      "lng": -96.6794,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 7.6,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75229",
+      "city": "Dallas",
+      "lat": 32.8933,
+      "lng": -96.8643,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 9,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75230",
+      "city": "Dallas",
+      "lat": 32.9027,
+      "lng": -96.7934,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 8.7,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75231",
+      "city": "Dallas",
+      "lat": 32.8735,
+      "lng": -96.7476,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 7.3,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75232",
+      "city": "Dallas",
+      "lat": 32.6609,
+      "lng": -96.8409,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 8.4,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75233",
+      "city": "Dallas",
+      "lat": 32.7039,
+      "lng": -96.8719,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 6.7,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75234",
+      "city": "Dallas",
+      "lat": 32.9232,
+      "lng": -96.8917,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 11.5,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75235",
+      "city": "Dallas",
+      "lat": 32.8326,
+      "lng": -96.8491,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 4.9,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75236",
+      "city": "Dallas",
+      "lat": 32.6764,
+      "lng": -96.9368,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 10.7,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75237",
+      "city": "Dallas",
+      "lat": 32.6656,
+      "lng": -96.8731,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 8.9,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75238",
+      "city": "Dallas",
+      "lat": 32.8785,
+      "lng": -96.7078,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 8.7,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75240",
+      "city": "Dallas",
+      "lat": 32.9303,
+      "lng": -96.7875,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 10.6,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75241",
+      "city": "Dallas",
+      "lat": 32.6654,
+      "lng": -96.7595,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 8,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75243",
+      "city": "Dallas",
+      "lat": 32.9126,
+      "lng": -96.7366,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 10,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75244",
+      "city": "Dallas",
+      "lat": 32.9254,
+      "lng": -96.8363,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 10.5,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75246",
+      "city": "Dallas",
+      "lat": 32.7925,
+      "lng": -96.7728,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 1.8,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75247",
+      "city": "Dallas",
+      "lat": 32.8137,
+      "lng": -96.8837,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 5.6,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75248",
+      "city": "Dallas",
+      "lat": 32.9697,
+      "lng": -96.7973,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 0.994,
+      "milesFromDowntown": 13.3,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75249",
+      "city": "Dallas",
+      "lat": 32.6361,
+      "lng": -96.9646,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 13.8,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75251",
+      "city": "Dallas",
+      "lat": 32.919,
+      "lng": -96.7722,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 9.9,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75252",
+      "city": "Dallas",
+      "lat": 32.9974,
+      "lng": -96.7882,
+      "primaryCounty": "48085",
+      "primaryCountyName": "Collin County",
+      "dallasCountyLandShare": 0.078,
+      "milesFromDowntown": 15.3,
+      "basis": "close-in-city"
+    },
+    {
+      "zip": "75253",
+      "city": "Dallas",
+      "lat": 32.6744,
+      "lng": -96.6092,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 13,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75254",
+      "city": "Dallas",
+      "lat": 32.9441,
+      "lng": -96.8001,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 11.6,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75270",
+      "city": "Dallas",
+      "lat": 32.7812,
+      "lng": -96.8022,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 0.4,
+      "basis": "dallas-county"
+    },
+    {
+      "zip": "75287",
+      "city": "Dallas",
+      "lat": 32.9993,
+      "lng": -96.8417,
+      "primaryCounty": "48085",
+      "primaryCountyName": "Collin County",
+      "dallasCountyLandShare": 0.003,
+      "milesFromDowntown": 15.6,
+      "basis": "close-in-city"
+    },
+    {
+      "zip": "75390",
+      "city": "Dallas",
+      "lat": 32.8142,
+      "lng": -96.8406,
+      "primaryCounty": "48113",
+      "primaryCountyName": "Dallas County",
+      "dallasCountyLandShare": 1,
+      "milesFromDowntown": 3.6,
+      "basis": "dallas-county"
+    }
+  ],
+  "rejected": [
+    {
+      "zip": "75011",
+      "city": "Carrollton",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75014",
+      "city": "Irving",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75015",
+      "city": "Irving",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75016",
+      "city": "Irving",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75017",
+      "city": "Irving",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75023",
+      "city": "Plano",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "75024",
+      "city": "Plano",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "75025",
+      "city": "Plano",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "75026",
+      "city": "Plano",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "75030",
+      "city": "Rowlett",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75033",
+      "city": "Frisco",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "75034",
+      "city": "Frisco",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "75035",
+      "city": "Frisco",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "75036",
+      "city": "Frisco",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "75045",
+      "city": "Garland",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75046",
+      "city": "Garland",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75047",
+      "city": "Garland",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75049",
+      "city": "Garland",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75053",
+      "city": "Grand Prairie",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75059",
+      "city": "Irving",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75064",
+      "city": "Irving",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75067",
+      "city": "Lewisville",
+      "reason": "mostly in Denton County and outside the named close-in cities"
+    },
+    {
+      "zip": "75074",
+      "city": "Plano",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "75075",
+      "city": "Plano",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "75083",
+      "city": "Richardson",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75085",
+      "city": "Richardson",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75086",
+      "city": "Plano",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "75093",
+      "city": "Plano",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "75094",
+      "city": "Plano",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "75098",
+      "city": "Wylie",
+      "reason": "mostly in Collin County and outside the named close-in cities"
+    },
+    {
+      "zip": "75099",
+      "city": "Coppell",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75106",
+      "city": "Cedar Hill",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75123",
+      "city": "Desoto",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75125",
+      "city": "Ferris",
+      "reason": "mostly in Ellis County and outside the named close-in cities"
+    },
+    {
+      "zip": "75138",
+      "city": "Duncanville",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75154",
+      "city": "Red Oak",
+      "reason": "mostly in Ellis County and outside the named close-in cities"
+    },
+    {
+      "zip": "75185",
+      "city": "Mesquite",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75187",
+      "city": "Mesquite",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75221",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75222",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75242",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75250",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75260",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75261",
+      "city": "Dallas",
+      "reason": "DFW International Airport, entirely in Tarrant County"
+    },
+    {
+      "zip": "75262",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75263",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75264",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75265",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75266",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75267",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75275",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75277",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75283",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75284",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75285",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75301",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75303",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75312",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75313",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75315",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75320",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75326",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75336",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75339",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75342",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75354",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75355",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75356",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75357",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75358",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75359",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75360",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75367",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75368",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75370",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75371",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75372",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75373",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75374",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75376",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75378",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75379",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75380",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75381",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75382",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75389",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75391",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75392",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75393",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75394",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75395",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75397",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "75398",
+      "city": "Dallas",
+      "reason": "no Census ZCTA (PO box or single-organization ZIP)"
+    },
+    {
+      "zip": "76001",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76002",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76003",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76004",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76005",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76006",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76007",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76010",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76011",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76012",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76013",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76014",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76015",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76016",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76017",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76018",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76019",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76051",
+      "city": "Grapevine",
+      "reason": "mostly in Tarrant County and outside the named close-in cities"
+    },
+    {
+      "zip": "76065",
+      "city": "Midlothian",
+      "reason": "mostly in Ellis County and outside the named close-in cities"
+    },
+    {
+      "zip": "76094",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76096",
+      "city": "Arlington",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76101",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76102",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76103",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76104",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76105",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76106",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76107",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76108",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76109",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76110",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76111",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76112",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76113",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76114",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76115",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76116",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76118",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76119",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76120",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76121",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76122",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76123",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76124",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76126",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76129",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76130",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76131",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76132",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76133",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76134",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76135",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76136",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76137",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76140",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76147",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76148",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76150",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76155",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76161",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76162",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76163",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76164",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76166",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76177",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76179",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76181",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76185",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76190",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76191",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76192",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76193",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76195",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76196",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76197",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76198",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    },
+    {
+      "zip": "76199",
+      "city": "Fort Worth",
+      "reason": "later-boundary city"
+    }
+  ]
+}

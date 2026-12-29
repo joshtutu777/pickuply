@@ -3,10 +3,12 @@
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { startCheckout } from "@/app/jobs/pay/actions";
+import { MARKET_BOOKINGS_PAUSED } from "@/lib/markets/rules";
 import { scheduleBookingTexts } from "@/lib/notifications/schedule-flush";
 import { createClient } from "@/lib/supabase/server";
 
 function offerError(message: string): string {
+  if (message.includes(MARKET_BOOKINGS_PAUSED)) return MARKET_BOOKINGS_PAUSED;
   if (message.includes("no longer available")) return "That offer is no longer available. Choose another driver.";
   if (message.includes("job already taken")) return "This request already has a driver.";
   if (message.includes("sign in required")) return "Sign in to continue to payment.";

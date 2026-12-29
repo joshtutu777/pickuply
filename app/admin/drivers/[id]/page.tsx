@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { reopenDriver, requestDocuments, reviewDriver } from "@/app/admin/drivers/actions";
 import { ApprovalSignal } from "@/components/analytics/approval-signal";
 import { AccountControls } from "@/components/admin/account-controls";
+import { DriverMarkets } from "@/components/admin/driver-markets";
 import { BackLink } from "@/components/back-link";
 import { LoadingMain } from "@/components/loading-main";
 import { coverageSummary } from "@/lib/driver/coverage";
@@ -157,6 +158,16 @@ async function DriverDetail({
         <DocThumb href={vehicleUrl} label="Vehicle" status={vehicle ? "Uploaded" : "Missing"} />
         <DocThumb href={profileUrl} label="Profile" status={profileUrl ? "Uploaded" : "Missing"} />
       </div>
+      <DriverMarkets
+        driverId={id}
+        accountStatus={driver.status}
+        locationReview={driver.location_review_needed === true}
+        onFile={{
+          license: { present: Boolean(driver.license_url), expires: driver.license_expires },
+          insurance: { present: Boolean(driver.insurance_url), expires: driver.insurance_expires },
+          vehicle: { present: Boolean(vehicle), expires: null },
+        }}
+      />
       <form action={requestDocuments} className="mt-8 space-y-3 rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
         <h2 className="font-display text-2xl font-semibold text-ink">Request documents</h2>
         {documentItems.map((item) => (

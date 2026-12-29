@@ -19,12 +19,38 @@ test("a Duluth house number stays a street, not a city guess", () => {
   assert.equal(parsed?.lat, 34);
 });
 
-test("a non-Georgia result is dropped", () => {
+test("an address without a ZIP is dropped", () => {
   const parsed = addressFromComponents([
     { types: ["administrative_area_level_1"], shortText: "AL" },
-    { types: ["postal_code"], longText: "30097" },
   ]);
   assert.equal(parsed, null);
+});
+
+test("Dallas, Georgia stays a Georgia address", () => {
+  const parsed = addressFromComponents(
+    [
+      { types: ["street_number"], longText: "100" },
+      { types: ["route"], longText: "Main Street" },
+      { types: ["locality"], longText: "Dallas" },
+      { types: ["administrative_area_level_1"], shortText: "GA", longText: "Georgia" },
+      { types: ["postal_code"], longText: "30132" },
+    ],
+    { latitude: 33.92, longitude: -84.84 },
+  );
+  assert.equal(parsed?.zip, "30132");
+  assert.equal(parsed?.state, "GA");
+});
+
+test("a Texas address keeps its ZIP so the market table can decide eligibility", () => {
+  const parsed = addressFromComponents([
+    { types: ["street_number"], longText: "100" },
+    { types: ["route"], longText: "Main Street" },
+    { types: ["locality"], longText: "Dallas" },
+    { types: ["administrative_area_level_1"], shortText: "TX", longText: "Texas" },
+    { types: ["postal_code"], longText: "75201" },
+  ]);
+  assert.equal(parsed?.zip, "75201");
+  assert.equal(parsed?.state, "TX");
 });
 
 test("manual entry needs a street, city, and ZIP, and does not require a map match", () => {

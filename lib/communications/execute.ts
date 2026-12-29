@@ -25,6 +25,7 @@ export function planDelivery(input: {
   smsOptedOut: boolean;
   smsEnabled: boolean;
   now: Date;
+  timeZone?: string;
 }): DeliveryPlan {
   const payload = pushPayload({ title: input.title, body: input.body, href: input.href, id: input.id });
   const devices = pushTargets(input.subscriptions, input.permissionGranted);
@@ -37,7 +38,7 @@ export function planDelivery(input: {
   let smsBody: string | null = null;
   let smsAt: string | null = null;
   if (input.channels.sms && payload && input.smsEnabled && !input.smsOptedOut && (!input.promotional || input.promotionalConsent)) {
-    const window = quietWindow(input.now);
+    const window = quietWindow(input.now, input.timeZone);
     smsBody = input.promotional ? promotionalSms(payload.body) : `Pickuply: ${payload.body}`;
     if (window.allowed) sms = "mocked";
     else {

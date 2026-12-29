@@ -43,7 +43,7 @@ test("local marketplace assignment does not charge or reveal the address", async
     pricing_method: "fixed",
     offer_cents: "15000",
     pickup_area: "Austell 30168",
-    dropoff_area: "Lithia Springs",
+    dropoff_area: "Lithia Springs, 30122",
     pickup_address: "100 Market Street, Austell, GA 30168",
     dropoff_address: "200 Oak Street, Lithia Springs, GA 30122",
   });
@@ -52,7 +52,7 @@ test("local marketplace assignment does not charge or reveal the address", async
     pricing_method: "quote",
     offer_cents: null,
     pickup_area: "Lithia Springs 30122",
-    dropoff_area: "Austell",
+    dropoff_area: "Austell, 30168",
     pickup_address: "300 Pine Street, Lithia Springs, GA 30122",
     dropoff_address: "400 Elm Street, Austell, GA 30168",
   });

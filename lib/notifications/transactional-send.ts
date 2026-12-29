@@ -1,5 +1,7 @@
 import "server-only";
 
+import { embeddedTimeZone } from "@/lib/time/zone";
+
 import { after } from "next/server";
 import { publicSiteUrl } from "@/lib/blog/site";
 import { cityFromArea } from "@/lib/jobs/next-action";
@@ -80,6 +82,7 @@ type JobRow = {
   assigned_driver_id: string | null;
   customer_confirmed_at: string | null;
   created_at: string;
+  markets?: unknown;
 };
 
 const audiences = new Set<AudienceMode>(["eligible", "online", "off"]);
@@ -144,7 +147,7 @@ async function loadJobs(supabase: ServiceClient, ids: string[]): Promise<Map<str
   if (unique.length === 0) return jobs;
   const { data } = await supabase
     .from("jobs")
-    .select("id, service, pickup_area, preferred_date, pricing_method, offer_cents, price_cents, payment_due_at, driver_pay_cents, is_test, status, customer_id, assigned_driver_id, customer_confirmed_at, created_at")
+    .select("id, service, pickup_area, preferred_date, pricing_method, offer_cents, price_cents, payment_due_at, driver_pay_cents, is_test, status, customer_id, assigned_driver_id, customer_confirmed_at, created_at, markets(timezone)")
     .in("id", unique);
   for (const row of data ?? []) jobs.set(row.id as string, row as JobRow);
   return jobs;
@@ -162,8 +165,9 @@ async function marketplaceRemovalIds(supabase: ServiceClient, ids: string[]): Pr
   return new Set((data ?? []).map((row) => row.job_id as string));
 }
 
-function asNotice(person: Person, profileId: string, jobId: string | null, service: string, city: string | null): BookingNotice {
+function asNotice(person: Person, profileId: string, jobId: string | null, service: string, city: string | null, timeZone?: string): BookingNotice {
   return {
+    timeZone,
     id: profileId,
     profileId,
     jobId,
@@ -186,11 +190,11 @@ function asNotice(person: Person, profileId: string, jobId: string | null, servi
   };
 }
 
-function deliveryWindowPassed(preferred: string | null, pickupEnd: string | null, quoteExpires: string | null, now: Date): boolean {
+function deliveryWindowPassed(preferred: string | null, pickupEnd: string | null, quoteExpires: string | null, now: Date, timeZone: string): boolean {
   if (pickupEnd && new Date(pickupEnd).getTime() <= now.getTime()) return true;
   if (quoteExpires && new Date(quoteExpires).getTime() <= now.getTime()) return true;
   if (preferred && /^\d{4}-\d{2}-\d{2}$/.test(preferred)) {
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(now);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(now);
     return preferred < today;
   }
   return false;
@@ -205,7 +209,7 @@ async function loadReminderPlans(supabase: ServiceClient, settings: Transactiona
   const plans: PlannedSms[] = [];
   const open = await supabase
     .from("jobs")
-    .select("id, status, is_test, preferred_date, scheduled_pickup_end, quote_expires_at, offer_reminders_paused_at, customer_id, service, pickup_area")
+    .select("id, status, is_test, preferred_date, scheduled_pickup_end, quote_expires_at, offer_reminders_paused_at, customer_id, service, pickup_area, markets(timezone)")
     .eq("status", "open")
     .eq("is_test", false)
     .limit(40);
@@ -249,13 +253,15 @@ async function loadReminderPlans(supabase: ServiceClient, settings: Transactiona
       const reminderRows = (sent.data ?? []).filter((item) => item.job_id === jobId && String(item.dedupe_key).startsWith("offer-reminder:"));
       const lowerRows = (sent.data ?? []).filter((item) => item.job_id === jobId && String(item.dedupe_key).startsWith("offer-lower:"));
       const stages = reminderRows.map((item) => String(item.dedupe_key).split(":").pop() ?? "");
+      const timeZone = embeddedTimeZone(row.markets);
       const windowPassed = deliveryWindowPassed(
         row.preferred_date as string | null,
         row.scheduled_pickup_end as string | null,
         row.quote_expires_at as string | null,
         now,
+        timeZone,
       );
-      const customer = asNotice(person, row.customer_id as string, jobId, row.service as string, cityFromArea(row.pickup_area as string | null));
+      const customer = asNotice(person, row.customer_id as string, jobId, row.service as string, cityFromArea(row.pickup_area as string | null), timeZone);
       plans.push(
         ...planOfferReminders(
           {
@@ -466,7 +472,7 @@ async function loadReminderPlans(supabase: ServiceClient, settings: Transactiona
               unreadAt: episode.at,
               sent: sentKeys.has(`unread:${thread.id}:${recipientId}:${episode.id}`),
               recipient: {
-                ...asNotice(person, recipientId, job.id, job.service, cityFromArea(job.pickup_area)),
+                ...asNotice(person, recipientId, job.id, job.service, cityFromArea(job.pickup_area), embeddedTimeZone(job.markets)),
                 customerId: thread.requester_id as string,
                 jobIsTest: job.is_test,
               },
@@ -482,7 +488,7 @@ async function loadReminderPlans(supabase: ServiceClient, settings: Transactiona
 
   const waiting = await supabase
     .from("jobs")
-    .select("id, status, delivered_at, customer_confirmed_at, payment_status, customer_id, service, pickup_area")
+    .select("id, status, delivered_at, customer_confirmed_at, payment_status, customer_id, service, pickup_area, markets(timezone)")
     .eq("status", "delivered")
     .is("customer_confirmed_at", null)
     .eq("is_test", false)
@@ -519,7 +525,7 @@ async function loadReminderPlans(supabase: ServiceClient, settings: Transactiona
             disputed: disputed.has(row.id as string),
             enabledAt,
             sentStages: stages,
-            customer: asNotice(person, row.customer_id as string, row.id as string, row.service as string, cityFromArea(row.pickup_area as string | null)),
+            customer: asNotice(person, row.customer_id as string, row.id as string, row.service as string, cityFromArea(row.pickup_area as string | null), embeddedTimeZone(row.markets)),
             settings,
           },
           now,
@@ -667,6 +673,7 @@ function toNotice(
     urgency: job.preferred_date ?? "",
     priceCents: job.price_cents ?? job.offer_cents,
     dueAt: job.payment_due_at ?? null,
+    timeZone: embeddedTimeZone(job.markets),
     jobStatus: job.status,
     customerConfirmedAt: job.customer_confirmed_at,
     earningsCents: earnings,

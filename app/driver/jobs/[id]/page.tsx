@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { formatLocalWhen } from "@/lib/time/when";
+import { embeddedTimeZone } from "@/lib/time/zone";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -52,7 +54,7 @@ async function DriverJob({
   const { data: job } = await supabase
     .from("jobs")
     .select(
-      "id, service, status, created_at, pricing_method, pickup_area, dropoff_area, driver_pay_cents, platform_fee_cents, payment_status, payment_due_at, dump_fee_cents, rejection_reason, trip_fee_cents, test_retired_at, pickup_review_until, dropoff_arrived_at, no_show_pending, require_disposal_receipt",
+      "id, service, status, created_at, pricing_method, pickup_area, dropoff_area, driver_pay_cents, platform_fee_cents, payment_status, payment_due_at, dump_fee_cents, rejection_reason, trip_fee_cents, test_retired_at, pickup_review_until, dropoff_arrived_at, no_show_pending, require_disposal_receipt, markets(timezone)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -276,7 +278,7 @@ async function DriverJob({
         <p className="mt-3 text-base text-ink">You confirmed you are on this trip.</p>
       ) : null}
       {job.payment_due_at && !["authorized", "paid", "captured"].includes(job.payment_status ?? "") ? (
-        <p>Payment due {new Date(job.payment_due_at).toLocaleString()}. Work cannot start until it is paid.</p>
+        <p>Payment due {formatLocalWhen(job.payment_due_at, embeddedTimeZone(job.markets))}. Work cannot start until it is paid.</p>
       ) : null}
       {details ? (
         <section className="mt-3 space-y-2 text-base text-ink">
@@ -304,6 +306,7 @@ async function DriverJob({
       ) : null}
       <DetailsFold title="History">
         <JobTrackerView
+          timeZone={embeddedTimeZone(job.markets)}
           tracker={tracker}
           progress={customerProgress({
             status: job.status,

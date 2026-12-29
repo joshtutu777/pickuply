@@ -21,11 +21,13 @@ export function georgiaSectionNote(input: {
   shown: number;
   filteredTotal: number;
   unfilteredTotal: number;
+  marketName?: string;
 }): string | null {
+  const market = input.marketName ?? "Georgia";
   if (!input.loaded || input.shown > 0) return null;
   if (input.unfilteredTotal > 0 && input.filteredTotal === 0) return "No requests match these filters.";
   if (input.matched > 0) {
-    return "These open requests are already under Matched for You. All Georgia Requests only lists jobs outside your saved areas.";
+    return `These open requests are already under Matched for You. All ${market} Requests only lists jobs outside your saved areas.`;
   }
-  return "No open requests in Georgia right now.";
+  return `No open requests in ${market} right now.`;
 }

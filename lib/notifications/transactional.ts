@@ -50,6 +50,8 @@ export type BookingNotice = {
   offerCount?: number;
   /** When the customer must finish payment. */
   dueAt?: string | null;
+  /** Time zone of the job's market. Eastern when absent. */
+  timeZone?: string;
   /** Current booking status. Used to skip a confirmation text after the booking is already finished. */
   jobStatus?: string | null;
   customerConfirmedAt?: string | null;
@@ -348,7 +350,7 @@ function customerBody(notice: BookingNotice, site: string): { kind: string; body
     const total = notice.priceCents != null && notice.priceCents > 0 ? ` The total is ${formatCents(notice.priceCents)}.` : "";
     const dueAt = notice.dueAt ? new Date(notice.dueAt) : null;
     const due = dueAt && !Number.isNaN(dueAt.getTime())
-      ? ` Pay by ${new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" }).format(dueAt)} to hold this driver.`
+      ? ` Pay by ${new Intl.DateTimeFormat("en-US", { timeZone: notice.timeZone ?? "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" }).format(dueAt)} to hold this driver.`
       : "";
     return {
       kind: "driver_selected",

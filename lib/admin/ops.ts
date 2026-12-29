@@ -551,7 +551,7 @@ export function onlineByZone(drivers: AdminDriver[], zoneNames: Map<string, stri
     .sort((left, right) => left.name.localeCompare(right.name));
 }
 
-export function adminNavCurrent(pathname: string, search: string): "overview" | "requests" | "jobs" | "drivers" | "settings" | "payments" | "payouts" | "funnel" | "leads" | "help" | "feedback" | "messages" | "texts" | "alerts" | "accounts" | "communications" | "customers" | "test" | "health" | "blog" | "support" | "late" {
+export function adminNavCurrent(pathname: string, search: string): "overview" | "requests" | "jobs" | "drivers" | "markets" | "settings" | "payments" | "payouts" | "funnel" | "leads" | "help" | "feedback" | "messages" | "texts" | "alerts" | "accounts" | "communications" | "customers" | "test" | "health" | "blog" | "support" | "late" {
   if (pathname === "/admin") return "overview";
   if (pathname.startsWith("/admin/feedback")) return "feedback";
   if (pathname.startsWith("/admin/notifications")) return "alerts";
@@ -569,6 +569,7 @@ export function adminNavCurrent(pathname: string, search: string): "overview" | 
   if (pathname.startsWith("/admin/blog")) return "blog";
   if (pathname.startsWith("/admin/support")) return "support";
   if (pathname.startsWith("/admin/accounts")) return "accounts";
+  if (pathname.startsWith("/admin/markets")) return "markets";
   if (pathname.startsWith("/admin/settings")) return "settings";
   if (pathname.startsWith("/admin/finance") || pathname.startsWith("/admin/payments")) return "payments";
   if (pathname.startsWith("/admin/payouts")) return "payouts";
@@ -636,5 +637,6 @@ export function activityHref(targetType: string | null, targetId: string | null)
   if (targetType === "job") return `/admin/requests/${targetId}`;
   if (targetType === "driver") return `/admin/drivers/${targetId}`;
   if (targetType === "platform_settings") return "/admin/settings";
+  if (targetType === "market") return "/admin/markets";
   return null;
 }

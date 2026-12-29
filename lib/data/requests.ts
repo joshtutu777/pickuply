@@ -4,6 +4,8 @@ import { loadPhoto } from "../photo-store";
 import { createClient } from "../supabase/client";
 import type { RequestDraft } from "../types";
 import { saveJobPlaces } from "../maps/save-places";
+import { checkRequestMarket } from "../markets/check-request";
+import { marketRequestError } from "../markets/rules";
 import { requestPayload } from "./request-payload";
 import { requestEmailError } from "../validation/email";
 import { clearSubmissionId, submissionId, supabaseFailureDetail, type RequestSaveStage } from "./request-save";
@@ -86,6 +88,12 @@ export async function createRequest(
   const id = submissionId();
   const payload = requestPayload(draft);
   payload.has_photo = photoIds.length > 0;
+  const marketProblem = await checkRequestMarket(
+    id,
+    String(payload.pickup_area ?? ""),
+    payload.dropoff_area == null ? null : String(payload.dropoff_area),
+  ).catch(() => null);
+  if (marketProblem) throw new RequestSubmitError("rejected", marketProblem, [], { stage: "client" });
   const created = await supabase.rpc("create_customer_request", {
     request_id: id,
     payload,
@@ -111,6 +119,8 @@ export async function createRequest(
     if (/Georgia ZIP/i.test(message)) {
       throw new RequestSubmitError("rejected", "Pickuply currently serves Georgia ZIP codes only.", [], detail);
     }
+    const marketError = marketRequestError(message);
+    if (marketError) throw new RequestSubmitError("rejected", marketError, [], detail);
     if (/already saved with different details/i.test(message)) {
       throw new RequestSubmitError(
         "rejected",

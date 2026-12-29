@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { PendingButton } from "@/components/pending-button";
 import { DriverPortrait } from "@/components/request/driver-portrait";
 import { formatCents } from "@/lib/money";
+import { formatLocalWhen } from "@/lib/time/when";
 
 export type OfferSummary = {
   offer_id: string;
@@ -25,7 +26,9 @@ export function OfferCard({
   jobId,
   offer,
   action,
+  timeZone,
 }: {
+  timeZone?: string;
   jobId: string;
   offer: OfferSummary;
   action: (formData: FormData) => void | Promise<void>;
@@ -50,7 +53,7 @@ export function OfferCard({
       {offer.service_fee_cents > 0 ? <p>Includes {formatCents(offer.service_fee_cents)} card processing</p> : null}
       {offer.outside_range ? <p>Outside your range</p> : null}
       {offer.reason ? <p>Reason: {offer.reason}</p> : null}
-      {offerExpires(offer.expires_at)}
+      {offerExpires(offer.expires_at, timeZone)}
       <form action={action} className="mt-3">
         <input type="hidden" name="jobId" value={jobId} />
         <input type="hidden" name="offerId" value={offer.offer_id} />
@@ -64,11 +67,11 @@ export function OfferCard({
   );
 }
 
-function offerExpires(value: string | null): ReactNode {
+function offerExpires(value: string | null, timeZone?: string): ReactNode {
   if (!value) return null;
   const at = new Date(value);
   if (Number.isNaN(at.getTime())) return null;
-  return <p>Expires {at.toLocaleString()}</p>;
+  return <p>Expires {formatLocalWhen(value, timeZone)}</p>;
 }
 
 function driverReputation(offer: OfferSummary): string {

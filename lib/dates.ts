@@ -1,4 +1,11 @@
+import { zonedDateISO } from "./time/zone";
+
 export const bookingWindowDays = 6;
+
+/** The first bookable day. Without a market zone this stays the device's own day. */
+export function bookingToday(timeZone?: string | null, now = new Date()): string {
+  return timeZone ? zonedDateISO(now, timeZone) : localDateISO(now);
+}
 
 export function localDateISO(date = new Date()): string {
   const year = date.getFullYear();

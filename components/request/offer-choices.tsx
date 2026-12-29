@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 
 export type { OfferSummary };
 
-export function OfferChoices({ jobId, offers }: { jobId: string; offers: OfferSummary[] }) {
+export function OfferChoices({ jobId, offers, timeZone }: { jobId: string; offers: OfferSummary[]; timeZone?: string }) {
   const listRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -56,7 +56,7 @@ export function OfferChoices({ jobId, offers }: { jobId: string; offers: OfferSu
       <h2 className="text-lg font-semibold text-ink">Offers</h2>
       <p className="text-base text-muted">Choosing one assigns that driver. Nothing is charged yet.</p>
       {offers.map((offer) => (
-        <OfferCard key={offer.offer_id} jobId={jobId} offer={offer} action={selectAndPay} />
+        <OfferCard key={offer.offer_id} jobId={jobId} offer={offer} action={selectAndPay} timeZone={timeZone} />
       ))}
     </section>
   );

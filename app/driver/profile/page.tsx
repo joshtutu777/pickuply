@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
+import { MarketMemberships } from "@/components/driver/market-memberships";
 import { AreaMap } from "@/components/maps/area-map";
 import { PlaceEditor } from "@/components/maps/place-editor";
 import { ProfileEmailForm } from "@/components/profile/email-form";
@@ -41,7 +42,7 @@ async function ProfileContent({ searchParams }: { searchParams: PageProps<"/driv
     loadTextChoice(supabase),
   ]);
   const centroid = driver?.home_zip
-    ? (await supabase.from("ga_zip_centroids").select("lat, lng, city, zip").eq("zip", driver.home_zip).maybeSingle()).data
+    ? (await supabase.from("market_zips").select("lat, lng, city, zip").eq("zip", driver.home_zip).maybeSingle()).data
     : null;
 
   return (
@@ -66,6 +67,12 @@ async function ProfileContent({ searchParams }: { searchParams: PageProps<"/driv
       ) : (
         <p className="mt-6 text-base text-muted">Home area: —</p>
       )}
+      <MarketMemberships
+        driverId={session.userId}
+        approved={driver?.status === "active" || driver?.status === "approved_new"}
+        saved={query.marketSaved === "1"}
+        error={typeof query.marketError === "string" ? query.marketError : null}
+      />
       <PlaceEditor
         kind="driver"
         initial={

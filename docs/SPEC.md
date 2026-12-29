@@ -527,3 +527,18 @@ Admin quote and price changes run as the signed-in admin. The database check is 
 Stripe Connect automatic payouts, business accounts for landlords (multiple properties, invoicing), seller "delivery available" links, favorite drivers, referral credits, background checks, ID verification, masked phone calls, native iOS/Android apps with background GPS, cargo insurance per job.
 
 Saved payment methods are a later enhancement, not part of the first tipping release. That later work includes creating a Stripe Customer and associating it with the Pickuply customer profile, optional saved payment methods with explicit customer consent, reuse of a saved card for a future booking or tip, a way for the customer to manage and remove saved payment methods, an evaluation of Stripe Link, Apple Pay, and Google Pay, and the payment authentication and security controls those methods require. A tip or booking must never charge a saved card, or save a card, without that consent.
+
+---
+
+## 17. Markets
+
+Approved for local development on 2026-12-28. Details are in `docs/MULTI_MARKET.md`.
+
+- Georgia is the first market, keeps all 952 ZIP codes, and uses `America/New_York`. Dallas–Fort Worth is the second and uses `America/Chicago`.
+- One website, one customer account, one driver account, and the same infrastructure serve every market.
+- Each market has independent switches for recruitment, new requests, and new paid bookings. Georgia starts with all on. New markets start with all off. `PAID_BOOKINGS_ENABLED` still applies everywhere.
+- Every new job gets its market from the pickup ZIP. Pickup and drop-off must be in the same market. Only unresolved historical jobs may have no market.
+- Existing drivers keep the Georgia access their account already had. Each additional market needs its own admin approval and reviewed credentials.
+- Drivers see, offer on, receive, and are alerted about jobs only in markets where they are eligible.
+- Turning a market off stops new business only. Existing bookings, payments, refunds, disputes, tips, payouts, and support continue.
+- A new market cannot take paid bookings without recorded, current legal and insurance clearance. Georgia continues under an audited transition that is not an approval.

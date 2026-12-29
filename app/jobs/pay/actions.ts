@@ -5,7 +5,8 @@ import { headers } from "next/headers";
 import { checkoutExpiresAt } from "@/lib/payments/checkout-expiry";
 import { checkoutFailureRecord, standardCheckoutParams } from "@/lib/payments/checkout-session";
 import { requestOrigin } from "@/lib/payments/connect";
-import { newLiveChargeDecision, PAID_BOOKINGS_UNAVAILABLE } from "@/lib/payments/paid-bookings";
+import { MARKET_BOOKINGS_PAUSED } from "@/lib/markets/rules";
+import { newBookingChargeDecision, newLiveChargeDecision, PAID_BOOKINGS_UNAVAILABLE } from "@/lib/payments/paid-bookings";
 import { paymentsMode } from "@/lib/payments/payments-mode";
 import { getStripe } from "@/lib/stripe";
 import { createClient } from "@/lib/supabase/server";
@@ -33,6 +34,7 @@ type PreparedCheckout = {
 
 function checkoutError(message: string | undefined): string {
   const text = message ?? "";
+  if (text.includes(MARKET_BOOKINGS_PAUSED)) return MARKET_BOOKINGS_PAUSED;
   if (text.includes("the payment window has closed")) return "The payment window has closed. Choose a driver again to start a new one.";
   if (text.includes("this job is not waiting for payment") || text.includes("payment is not due")) return "This request is not waiting for payment.";
   if (text.includes("the price breakdown does not add up")) return "The price could not be confirmed. Please try again.";
@@ -106,6 +108,25 @@ export async function startCheckout(formData: FormData): Promise<CheckoutResult>
     return failed(PAID_BOOKINGS_UNAVAILABLE);
   }
   const supabase = await createClient();
+  const market = await supabase.rpc("job_accepts_new_payment", { target_job: jobId });
+  const decision = newBookingChargeDecision({
+    paymentsMode: paymentsMode(process.env.PAYMENTS_MODE),
+    paidBookings: process.env.PAID_BOOKINGS_ENABLED,
+    marketOpen: market.error ? null : market.data,
+  });
+  if (decision === "global_block") return failed(PAID_BOOKINGS_UNAVAILABLE);
+  if (decision === "market_block") {
+    // The same answer covers a job that belongs to someone else.
+    const own = market.error ? null : await supabase.from("jobs").select("customer_id").eq("id", jobId).maybeSingle();
+    const user = own?.data ? await supabase.auth.getUser() : null;
+    const message = market.error
+      ? checkoutError(undefined)
+      : user?.data.user && own?.data?.customer_id === user.data.user.id
+        ? MARKET_BOOKINGS_PAUSED
+        : checkoutError("only the customer can pay");
+    await noteStep(jobId, "checkout_failed", { reason: message });
+    return failed(message);
+  }
   const prepared = await supabase.rpc("prepare_checkout", { target_job: jobId });
   if (prepared.error || !prepared.data) {
     const message = checkoutError(prepared.error?.message);

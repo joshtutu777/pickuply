@@ -16,6 +16,12 @@ export function formatUsWhen(iso: string, timeZone = georgia): string {
   return `${pick("weekday")}, ${pick("month")} ${pick("day")} · ${pick("hour")}:${pick("minute")} ${pick("dayPeriod")}`;
 }
 
+/** Keeps the device's own format in Georgia and uses the market's clock elsewhere. */
+export function formatLocalWhen(iso: string, timeZone?: string): string {
+  if (!timeZone || timeZone === georgia) return new Date(iso).toLocaleString();
+  return formatUsWhen(iso, timeZone);
+}
+
 /** Signup day in the Georgia zone, including the year. */
 export function formatSignupDate(iso: string, timeZone = georgia): string {
   const date = new Date(iso);

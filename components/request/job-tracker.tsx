@@ -2,6 +2,7 @@ import Link from "next/link";
 import { DottedStepper } from "@/components/mobile/dotted-stepper";
 import { DriverPortrait } from "@/components/request/driver-portrait";
 import { LastUpdate } from "@/components/request/last-update";
+import { formatLocalWhen } from "@/lib/time/when";
 import type { CustomerProgress, JobTracker } from "@/lib/jobs/tracker";
 
 export function JobTrackerView({
@@ -10,7 +11,9 @@ export function JobTrackerView({
   compact = false,
   chatHref,
   progress,
+  timeZone,
 }: {
+  timeZone?: string;
   tracker: JobTracker;
   driver?: { firstName: string; photoUrl: string | null; vehicle: string } | null;
   compact?: boolean;
@@ -41,7 +44,7 @@ export function JobTrackerView({
       ) : null}
       {tracker.lastUpdate ? <LastUpdate iso={tracker.lastUpdate} /> : null}
       {progress ? (
-        <CustomerMilestones progress={progress} history={tracker.steps.filter((step) => step.state !== "upcoming")} />
+        <CustomerMilestones timeZone={timeZone} progress={progress} history={tracker.steps.filter((step) => step.state !== "upcoming")} />
       ) : (
         <>
       <div className="mt-3">
@@ -66,7 +69,7 @@ export function JobTrackerView({
               <span>{step.label}</span>
               {step.at ? (
                 <time className="text-sm font-medium" dateTime={step.at}>
-                  {new Date(step.at).toLocaleString()}
+                  {formatLocalWhen(step.at, timeZone)}
                 </time>
               ) : null}
             </li>
@@ -82,7 +85,9 @@ export function JobTrackerView({
 function CustomerMilestones({
   progress,
   history,
+  timeZone,
 }: {
+  timeZone?: string;
   progress: CustomerProgress;
   history: JobTracker["steps"];
 }) {
@@ -119,7 +124,7 @@ function CustomerMilestones({
                 <span className="font-semibold text-ink">{step.label}</span>
                 {step.at ? (
                   <time className="mt-0.5 block text-muted" dateTime={step.at}>
-                    {new Date(step.at).toLocaleString()}
+                    {formatLocalWhen(step.at, timeZone)}
                   </time>
                 ) : null}
               </li>

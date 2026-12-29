@@ -54,7 +54,7 @@ export function CustomerJobCard({
         <p className="text-sm text-ink">Card processing fee {formatCents(job.service_fee_cents)}</p>
       ) : null}
       {tab === "history" ? (
-        <p className="text-sm text-muted">{formatUsWhen(job.updated_at)}</p>
+        <p className="text-sm text-muted">{formatUsWhen(job.updated_at, job.timeZone)}</p>
       ) : job.preferred_date && job.preferred_date !== "asap" && job.preferred_date !== "today" ? (
         <p className="text-sm text-muted">{formatUsDay(job.preferred_date)}</p>
       ) : null}

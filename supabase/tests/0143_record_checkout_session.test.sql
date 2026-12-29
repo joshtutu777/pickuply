@@ -39,11 +39,11 @@ insert into public.jobs (
   id, customer_id, service, status, pickup_area, description, pieces, size, item_value_cents,
   stairs_pickup, elevator, help_loading, preferred_date, pricing_method, offer_cents
 ) values
-  ('c1430000-0000-4000-8000-000000000101', 'c1430000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'waiting checkout', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1430000-0000-4000-8000-000000000102', 'c1430000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'released checkout', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1430000-0000-4000-8000-000000000103', 'c1430000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'authorized checkout', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1430000-0000-4000-8000-000000000104', 'c1430000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'wrong driver', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1430000-0000-4000-8000-000000000105', 'c1430000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'removed checkout', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000);
+  ('c1430000-0000-4000-8000-000000000101', 'c1430000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'waiting checkout', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1430000-0000-4000-8000-000000000102', 'c1430000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'released checkout', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1430000-0000-4000-8000-000000000103', 'c1430000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'authorized checkout', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1430000-0000-4000-8000-000000000104', 'c1430000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'wrong driver', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1430000-0000-4000-8000-000000000105', 'c1430000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'removed checkout', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000);
 
 update public.jobs
 set status = 'assigned',

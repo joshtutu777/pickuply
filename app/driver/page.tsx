@@ -12,6 +12,8 @@ import { LoadingMain } from "@/components/loading-main";
 import { singleQuery } from "@/lib/auth/query";
 import { requireSignedIn } from "@/lib/auth/session";
 import { defaultFeeSettings } from "@/lib/fees";
+import { driverMarkets } from "@/lib/markets";
+import { hasOtherMarket } from "@/lib/markets/rules";
 import { formatCents } from "@/lib/money";
 import { applicationStatusCopy } from "@/lib/driver/application-status";
 import { checklistItems, checklistProgress } from "@/lib/driver/checklist";
@@ -129,7 +131,7 @@ async function DriverContent({
 
   if (session.role === "driver" || application) {
     let earnings: ReturnType<typeof ledgerBuckets> | null = null;
-    const [{ data: ledger }, { data: feeRow }, { data: myOffers }] = await Promise.all([
+    const [{ data: ledger }, { data: feeRow }, { data: myOffers }, markets] = await Promise.all([
       approved
         ? supabase.from("ledger_entries").select("status, amount_cents").eq("driver_id", session.userId)
         : Promise.resolve({ data: null }),
@@ -141,6 +143,7 @@ async function DriverContent({
         .eq("status", "active")
         .order("created_at", { ascending: false })
         .limit(10),
+      driverMarkets(session.userId),
     ]);
     if (ledger) earnings = ledgerBuckets(ledger);
     const fees = feeRow
@@ -166,6 +169,7 @@ async function DriverContent({
           offlineAlerts={application?.offline_job_alerts !== false}
           fees={fees}
           setup={!approved ? checklist : null}
+          marketName={hasOtherMarket(markets) ? markets.map((market) => market.name).join(" and ") : undefined}
         />
         <p className="mt-6 text-sm font-semibold tracking-wide text-brand uppercase">Driver</p>
         <h1 className="mt-3 font-display text-4xl font-semibold tracking-tight text-ink">Driver home</h1>

@@ -38,10 +38,10 @@ insert into public.jobs (
   price_cents, driver_pay_cents, platform_fee_cents, service_fee_cents, quote_expires_at
 ) values
   ('${claimJob}', '${customer}', 'delivery', 'open', (select id from public.zones where slug = 'west_metro'),
-   'Austell', 'race claim', 1, 'medium', 0, 0, false, false, 'asap', 'quote', null, 'full', 'pickup',
+   'Austell, 30106', 'race claim', 1, 'medium', 0, 0, false, false, 'asap', 'quote', null, 'full', 'pickup',
    7240, 6000, 1000, 240, now() + interval '2 hours'),
   ('${chooseJob}', '${customer}', 'delivery', 'open', (select id from public.zones where slug = 'west_metro'),
-   'Austell', 'race choose', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 15000, 'full', 'pickup',
+   'Austell, 30106', 'race choose', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 15000, 'full', 'pickup',
    null, null, null, null, null)
 on conflict (id) do nothing;
 `;

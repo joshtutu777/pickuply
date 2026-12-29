@@ -21,6 +21,19 @@ export function newLiveChargeDecision(input: {
   return "block";
 }
 
+/**
+ * A new booking charge needs both the global switch and an open market.
+ * An open market never overrides the global switch. An unknown market answer blocks.
+ */
+export function newBookingChargeDecision(input: {
+  paymentsMode: PaymentsMode;
+  paidBookings: string | undefined;
+  marketOpen: unknown;
+}): "allow" | "global_block" | "market_block" {
+  if (newLiveChargeDecision(input) === "block") return "global_block";
+  return input.marketOpen === true ? "allow" : "market_block";
+}
+
 /** True when this server would refuse a new live customer charge. */
 export function liveCustomerChargesPaused(
   modeValue: string | undefined = process.env.PAYMENTS_MODE,

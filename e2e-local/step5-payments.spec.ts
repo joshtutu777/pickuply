@@ -775,7 +775,7 @@ test("admin returned funds and conversation history stay isolated", async ({ bro
         stairs_pickup, elevator, help_loading, preferred_date, pricing_method, status, assigned_driver_id
       )
       select
-        '${syntheticJob}', customer.id, 'delivery', 'Austell 30168', 'Lithia Springs',
+        '${syntheticJob}', customer.id, 'delivery', 'Austell 30168', 'Lithia Springs 30122',
         'Synthetic closed conversation', 0, false, false, 'asap', 'fixed', 'cancelled', current_driver.id
       from auth.users customer
       join auth.users current_driver on right(regexp_replace(current_driver.phone, '\\D', '', 'g'), 4) = '0199'
@@ -1238,7 +1238,7 @@ async function createRequest(context: BrowserContext, person: Person) {
         source: "other",
         zone_slug: "west_metro",
         pickup_area: "Austell 30168",
-        dropoff_area: "Lithia Springs",
+        dropoff_area: "Lithia Springs 30122",
         pickup_address: "100 Market Street, Austell, GA 30168",
         dropoff_address: "200 Oak Street, Lithia Springs, GA 30122",
         customer_name: person.name,

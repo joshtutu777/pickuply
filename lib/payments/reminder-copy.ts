@@ -27,11 +27,11 @@ export function nextReminderAction(input: {
   return { action: "defer", reason: "quiet_hours" };
 }
 
-export function paymentDeadlineLabel(iso: string): string {
+export function paymentDeadlineLabel(iso: string, timeZone = "America/New_York"): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return "";
   return new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
+    timeZone,
     weekday: "short",
     hour: "numeric",
     minute: "2-digit",
@@ -44,10 +44,11 @@ export function paymentReminderBody(input: {
   deadline: string | null;
   city: string | null;
   href: string;
+  timeZone?: string;
 }): string | null {
   const where = input.city?.split(",")[0]?.trim() || "your area";
   const total = input.totalCents != null && input.totalCents > 0 ? formatCents(input.totalCents) : null;
-  const due = input.deadline ? paymentDeadlineLabel(input.deadline) : "";
+  const due = input.deadline ? paymentDeadlineLabel(input.deadline, input.timeZone) : "";
   const help = "Reply to this text if you need help.";
   if (input.reminderType === "after_30") {
     const money = total ? ` The total is ${total}.` : "";
@@ -69,6 +70,6 @@ export function paymentReminderBody(input: {
   return null;
 }
 
-export function reminderQuiet(now: Date): { allowed: boolean; sendAt: Date } {
-  return quietWindow(now);
+export function reminderQuiet(now: Date, timeZone?: string): { allowed: boolean; sendAt: Date } {
+  return quietWindow(now, timeZone);
 }

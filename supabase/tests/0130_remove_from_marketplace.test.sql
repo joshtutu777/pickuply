@@ -48,18 +48,18 @@ insert into public.jobs (
   id, customer_id, service, status, pickup_area, description, pieces, size, item_value_cents,
   stairs_pickup, elevator, help_loading, preferred_date, pricing_method, offer_cents
 ) values
-  ('c1300000-0000-4000-8000-000000000101', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'open', 'Austell', 'open dresser', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1300000-0000-4000-8000-000000000102', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'open', 'Austell', 'offered dresser', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1300000-0000-4000-8000-000000000103', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'open', 'Austell', 'assigned dresser', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1300000-0000-4000-8000-000000000104', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'open', 'Austell', 'authorized dresser', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1300000-0000-4000-8000-000000000105', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'open', 'Austell', 'charged dresser', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1300000-0000-4000-8000-000000000106', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'open', 'Austell', 'disputed dresser', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1300000-0000-4000-8000-000000000107', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'open', 'Austell', 'refund dresser', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000);
+  ('c1300000-0000-4000-8000-000000000101', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'open', 'Austell, 30106', 'open dresser', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1300000-0000-4000-8000-000000000102', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'open', 'Austell, 30106', 'offered dresser', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1300000-0000-4000-8000-000000000103', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'open', 'Austell, 30106', 'assigned dresser', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1300000-0000-4000-8000-000000000104', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'open', 'Austell, 30106', 'authorized dresser', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1300000-0000-4000-8000-000000000105', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'open', 'Austell, 30106', 'charged dresser', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1300000-0000-4000-8000-000000000106', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'open', 'Austell, 30106', 'disputed dresser', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1300000-0000-4000-8000-000000000107', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'open', 'Austell, 30106', 'refund dresser', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000);
 insert into public.jobs (
   id, customer_id, service, status, pickup_area, description, pieces, size, item_value_cents,
   stairs_pickup, elevator, help_loading, preferred_date, pricing_method
 ) values (
-  'c1300000-0000-4000-8000-000000000108', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'quoted', 'Austell', 'quote dresser', 1, 'medium', 0, 0, false, false, 'asap', 'quote'
+  'c1300000-0000-4000-8000-000000000108', 'c1300000-0000-4000-8000-000000000001', 'delivery', 'quoted', 'Austell, 30106', 'quote dresser', 1, 'medium', 0, 0, false, false, 'asap', 'quote'
 );
 
 update public.jobs

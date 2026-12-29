@@ -8,6 +8,7 @@ export function DeliveryArrivedCard({
   serviceName,
   detail,
   deliveredAt,
+  timeZone,
   driverFirstName,
   driverPhotoUrl,
   dropoffPhotoUrl,
@@ -16,6 +17,7 @@ export function DeliveryArrivedCard({
   serviceName: string;
   detail: string;
   deliveredAt: string;
+  timeZone?: string;
   driverFirstName: string | null;
   driverPhotoUrl: string | null;
   dropoffPhotoUrl: string | null;
@@ -38,7 +40,7 @@ export function DeliveryArrivedCard({
       </div>
       <p className="mt-3 text-base font-semibold text-ink">{serviceName}</p>
       <p className="text-base text-ink">{detail}</p>
-      <p className="mt-1 text-sm text-muted">Delivered {formatUsWhen(deliveredAt)}</p>
+      <p className="mt-1 text-sm text-muted">Delivered {formatUsWhen(deliveredAt, timeZone)}</p>
       {dropoffPhotoUrl ? (
         <img src={dropoffPhotoUrl} alt="Drop-off photo" className="mt-3 w-full rounded-2xl object-cover" />
       ) : (

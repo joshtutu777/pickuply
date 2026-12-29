@@ -6,7 +6,7 @@ import { DetailsFold } from "@/components/details-fold";
 import { ScreenTabs } from "@/components/ui/screen-tabs";
 import { PhotoThumb } from "@/components/ui/photo-thumb";
 import { deliveryStages } from "@/lib/jobs/delivery-timeline";
-import { formatUsDay, formatUsWhen } from "@/lib/time/when";
+import { formatLocalWhen, formatUsDay, formatUsWhen } from "@/lib/time/when";
 import { QuoteViewed } from "@/components/request/quote-viewed";
 import { AreaMap } from "@/components/maps/area-map";
 import { RouteSketch } from "@/components/mobile/route-sketch";
@@ -165,7 +165,7 @@ export function JobStatus({
           <p>Card processing fee {formatCents(notice.quote.serviceFeeCents)}</p>
           <p className="font-semibold">Total {formatCents(notice.quote.totalCents)}</p>
           {notice.quote.expiresAt && !Number.isNaN(new Date(notice.quote.expiresAt).getTime()) ? (
-            <p>Expires {new Date(notice.quote.expiresAt).toLocaleString()}</p>
+            <p>Expires {formatLocalWhen(notice.quote.expiresAt, job.timeZone)}</p>
           ) : null}
           <p>
             Cancel after a driver is assigned: {formatCents(fees.lateCancelFeeCents)}. Reject the item
@@ -340,11 +340,12 @@ export function JobStatus({
         <ul className="grid gap-1">
           {job.events.map((event) => (
             <li key={event.id}>
-              {event.to_status ? statusLabel(event.to_status) : event.type} · {formatUsWhen(event.created_at)}
+              {event.to_status ? statusLabel(event.to_status) : event.type} · {formatUsWhen(event.created_at, job.timeZone)}
             </li>
           ))}
         </ul>
         <JobTrackerView
+          timeZone={job.timeZone}
           tracker={tracker}
           driver={driver}
           chatHref={driver ? "#messages" : undefined}

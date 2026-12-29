@@ -194,7 +194,7 @@ async function JobEntry({
                 </Link>
               </div>
             ) : offers.length > 0 ? (
-              <OfferChoices jobId={id} offers={offers} />
+              <OfferChoices jobId={id} offers={offers} timeZone={job.timeZone} />
             ) : (
               <p className="text-base text-ink">{emptyOfferMessage(job.status)}</p>
             )

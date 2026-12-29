@@ -25,7 +25,7 @@ export function componentText(components: Component[], type: string, short = fal
   return (short ? match.shortText : match.longText) ?? "";
 }
 
-/** Turns a Google address into street, city, and ZIP. Coordinates stay empty when the state is not Georgia. */
+/** Turns a Google address into street, city, state, and ZIP. Market membership is checked from the ZIP. */
 export function addressFromComponents(
   components: Component[],
   location?: { latitude?: number; longitude?: number },
@@ -40,21 +40,21 @@ export function addressFromComponents(
     componentText(components, "administrative_area_level_3");
   const zip = componentText(components, "postal_code").slice(0, 5);
   const state = componentText(components, "administrative_area_level_1", true);
-  if (state && state !== "GA") return null;
+  if (state && !/^[A-Z]{2}$/.test(state)) return null;
   if (!/^\d{5}$/.test(zip)) return null;
   return {
     line1,
     city,
     zip,
-    state: "GA",
+    state: state || "",
     lat: location?.latitude ?? null,
     lng: location?.longitude ?? null,
   };
 }
 
-export function manualAddressError(place: { line1: string; city: string; zip: string }): string | null {
+export function manualAddressError(place: { line1: string; city: string; zip: string }, multiMarket = false): string | null {
   if (!place.line1.trim()) return "Enter the street address.";
   if (!place.city.trim()) return "Enter the city.";
-  if (!/^\d{5}$/.test(place.zip.trim())) return "Enter a 5-digit Georgia ZIP code.";
+  if (!/^\d{5}$/.test(place.zip.trim())) return multiMarket ? "Enter a 5-digit ZIP code." : "Enter a 5-digit Georgia ZIP code.";
   return null;
 }

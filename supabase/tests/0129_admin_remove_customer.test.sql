@@ -44,10 +44,10 @@ insert into public.jobs (
   id, customer_id, service, status, pickup_area, description, pieces, size, item_value_cents,
   stairs_pickup, elevator, help_loading, preferred_date, pricing_method
 ) values
-  ('c1290000-0000-4000-8000-000000000102', 'c1290000-0000-4000-8000-000000000002', 'delivery', 'open', 'Austell', 'active dresser', 1, 'medium', 0, 0, false, false, 'asap', 'quote'),
-  ('c1290000-0000-4000-8000-000000000103', 'c1290000-0000-4000-8000-000000000003', 'delivery', 'completed', 'Austell', 'finished dresser', 1, 'medium', 0, 0, false, false, 'asap', 'quote'),
-  ('c1290000-0000-4000-8000-000000000104', 'c1290000-0000-4000-8000-000000000004', 'delivery', 'completed', 'Austell', 'paid dresser', 1, 'medium', 0, 0, false, false, 'asap', 'quote'),
-  ('c1290000-0000-4000-8000-000000000105', 'c1290000-0000-4000-8000-000000000005', 'delivery', 'completed', 'Austell', 'disputed dresser', 1, 'medium', 0, 0, false, false, 'asap', 'quote');
+  ('c1290000-0000-4000-8000-000000000102', 'c1290000-0000-4000-8000-000000000002', 'delivery', 'open', 'Austell, 30106', 'active dresser', 1, 'medium', 0, 0, false, false, 'asap', 'quote'),
+  ('c1290000-0000-4000-8000-000000000103', 'c1290000-0000-4000-8000-000000000003', 'delivery', 'completed', 'Austell, 30106', 'finished dresser', 1, 'medium', 0, 0, false, false, 'asap', 'quote'),
+  ('c1290000-0000-4000-8000-000000000104', 'c1290000-0000-4000-8000-000000000004', 'delivery', 'completed', 'Austell, 30106', 'paid dresser', 1, 'medium', 0, 0, false, false, 'asap', 'quote'),
+  ('c1290000-0000-4000-8000-000000000105', 'c1290000-0000-4000-8000-000000000005', 'delivery', 'completed', 'Austell, 30106', 'disputed dresser', 1, 'medium', 0, 0, false, false, 'asap', 'quote');
 update public.jobs
 set payment_status = 'captured', captured_cents = 5000, stripe_payment_intent_id = 'pi_test129paid'
 where id = 'c1290000-0000-4000-8000-000000000104';

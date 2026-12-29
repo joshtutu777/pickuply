@@ -3,11 +3,7 @@ import "server-only";
 import { addressFromComponents, type PlaceSuggestion } from "@/lib/maps/address";
 import { googleQuotaExceeded } from "@/lib/maps/autocomplete";
 import { googlePlacesPaused, pauseGooglePlaces } from "@/lib/maps/google-quota";
-
-const georgiaBox = {
-  low: { latitude: 30.3556, longitude: -85.6052 },
-  high: { latitude: 35.0008, longitude: -80.8408 },
-};
+import { georgiaBox, type PlaceBox } from "@/lib/markets/rules";
 
 async function readJson(response: Response): Promise<unknown> {
   try {
@@ -21,6 +17,7 @@ export async function googleSuggestions(
   query: string,
   session: string,
   key: string,
+  box: PlaceBox = georgiaBox,
 ): Promise<{ suggestions: PlaceSuggestion[] | null; paused: boolean }> {
   if (googlePlacesPaused("autocomplete")) return { suggestions: null, paused: true };
   const response = await fetch("https://places.googleapis.com/v1/places:autocomplete", {
@@ -33,7 +30,7 @@ export async function googleSuggestions(
       input: query,
       sessionToken: session,
       includedRegionCodes: ["us"],
-      locationRestriction: { rectangle: georgiaBox },
+      locationRestriction: { rectangle: box },
     }),
   });
   const body = await readJson(response);
@@ -49,7 +46,7 @@ export async function googleSuggestions(
     .map((item) => item.placePrediction)
     .filter((item): item is { placeId: string; text?: { text?: string } } => Boolean(item?.placeId))
     .map((item) => ({
-      label: item.text?.text ?? "Georgia address",
+      label: item.text?.text ?? (box.low.latitude === georgiaBox.low.latitude ? "Georgia address" : "Address"),
       line1: "",
       city: "",
       zip: "",

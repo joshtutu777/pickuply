@@ -174,7 +174,7 @@ export function planOfferReminders(job: OfferReminderJob, settings: Transactiona
     return new Date(job.firstOfferAt as string).getTime() + stage.minutes * 60_000 <= now.getTime();
   });
   if (due.length === 0) return [];
-  if (!quietWindow(now).allowed) return [];
+  if (!quietWindow(now, job.customer.timeZone).allowed) return [];
   const href = requestLink(settings.site, job.jobId);
   const latest = due[due.length - 1];
   const copyFor = (stageId: string) =>
@@ -220,7 +220,7 @@ export function planLowerOffer(input: {
   now: Date;
 }): PlannedSms[] {
   if (input.paused || input.status !== "open" || input.windowPassed) return [];
-  if (!quietWindow(input.now).allowed) return [];
+  if (!quietWindow(input.now, input.customer.timeZone).allowed) return [];
   const choice = lowerOfferChoice({
     offers: input.offers,
     sentIds: input.sentIds,
@@ -244,13 +244,13 @@ export function planLowerOffer(input: {
   return gated ? [gated] : [];
 }
 
-export function nextOfferReminder(firstOfferAt: string, sentStages: string[], now: Date): { id: string; at: string } | null {
+export function nextOfferReminder(firstOfferAt: string, sentStages: string[], now: Date, timeZone?: string): { id: string; at: string } | null {
   const sent = new Set(sentStages);
   const waiting = offerReminderStages.find((stage) => !sent.has(stage.id));
   if (!waiting) return null;
   const at = new Date(new Date(firstOfferAt).getTime() + waiting.minutes * 60_000);
-  if (at.getTime() <= now.getTime() && !quietWindow(now).allowed) {
-    return { id: waiting.id, at: quietWindow(now).sendAt.toISOString() };
+  if (at.getTime() <= now.getTime() && !quietWindow(now, timeZone).allowed) {
+    return { id: waiting.id, at: quietWindow(now, timeZone).sendAt.toISOString() };
   }
   return { id: waiting.id, at: at.toISOString() };
 }
@@ -362,7 +362,7 @@ export function planDeliveryReminders(job: DeliveryReminderJob, now: Date): Plan
     if (sent.has(stage.id)) return false;
     return delivered + stage.minutes * 60_000 <= now.getTime();
   });
-  if (due.length === 0 || !quietWindow(now).allowed) return [];
+  if (due.length === 0 || !quietWindow(now, job.customer.timeZone).allowed) return [];
   const latest = due[due.length - 1];
   const plans = due.slice(0, -1).map((stage) =>
     skipped(
@@ -398,7 +398,7 @@ export function planUnreadReminder(input: UnreadReminder, now: Date): PlannedSms
     return null;
   }
   if (new Date(input.unreadAt).getTime() + 30 * 60_000 > now.getTime()) return null;
-  if (!quietWindow(now).allowed) return null;
+  if (!quietWindow(now, input.recipient.timeZone).allowed) return null;
   return planRecipientText(input.recipient, input.settings, {
     dedupeKey: `unread:${input.threadId}:${input.recipient.profileId}:${input.episodeId}`,
     sourceId: null,

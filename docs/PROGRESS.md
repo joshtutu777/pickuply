@@ -1,5 +1,17 @@
 # Pickuply progress
 
+## Multi-market foundation, local only (2026-12-28)
+
+Branch `feat/multi-market` adds Georgia and a closed Dallas–Fort Worth market. The plan, checklist, test results, and release procedure are in `docs/MULTI_MARKET.md`. Nothing was applied to the hosted database, merged, or deployed. Dallas is not active.
+
+Built: migrations `0185`–`0189` (market tables, Georgia backfill, mandatory market on new jobs, isolation, clearance gate, per-market driver credentials, admin functions, time zones), `lib/markets.ts`, `lib/markets/`, `lib/time/zone.ts`, `/admin/markets`, market review on the admin driver page, memberships on the driver profile, and market-aware address search, checkout gating, reminders, and time display.
+
+Decisions: existing drivers get a `follows_account` Georgia membership that grants nothing by itself. Unresolved historical jobs keep a null market and their earlier access. Georgia continues under an audited transition with no invented clearance. Dallas starts with 90 ZIPs validated against Census data (`docs/dallas-zip-validation.json`). Approving the account of a Dallas-home applicant also approves that market once its credentials pass.
+
+Tests: 249 new SQL tests, 17 Atlanta regression tests, 66 new unit tests, and 2 browser tests passed. The existing SQL suite matched its baseline. The production app code worked against the migrated local database.
+
+Left to do: hosted reconciliation counts, registering the migrations in the release guard, a live Google Places check, a Stripe test-mode Dallas booking, campaign attribution, and independent Texas legal and insurance review.
+
 ## DigitalOcean deploy credential workflow (2026-12-28)
 
 The read-only release guard token `DIGITALOCEAN_ACCESS_TOKEN` is unchanged. A separate reusable `DIGITALOCEAN_DEPLOY_TOKEN` is stored in the shared gitignored main-checkout `.env.local`. Worktrees resolve both tokens from that shared file without copying secrets. `doctl` still holds a different expired token and is not used for deploys.

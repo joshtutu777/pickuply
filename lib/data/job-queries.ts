@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
+import { embeddedTimeZone } from "@/lib/time/zone";
 
 const signedUrlSeconds = 300;
 
@@ -23,6 +24,7 @@ export type JobSummary = {
   assigned_driver_id: string | null;
   test_retired_at: string | null;
   customer_confirmed_at: string | null;
+  timeZone?: string;
   tipPaid: boolean;
   activeOffers: number;
   newOffers: number;
@@ -75,6 +77,7 @@ export type JobDetail = {
   distance_miles: number | null;
   distance_source: string | null;
   updated_at: string;
+  timeZone?: string;
   has_dump_receipt: boolean;
   pickup_review_until: string | null;
   dropoff_arrived_at: string | null;
@@ -108,7 +111,7 @@ export async function listOwnJobs(): Promise<{ jobs: JobSummary[]; error: boolea
       supabase
         .from("jobs")
         .select(
-          "id, service, status, created_at, updated_at, pricing_method, pickup_area, dropoff_area, description, preferred_date, time_window, payment_status, dump_fee_cents, price_cents, service_fee_cents, assigned_driver_id, test_retired_at, customer_confirmed_at",
+          "id, service, status, created_at, updated_at, pricing_method, pickup_area, dropoff_area, description, preferred_date, time_window, payment_status, dump_fee_cents, price_cents, service_fee_cents, assigned_driver_id, test_retired_at, customer_confirmed_at, markets(timezone)",
         )
         .eq("customer_id", auth.user.id)
         .order("created_at", { ascending: false }),
@@ -130,6 +133,7 @@ export async function listOwnJobs(): Promise<{ jobs: JobSummary[]; error: boolea
       return {
         ...job,
         customer_confirmed_at: job.customer_confirmed_at ?? null,
+        timeZone: embeddedTimeZone(job.markets),
         tipPaid: paidTips.has(job.id),
         activeOffers: count?.active ?? 0,
         newOffers: count?.fresh ?? 0,
@@ -161,7 +165,7 @@ export async function readJobDetail(id: string): Promise<JobRead> {
     const { data: job, error } = await supabase
       .from("jobs")
       .select(
-        "id, service, status, created_at, updated_at, pricing_method, offer_cents, budget_min_cents, budget_max_cents, price_cents, driver_pay_cents, platform_fee_cents, service_fee_cents, payment_due_at, customer_confirmed_at, captured_cents, refunded_cents, trip_fee_cents, pickup_area, dropoff_area, description, pieces, size, needs_value_approval, preferred_date, time_window, source, junk_load_size, payment_status, dump_fee_cents, require_disposal_receipt, assigned_driver_id, distance_miles, distance_source, pickup_review_until, dropoff_arrived_at, delivered_at",
+        "id, service, status, created_at, updated_at, pricing_method, offer_cents, budget_min_cents, budget_max_cents, price_cents, driver_pay_cents, platform_fee_cents, service_fee_cents, payment_due_at, customer_confirmed_at, captured_cents, refunded_cents, trip_fee_cents, pickup_area, dropoff_area, description, pieces, size, needs_value_approval, preferred_date, time_window, source, junk_load_size, payment_status, dump_fee_cents, require_disposal_receipt, assigned_driver_id, distance_miles, distance_source, pickup_review_until, dropoff_arrived_at, delivered_at, markets(timezone)",
       )
       .eq("id", id)
       .maybeSingle();
@@ -201,6 +205,7 @@ export async function readJobDetail(id: string): Promise<JobRead> {
     return {
       job: {
       ...job,
+      timeZone: embeddedTimeZone(job.markets),
       has_dump_receipt: hasDumpReceipt,
       private: privateResult.data,
       events: (eventResult.data ?? []).map((event) => {

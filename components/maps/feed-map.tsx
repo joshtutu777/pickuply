@@ -18,7 +18,7 @@ export function FeedMap({ jobs }: { jobs: { id: string; pickup_area: string }[] 
     if (!zipKey) return;
     let cancelled = false;
     void createClient()
-      .from("ga_zip_centroids")
+      .from("market_zips")
       .select("zip, city, lat, lng")
       .in("zip", zipKey.split(","))
       .then(({ data }) => {

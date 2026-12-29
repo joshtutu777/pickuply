@@ -16,8 +16,21 @@ export async function BookingOperations({
   checkoutUrl?: string | null;
 }) {
   const supabase = await createClient();
-  const drivers = await supabase.from("drivers").select("profile_id").in("status", ["active", "approved_new"]).limit(40);
-  const ids = (drivers.data ?? []).map((row) => row.profile_id);
+  const booking = await supabase.from("jobs").select("customer_id, market_id").eq("id", jobId).maybeSingle();
+  // Unresolved historical jobs keep their earlier Georgia access.
+  const marketId: string | null =
+    booking.data?.market_id ??
+    (booking.data ? ((await supabase.from("markets").select("id").eq("legacy_operating", true).maybeSingle()).data?.id ?? null) : null);
+  const drivers = marketId
+    ? await supabase
+        .from("driver_markets")
+        .select("driver_id, drivers!inner(status)")
+        .eq("market_id", marketId)
+        .in("status", ["approved", "follows_account"])
+        .in("drivers.status", ["active", "approved_new"])
+        .limit(40)
+    : { data: [] };
+  const ids = (drivers.data ?? []).map((row) => row.driver_id as string);
   const names = ids.length
     ? await supabase.from("profiles").select("id, first_name, last_name, full_name").in("id", ids)
     : { data: [] as { id: string; first_name: string | null; last_name: string | null; full_name: string | null }[] };
@@ -25,7 +38,6 @@ export async function BookingOperations({
     id: row.id,
     name: displayFullName({ firstName: row.first_name, lastName: row.last_name, fullName: row.full_name }) || "Driver",
   }));
-  const booking = await supabase.from("jobs").select("customer_id").eq("id", jobId).maybeSingle();
   const paymentState = await supabase.from("replacement_payment_states").select("status, detail").eq("job_id", jobId).maybeSingle();
   const choices: ConfirmationChoice[] = [];
   if (booking.data?.customer_id) {

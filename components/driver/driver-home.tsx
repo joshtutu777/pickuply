@@ -111,6 +111,7 @@ export function DriverHome({
   coverage,
   offlineAlerts,
   setup = null,
+  marketName = "Georgia",
 }: {
   isOnline: boolean;
   userId: string;
@@ -124,6 +125,7 @@ export function DriverHome({
   offlineAlerts: boolean;
   fees: FeeSettings;
   setup?: ReactNode;
+  marketName?: string;
 }) {
   const [online, setOnline] = useState(isOnline);
   const [offlineAlertsOn, setOfflineAlertsOn] = useState(offlineAlerts);
@@ -510,7 +512,7 @@ export function DriverHome({
       <section aria-label="Matched for You" className="mt-6">
         <h2 className="font-display text-2xl font-semibold text-ink">Matched for You ({matched.length})</h2>
         {updatedAt && matched.length === 0 ? (
-          <p className="mt-3 text-base text-muted">No jobs in your areas right now — see all Georgia requests below.</p>
+          <p className="mt-3 text-base text-muted">No jobs in your areas right now — see all {marketName} requests below.</p>
         ) : null}
         {!updatedAt && matched.length === 0 ? <p className="mt-3 text-base text-muted">Loading jobs…</p> : null}
         {dateGroups.map(([key, label]) => {
@@ -531,8 +533,8 @@ export function DriverHome({
           );
         })}
       </section>
-      <section aria-label="All Georgia Requests" className="mt-8">
-        <h2 className="font-display text-2xl font-semibold text-ink">All Georgia Requests ({georgiaTotal})</h2>
+      <section aria-label={`All ${marketName} Requests`} className="mt-8">
+        <h2 className="font-display text-2xl font-semibold text-ink">All {marketName} Requests ({georgiaTotal})</h2>
         <p className="mt-1 text-base text-ink">Open jobs outside your saved areas. Jobs in your areas stay under Matched for You.</p>
         <div className="mt-4 grid gap-3">
           <label className="block text-base font-semibold text-ink">
@@ -592,6 +594,7 @@ export function DriverHome({
               shown: georgia.length,
               filteredTotal: georgiaTotal,
               unfilteredTotal: georgiaOpenTotal,
+              marketName,
             })}
           </p>
         ) : null}

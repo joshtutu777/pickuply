@@ -3,12 +3,14 @@ import "server-only";
 import { services } from "@/lib/constants";
 import { getAssignedDriverCard } from "@/lib/data/driver-card";
 import { createClient } from "@/lib/supabase/server";
+import { embeddedTimeZone } from "@/lib/time/zone";
 
 export type AwaitingDelivery = {
   jobId: string;
   serviceName: string;
   detail: string;
   deliveredAt: string;
+  timeZone?: string;
   driverFirstName: string | null;
   driverPhotoUrl: string | null;
   dropoffPhotoUrl: string | null;
@@ -21,7 +23,7 @@ export async function listAwaitingDeliveries(): Promise<AwaitingDelivery[]> {
     if (!auth.user) return [];
     const { data, error } = await supabase
       .from("jobs")
-      .select("id, service, description, pickup_area, dropoff_area, delivered_at, payment_status")
+      .select("id, service, description, pickup_area, dropoff_area, delivered_at, payment_status, markets(timezone)")
       .eq("customer_id", auth.user.id)
       .eq("status", "delivered")
       .is("customer_confirmed_at", null)
@@ -41,7 +43,7 @@ export async function awaitingDeliveryFor(jobId: string): Promise<AwaitingDelive
     const supabase = await createClient();
     const { data, error } = await supabase
       .from("jobs")
-      .select("id, service, description, pickup_area, dropoff_area, delivered_at, payment_status, status, customer_confirmed_at")
+      .select("id, service, description, pickup_area, dropoff_area, delivered_at, payment_status, markets(timezone), status, customer_confirmed_at")
       .eq("id", jobId)
       .maybeSingle();
     if (error || !data || data.status !== "delivered" || data.customer_confirmed_at || !data.delivered_at) return null;
@@ -54,7 +56,7 @@ export async function awaitingDeliveryFor(jobId: string): Promise<AwaitingDelive
 
 async function cardFor(
   jobId: string,
-  job: { service: string; description: string | null; pickup_area: string | null; dropoff_area: string | null; delivered_at: string },
+  job: { service: string; description: string | null; pickup_area: string | null; dropoff_area: string | null; delivered_at: string; markets?: unknown },
 ): Promise<AwaitingDelivery> {
   const supabase = await createClient();
   const [driver, photo] = await Promise.all([getAssignedDriverCard(jobId), dropoffUrl(supabase, jobId)]);
@@ -64,6 +66,7 @@ async function cardFor(
     serviceName: services.find((item) => item.id === job.service)?.name ?? "Delivery",
     detail: [route, job.description].filter(Boolean).join(". "),
     deliveredAt: job.delivered_at,
+    timeZone: embeddedTimeZone(job.markets),
     driverFirstName: driver?.firstName ?? null,
     driverPhotoUrl: driver?.photoUrl ?? null,
     dropoffPhotoUrl: photo,

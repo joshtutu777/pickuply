@@ -24,7 +24,8 @@ import { createRequest, clearSubmissionId, RequestSubmitError } from "@/lib/data
 import { flushTexts } from "@/lib/notifications/flush-client";
 import { SmsConsent, recordOptionalSmsConsent } from "@/components/sms-consent";
 import { submitErrorText, trackSavedRequest } from "@/lib/data/request-save";
-import { addDays, localDateISO } from "@/lib/dates";
+import { addDays, bookingToday } from "@/lib/dates";
+import { useSearchableMarkets, useZipMarket } from "@/lib/markets/client";
 import { clearStoredDraft, loadStoredDraft, saveStoredDraft } from "@/lib/draft";
 import { estimateForDraft, estimateMessage } from "@/lib/estimate";
 import { pushConversion, pushTrackingEvent, subscribeTracking, trackingDecision } from "@/components/analytics/analytics-root";
@@ -100,6 +101,8 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
   const [boot] = useState(() => loadBoot(initialService));
   const [showResume, setShowResume] = useState(boot.showResume);
   const [draft, setDraft] = useState<RequestDraft>(boot.draft);
+  const pickupMarket = useZipMarket(draft.pickupZip, useSearchableMarkets("requests"));
+  const bookingZone = pickupMarket && !pickupMarket.legacy_operating ? pickupMarket.timezone : null;
   const [photoIds, setPhotoIds] = useState<string[]>(boot.photoIds);
   const photoIdsRef = useRef(photoIds);
   const [previews, setPreviews] = useState<Preview[]>([]);
@@ -427,7 +430,7 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
       return;
     }
     const step = requestSteps[stepIndex];
-    const options = { photoCount: photoIds.length, signedIn: signedIn === true };
+    const options = { photoCount: photoIds.length, signedIn: signedIn === true, today: bookingToday(bookingZone) };
     const trimmedEmail = draft.customerEmail.trim();
     const currentDraft =
       trimmedEmail === draft.customerEmail ? draft : { ...draft, customerEmail: trimmedEmail };
@@ -670,7 +673,7 @@ export function RequestWizard({ initialService }: { initialService: ServiceId | 
   const verifying = stepIndex >= requestSteps.length;
   const step = requestSteps[Math.min(stepIndex, requestSteps.length - 1)];
   const warning = valueWarning(draft);
-  const today = localDateISO();
+  const today = bookingToday(bookingZone);
 
   return (
     <main className="mx-auto w-full max-w-xl flex-1 px-4 py-6">

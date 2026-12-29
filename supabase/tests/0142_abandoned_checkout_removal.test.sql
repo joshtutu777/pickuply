@@ -70,27 +70,27 @@ insert into public.jobs (
   id, customer_id, service, status, pickup_area, description, pieces, size, item_value_cents,
   stairs_pickup, elevator, help_loading, preferred_date, pricing_method, offer_cents
 ) values
-  ('c1420000-0000-4000-8000-000000000101', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'no payment', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1420000-0000-4000-8000-000000000102', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'abandoned checkout', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1420000-0000-4000-8000-000000000103', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'failed charge', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1420000-0000-4000-8000-000000000104', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'canceled intent', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1420000-0000-4000-8000-000000000105', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'active hold', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1420000-0000-4000-8000-000000000106', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'captured payment', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1420000-0000-4000-8000-000000000107', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'pending refund', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1420000-0000-4000-8000-000000000108', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'disputed request', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1420000-0000-4000-8000-000000000109', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'assigned request', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1420000-0000-4000-8000-000000000110', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'payment changed', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1420000-0000-4000-8000-000000000111', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'status changed', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1420000-0000-4000-8000-000000000112', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'ledger obligation', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1420000-0000-4000-8000-000000000113', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'payout obligation', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1420000-0000-4000-8000-000000000114', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'trip fee', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
-  ('c1420000-0000-4000-8000-000000000115', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro', 'failed refund', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000);
+  ('c1420000-0000-4000-8000-000000000101', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'no payment', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1420000-0000-4000-8000-000000000102', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'abandoned checkout', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1420000-0000-4000-8000-000000000103', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'failed charge', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1420000-0000-4000-8000-000000000104', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'canceled intent', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1420000-0000-4000-8000-000000000105', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'active hold', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1420000-0000-4000-8000-000000000106', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'captured payment', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1420000-0000-4000-8000-000000000107', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'pending refund', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1420000-0000-4000-8000-000000000108', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'disputed request', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1420000-0000-4000-8000-000000000109', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'assigned request', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1420000-0000-4000-8000-000000000110', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'payment changed', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1420000-0000-4000-8000-000000000111', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'status changed', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1420000-0000-4000-8000-000000000112', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'ledger obligation', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1420000-0000-4000-8000-000000000113', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'payout obligation', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1420000-0000-4000-8000-000000000114', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'trip fee', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000),
+  ('c1420000-0000-4000-8000-000000000115', 'c1420000-0000-4000-8000-000000000001', 'junk', 'open', 'Jonesboro, 30236', 'failed refund', 1, 'medium', 0, 0, false, false, 'asap', 'fixed', 5000);
 
 insert into public.jobs (
   id, customer_id, service, status, pickup_area, description, pieces, size, item_value_cents,
   stairs_pickup, elevator, help_loading, preferred_date, pricing_method
 ) values (
-  'c1420000-0000-4000-8000-000000000116', 'c1420000-0000-4000-8000-000000000001', 'junk', 'quoted', 'Jonesboro', 'not posted', 1, 'medium', 0, 0, false, false, 'asap', 'quote'
+  'c1420000-0000-4000-8000-000000000116', 'c1420000-0000-4000-8000-000000000001', 'junk', 'quoted', 'Jonesboro, 30236', 'not posted', 1, 'medium', 0, 0, false, false, 'asap', 'quote'
 );
 
 update public.jobs set payment_status = 'failed' where id = 'c1420000-0000-4000-8000-000000000103';

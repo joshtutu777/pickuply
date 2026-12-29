@@ -3,6 +3,7 @@ import { JobTrackerView } from "@/components/request/job-tracker";
 import { serviceById, type ServiceId } from "@/lib/constants";
 import type { JobSummary } from "@/lib/data/job-queries";
 import { buildJobTracker } from "@/lib/jobs/tracker";
+import { formatLocalWhen } from "@/lib/time/when";
 import { statusLabel } from "./job-status";
 
 export function JobList({
@@ -46,7 +47,7 @@ export function JobList({
         const body = (
           <>
             <p className="text-lg font-semibold text-ink">{service.name}</p>
-            <p className="text-sm text-muted">{new Date(job.created_at).toLocaleString()}</p>
+            <p className="text-sm text-muted">{formatLocalWhen(job.created_at, job.timeZone)}</p>
             <p className="mt-1 text-base text-ink">{statusLabel(job.status)}</p>
             {showPricing ? (
               <p className="text-sm text-muted">
@@ -55,6 +56,7 @@ export function JobList({
             ) : null}
             {showTracker && job.status !== "completed" && job.status !== "cancelled" ? (
               <JobTrackerView
+                timeZone={job.timeZone}
                 compact
                 tracker={buildJobTracker({
                   service: job.service,

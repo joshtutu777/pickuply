@@ -63,22 +63,22 @@ export function needsValueApproval(cents: number): boolean {
 export function validateStep(
   step: RequestStepId,
   draft: RequestDraft,
-  options?: { photoCount?: number; signedIn?: boolean },
+  options?: { photoCount?: number; signedIn?: boolean; today?: string },
 ): FieldErrors {
   if (step === "what") return validateWhat(draft, options?.photoCount ?? 0);
-  if (step === "where") return { ...validateWhere(draft), ...validateWhen(draft) };
+  if (step === "where") return { ...validateWhere(draft), ...validateWhen(draft, options?.today) };
   if (step === "price") return validatePrice(draft);
   return validateVerify(draft, options?.signedIn === true);
 }
 
 export function validateRequest(
   draft: RequestDraft,
-  options?: { photoCount?: number; signedIn?: boolean },
+  options?: { photoCount?: number; signedIn?: boolean; today?: string },
 ): FieldErrors {
   return {
     ...validateWhat(draft, options?.photoCount ?? 0),
     ...validateWhere(draft),
-    ...validateWhen(draft),
+    ...validateWhen(draft, options?.today),
     ...validatePrice(draft),
     ...validateVerify(draft, options?.signedIn === true),
   };
@@ -145,7 +145,7 @@ function validateWhere(draft: RequestDraft): FieldErrors {
   return errors;
 }
 
-function validateWhen(draft: RequestDraft): FieldErrors {
+function validateWhen(draft: RequestDraft, today?: string): FieldErrors {
   const errors: FieldErrors = {};
   if (draft.stairsPickup && !stairSchema.safeParse(draft.stairsPickup).success) {
     errors.stairsPickup = "Choose the stairs at pickup.";
@@ -156,7 +156,7 @@ function validateWhen(draft: RequestDraft): FieldErrors {
   if (!draft.preferredDate) {
     errors.preferredDate = "Choose ASAP, today, or a date.";
   } else if (draft.preferredDate !== "asap" && draft.preferredDate !== "today") {
-    if (!isWithinBookingWindow(draft.preferredDate)) {
+    if (!isWithinBookingWindow(draft.preferredDate, today)) {
       errors.preferredDate = "Choose a date within the next 6 days.";
     }
   }

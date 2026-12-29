@@ -5,6 +5,8 @@ import { BackLink } from "@/components/back-link";
 import { QuickApplyForm } from "@/components/driver/quick-apply-form";
 import { LoadingMain } from "@/components/loading-main";
 import { requireSignedIn } from "@/lib/auth/session";
+import { loadMarkets } from "@/lib/markets";
+import { hasOtherMarket, searchableMarkets } from "@/lib/markets/rules";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -29,9 +31,10 @@ async function OnboardingContent({
   const session = await requireSignedIn("/driver/onboarding");
   await searchParams;
   const supabase = await createClient();
-  const [{ data: driver }, { data: profile }] = await Promise.all([
+  const [{ data: driver }, { data: profile }, markets] = await Promise.all([
     supabase.from("drivers").select("profile_id").eq("profile_id", session.userId).maybeSingle(),
     supabase.from("profiles").select("email").eq("id", session.userId).maybeSingle(),
+    loadMarkets(),
   ]);
 
   if (driver || session.role === "driver") redirect("/driver");
@@ -47,6 +50,7 @@ async function OnboardingContent({
         userId={session.userId}
         defaultName={session.fullName ?? ""}
         defaultEmail={profile?.email ?? ""}
+        multiMarket={hasOtherMarket(searchableMarkets(markets ?? [], "recruitment"))}
       />
     </main>
   );

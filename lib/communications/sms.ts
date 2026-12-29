@@ -1,3 +1,5 @@
+import { defaultTimeZone, resolveWallTime } from "../time/zone";
+
 const STOP_LINE = "Reply STOP to opt out.";
 
 export function withPickuplyPrefix(body: string): string {
@@ -18,9 +20,9 @@ export function smsSegments(body: string): number {
   return Math.ceil(body.length / 153);
 }
 
-export function quietWindow(now: Date): { allowed: boolean; sendAt: Date } {
+export function quietWindow(now: Date, timeZone = defaultTimeZone): { allowed: boolean; sendAt: Date } {
   const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York",
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -39,7 +41,7 @@ export function quietWindow(now: Date): { allowed: boolean; sendAt: Date } {
   const month = read("month");
   const day = read("day");
   const rolled = new Date(Date.UTC(year, month - 1, day + (minutes < open ? 0 : 1)));
-  const resolved = resolveNyWall(rolled.getUTCFullYear(), rolled.getUTCMonth() + 1, rolled.getUTCDate(), 8, 0);
+  const resolved = resolveWallTime(rolled.getUTCFullYear(), rolled.getUTCMonth() + 1, rolled.getUTCDate(), 8, 0, timeZone);
   if ("error" in resolved) return { allowed: false, sendAt: now };
   return { allowed: false, sendAt: resolved.utc };
 }

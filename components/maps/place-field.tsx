@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PlaceSuggestion } from "@/lib/maps/address";
+import { useSearchableMarkets, useZipMarket } from "@/lib/markets/client";
+import { hasOtherMarket, stateName, type PlacePurpose } from "@/lib/markets/rules";
 import {
   AUTOCOMPLETE_DEBOUNCE_MS,
   isAutocompleteSession,
@@ -24,7 +26,11 @@ export function emptyPlace(): PlaceValue {
   return { line1: "", unit: "", city: "", zip: "", lat: null, lng: null, verified: false, notes: "" };
 }
 
-function useAddressSearch() {
+function purposeParam(purpose: PlacePurpose): string {
+  return purpose === "recruitment" ? "&for=recruitment" : "";
+}
+
+function useAddressSearch(purpose: PlacePurpose = "requests") {
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [note, setNote] = useState<string | null>(null);
@@ -62,7 +68,7 @@ function useAddressSearch() {
     const id = ++requestId.current;
     try {
       const response = await fetch(
-        `/api/places/suggest?q=${encodeURIComponent(next)}&session=${session}`,
+        `/api/places/suggest?q=${encodeURIComponent(next)}&session=${session}${purposeParam(purpose)}`,
         { signal: controller.signal },
       );
       if (id !== requestId.current) return;
@@ -112,9 +118,9 @@ function useAddressSearch() {
   };
 }
 
-async function loadPlaceDetails(placeId: string, session: string) {
+async function loadPlaceDetails(placeId: string, session: string, purpose: PlacePurpose = "requests") {
   if (!isAutocompleteSession(session)) return { place: null, googlePaused: false };
-  const response = await fetch(`/api/places/details?id=${encodeURIComponent(placeId)}&session=${session}`);
+  const response = await fetch(`/api/places/details?id=${encodeURIComponent(placeId)}&session=${session}${purposeParam(purpose)}`);
   return (await response.json()) as {
     place?: PlaceSuggestion & { verified?: boolean };
     googlePaused?: boolean;
@@ -188,17 +194,22 @@ export function PlaceField({
   label,
   value,
   onChange,
+  purpose = "requests",
 }: {
   label: string;
   value: PlaceValue;
   onChange: (next: PlaceValue) => void;
+  purpose?: PlacePurpose;
 }) {
-  const search = useAddressSearch();
+  const search = useAddressSearch(purpose);
+  const markets = useSearchableMarkets(purpose);
+  const market = useZipMarket(value.zip, markets);
+  const multiMarket = hasOtherMarket(markets);
 
   async function choose(suggestion: PlaceSuggestion) {
     search.chooseLabel(suggestion.label);
     if (suggestion.placeId) {
-      const body = await loadPlaceDetails(suggestion.placeId, search.session);
+      const body = await loadPlaceDetails(suggestion.placeId, search.session, purpose);
       search.rotateSession();
       if (body.googlePaused) {
         search.setNote("Street suggestions are unavailable. Type the street, city, and ZIP.");
@@ -232,7 +243,7 @@ export function PlaceField({
     <fieldset className="space-y-3">
       <legend className="text-base font-semibold text-ink">{label}</legend>
       <label className="block text-base font-semibold text-ink">
-        Search a Georgia address
+        {multiMarket ? "Search for an address" : "Search a Georgia address"}
         <input
           value={search.query}
           onChange={(event) => search.setQuery(event.target.value)}
@@ -283,7 +294,7 @@ export function PlaceField({
         </label>
         <label className="block text-base font-semibold text-ink">
           State
-          <input value="Georgia" readOnly className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-paper px-4" />
+          <input value={!multiMarket ? "Georgia" : market ? stateName(market.state_code) : "Set by ZIP"} readOnly className="mt-2 min-h-12 w-full rounded-2xl border border-line bg-paper px-4" />
         </label>
         <label className="block text-base font-semibold text-ink">
           ZIP

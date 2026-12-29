@@ -46,7 +46,9 @@ export function QuickApplyForm({
   userId,
   defaultName = "",
   defaultEmail = "",
+  multiMarket = false,
 }: {
+  multiMarket?: boolean;
   userId: string;
   defaultName?: string;
   defaultEmail?: string;
@@ -81,7 +83,7 @@ export function QuickApplyForm({
       setError(emailProblem);
       return;
     }
-    const addressError = manualAddressError(home);
+    const addressError = manualAddressError(home, multiMarket);
     if (addressError) {
       setError(addressError);
       return;
@@ -163,13 +165,13 @@ export function QuickApplyForm({
         <MapPin aria-hidden="true" className="size-5 text-brand" />
         Home address
       </div>
-      <PlaceField label="Home address" value={home} onChange={setHome} />
+      <PlaceField label="Home address" value={home} onChange={setHome} purpose="recruitment" />
       <fieldset className="space-y-3 rounded-3xl bg-paper-raised p-4 ring-1 ring-line">
         <legend className="flex items-center gap-2 text-base font-semibold text-ink">
           <Map aria-hidden="true" className="size-5 text-brand" />
           Areas I cover
         </legend>
-        <CoverageEditor value={coverage} onChange={setCoverage} />
+        <CoverageEditor value={coverage} onChange={setCoverage} homeZip={home.zip} />
       </fieldset>
       <label className="block text-base font-semibold text-ink" htmlFor="vehicleType">
         <span className="inline-flex items-center gap-2">
