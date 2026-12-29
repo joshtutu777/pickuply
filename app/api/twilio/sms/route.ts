@@ -1,5 +1,6 @@
 import { connection } from "next/server";
-import { inboundKeyword, inboundSaveResponse } from "@/lib/sms/center";
+import { inboundSaveResponse } from "@/lib/sms/center";
+import { parseInboundSmsPayload } from "@/lib/sms/inbound";
 import { twilioSignatureValid } from "@/lib/sms/signature";
 import { trustedTwilioWebhookUrl } from "@/lib/sms/webhook";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -31,16 +32,17 @@ export async function POST(request: Request) {
     return new Response("unauthorized", { status: 401 });
   }
 
-  const keyword = inboundKeyword(params.get("Body") ?? "");
-  const phone = params.get("From") ?? "";
-  const sid = params.get("MessageSid") ?? "";
+  const inbound = parseInboundSmsPayload(params);
+  if (!inbound.ok) return new Response("invalid", { status: 400 });
+
+  const { keyword, phone, sid, body } = inbound;
   try {
     const supabase = createServiceClient();
     if (keyword === "stop") await supabase.rpc("record_sms_opt_out", { target_phone: phone });
     if (keyword === "start") await supabase.rpc("record_sms_opt_in", { target_phone: phone });
     const { data, error } = await supabase.rpc("record_inbound_sms", {
       target_phone: phone,
-      body: params.get("Body") ?? "",
+      body,
       provider_sid: sid,
       keyword,
     });
